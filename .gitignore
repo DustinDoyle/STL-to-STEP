@@ -1,0 +1,15 @@
+# Python environment
+.venv/
+
+# Byte-compiled / caches
+__pycache__/
+*.pyc
+*.pyo
+
+# Scratch output / logs
+out/
+*.out
+
+# Editor / OS cruft
+.DS_Store
+*.swp

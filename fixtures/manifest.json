@@ -1,0 +1,427 @@
+{
+ "generator": "make_fixtures.py",
+ "shapes": {
+  "cube_20": {
+   "params": {
+    "type": "box",
+    "dims": [
+     20,
+     20,
+     20
+    ]
+   },
+   "expected_volume": 8000,
+   "measured_volume": 7999.999999999998,
+   "rel_vol_error": 2.2737367544323206e-16,
+   "faces": 6,
+   "edges": 12,
+   "verts": 8,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "cyl_R10_H30": {
+   "params": {
+    "type": "cylinder",
+    "R": 10,
+    "H": 30,
+    "axis": "Z"
+   },
+   "expected_volume": 9424.77796076938,
+   "measured_volume": 9424.777960769381,
+   "rel_vol_error": 1.9300077000406763e-16,
+   "faces": 3,
+   "edges": 3,
+   "verts": 2,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "cone_R10_H25": {
+   "params": {
+    "type": "cone",
+    "R_base": 10,
+    "H": 25,
+    "axis": "Z"
+   },
+   "expected_volume": 2617.993877991494,
+   "measured_volume": 2617.993877994265,
+   "rel_vol_error": 1.0583583224713056e-12,
+   "faces": 2,
+   "edges": 2,
+   "verts": 2,
+   "valid": true,
+   "edges_with_incidence_ne_2": 1,
+   "ok": true
+  },
+  "pill_R5_L20": {
+   "params": {
+    "type": "capsule",
+    "R": 5.0,
+    "cyl_L": 20.0,
+    "total_L": 30.0,
+    "axis": "Z"
+   },
+   "expected_volume": 2094.3951023931954,
+   "measured_volume": 2094.3951023933487,
+   "rel_vol_error": 7.317141692779214e-14,
+   "faces": 3,
+   "edges": 5,
+   "verts": 4,
+   "valid": true,
+   "edges_with_incidence_ne_2": 2,
+   "ok": true
+  },
+  "football_b10_a30": {
+   "params": {
+    "type": "prolate_spheroid",
+    "b": 10,
+    "a": 30,
+    "axis": "Z"
+   },
+   "expected_volume": 12566.370614359172,
+   "measured_volume": 12566.370614359173,
+   "rel_vol_error": 1.4475057750305073e-16,
+   "faces": 1,
+   "edges": 1,
+   "verts": 2,
+   "valid": true,
+   "edges_with_incidence_ne_2": 2,
+   "ok": true
+  },
+  "tetris_L": {
+   "params": {
+    "type": "tetris_L",
+    "unit": 20,
+    "cubes": 3,
+    "H": 20
+   },
+   "expected_volume": 24000,
+   "measured_volume": 23999.999999999996,
+   "rel_vol_error": 1.5158245029548803e-16,
+   "faces": 8,
+   "edges": 18,
+   "verts": 12,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "tetris_T": {
+   "params": {
+    "type": "tetris_T",
+    "unit": 20,
+    "cubes": 4,
+    "H": 20
+   },
+   "expected_volume": 32000,
+   "measured_volume": 31999.999999999996,
+   "rel_vol_error": 1.1368683772161603e-16,
+   "faces": 10,
+   "edges": 24,
+   "verts": 16,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "prism96_R5_H40": {
+   "params": {
+    "type": "prism96",
+    "n": 96,
+    "R_circ": 5.0,
+    "H": 40.0,
+    "axis": "Z"
+   },
+   "expected_volume": 3139.350203046867,
+   "measured_volume": 3139.3502030467994,
+   "rel_vol_error": 2.1583242040445783e-14,
+   "faces": 98,
+   "edges": 288,
+   "verts": 192,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  }
+ },
+ "stl_exports": {
+  "cube_20": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "cube_20__coarse.stl",
+    "triangles": 12,
+    "vertices": 8,
+    "volume": 8000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "cube_20__medium.stl",
+    "triangles": 12,
+    "vertices": 8,
+    "volume": 8000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "cube_20__fine.stl",
+    "triangles": 12,
+    "vertices": 8,
+    "volume": 8000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "cyl_R10_H30": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "cyl_R10_H30__coarse.stl",
+    "triangles": 100,
+    "vertices": 52,
+    "volume": 9333.31074205988,
+    "rel_vol_error": 0.00970497332565611,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "cyl_R10_H30__medium.stl",
+    "triangles": 500,
+    "vertices": 252,
+    "volume": 9420.872363317974,
+    "rel_vol_error": 0.00041439676007879903,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "cyl_R10_H30__fine.stl",
+    "triangles": 2512,
+    "vertices": 1258,
+    "volume": 9424.621235134096,
+    "rel_vol_error": 1.662910637631494e-05,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "cone_R10_H25": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "cone_R10_H25__coarse.stl",
+    "triangles": 128,
+    "vertices": 66,
+    "volume": 2550.2099327431315,
+    "rel_vol_error": 0.025891559876513547,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "cone_R10_H25__medium.stl",
+    "triangles": 1510,
+    "vertices": 757,
+    "volume": 2614.220530255629,
+    "rel_vol_error": 0.0014413126660021288,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "cone_R10_H25__fine.stl",
+    "triangles": 20156,
+    "vertices": 10080,
+    "volume": 2617.8282039888823,
+    "rel_vol_error": 6.328280749801685e-05,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "pill_R5_L20": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "pill_R5_L20__coarse.stl",
+    "triangles": 408,
+    "vertices": 206,
+    "volume": 2059.610688596344,
+    "rel_vol_error": 0.016608334194968457,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "pill_R5_L20__medium.stl",
+    "triangles": 8504,
+    "vertices": 4254,
+    "volume": 2092.824203230329,
+    "rel_vol_error": 0.0007500491006072408,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "pill_R5_L20__fine.stl",
+    "triangles": 204072,
+    "vertices": 102038,
+    "volume": 2094.3309493648026,
+    "rel_vol_error": 3.063081474911799e-05,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "football_b10_a30": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "football_b10_a30__coarse.stl",
+    "triangles": 512,
+    "vertices": 258,
+    "volume": 11552.721055739888,
+    "rel_vol_error": 0.08066366890858843,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "football_b10_a30__medium.stl",
+    "triangles": 9278,
+    "vertices": 4641,
+    "volume": 12498.025817386942,
+    "rel_vol_error": 0.005438706136371142,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "football_b10_a30__fine.stl",
+    "triangles": 123688,
+    "vertices": 61846,
+    "volume": 12564.353014505125,
+    "rel_vol_error": 0.00016055549497654513,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "tetris_L": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "tetris_L__coarse.stl",
+    "triangles": 20,
+    "vertices": 12,
+    "volume": 24000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "tetris_L__medium.stl",
+    "triangles": 20,
+    "vertices": 12,
+    "volume": 24000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "tetris_L__fine.stl",
+    "triangles": 20,
+    "vertices": 12,
+    "volume": 24000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "tetris_T": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "tetris_T__coarse.stl",
+    "triangles": 28,
+    "vertices": 16,
+    "volume": 32000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "tetris_T__medium.stl",
+    "triangles": 28,
+    "vertices": 16,
+    "volume": 32000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "tetris_T__fine.stl",
+    "triangles": 28,
+    "vertices": 16,
+    "volume": 32000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "prism96_R5_H40": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "prism96_R5_H40__coarse.stl",
+    "triangles": 380,
+    "vertices": 192,
+    "volume": 3139.3501770692656,
+    "rel_vol_error": 8.274833930840132e-09,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "prism96_R5_H40__medium.stl",
+    "triangles": 380,
+    "vertices": 192,
+    "volume": 3139.3501770692656,
+    "rel_vol_error": 8.274833930840132e-09,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "prism96_R5_H40__fine.stl",
+    "triangles": 380,
+    "vertices": 192,
+    "volume": 3139.3501770692656,
+    "rel_vol_error": 8.274833930840132e-09,
+    "watertight": true,
+    "euler": 2
+   }
+  }
+ }
+}

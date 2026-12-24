@@ -1,0 +1,20 @@
+read status: 1 (want 1)
+roots for transfer: 1
+
+solids: 1   shells: 1
+
+--- solid 0 ---
+Traceback (most recent call last):
+  File "/home/dustin/cadrev/solids.py", line 74, in <module>
+    main(sys.argv[1])
+  File "/home/dustin/cadrev/solids.py", line 69, in main
+    print(f"  faces: {sum(face_hist(s).values())}  volume: {vol:.2f}")
+                          ^^^^^^^^^^^^
+  File "/home/dustin/cadrev/solids.py", line 38, in face_hist
+    c[SURF.get(int(BRepAdaptor_Surface(exp.Current()).GetType()), '?')] += 1
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: __init__(): incompatible constructor arguments. The following argument types are supported:
+    1. OCP.OCP.BRepAdaptor.BRepAdaptor_Surface()
+    2. OCP.OCP.BRepAdaptor.BRepAdaptor_Surface(F: OCP.OCP.TopoDS.TopoDS_Face, R: bool = True)
+
+Invoked with: <OCP.OCP.TopoDS.TopoDS_Shape object at 0x7f5d632122b0>

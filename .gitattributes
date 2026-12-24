@@ -1,0 +1,10 @@
+# CAD/mesh data: never apply line-ending normalization or text diffs
+*.step binary
+*.stp binary
+*.stl binary
+*.brep binary
+*.obj binary
+*.ply binary
+
+# Manifests are small JSON; keep as text
+*.json text

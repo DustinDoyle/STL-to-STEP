@@ -1,0 +1,11 @@
+reading 18.7 MB ...
+faces: 17068  edges: 25910
+bbox: x[-12.500,12.500] y[28.653,243.153] z[-75.421,27.901]
+
+face types:
+  PLANE        17068
+
+edge types:
+  LINE         25910
+
+no analytic cylinders found
