@@ -9,6 +9,7 @@ __pycache__/
 # Scratch output / logs
 out/
 *.out
+.pytest_cache/
 
 # Editor / OS cruft
 .DS_Store

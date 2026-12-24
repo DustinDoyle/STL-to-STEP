@@ -32,10 +32,12 @@ def face_hist(shape):
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopoDS import TopoDS
     c = Counter()
     exp = TopExp_Explorer(shape, TopAbs_FACE)
     while exp.More():
-        c[SURF.get(int(BRepAdaptor_Surface(exp.Current()).GetType()), '?')] += 1
+        face = TopoDS.Face_s(exp.Current())
+        c[SURF.get(int(BRepAdaptor_Surface(face).GetType()), '?')] += 1
         exp.Next()
     return c
 

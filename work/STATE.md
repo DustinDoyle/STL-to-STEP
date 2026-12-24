@@ -107,8 +107,20 @@ source to run deviation checks — JSONs are not valid across source edits.
 - MP5 regression: v1 (2 solids, levels [9,7,7]/[421,4,54]) and v2 (1 solid)
   both → "nothing to reconstruct" (correct; all-PLANE, box-only path yields nothing).
 - Full test suite: **ALL FIXTURE TESTS PASSED.**
-- Git: root repo on `main`, 1 initial commit (55 files); CAD extensions pinned
-  binary in `.gitattributes` (verified byte-exact blobs). No remote yet.
+- `tests/test_pipeline.py` (pytest, user-authored draft): **repaired 2026-12-24,
+  12 passed / 1 skipped.** Fixes: syntax error line 38 (missing RHS on the
+  descending-counts assert), cwd-fragile relative paths (now anchored to project
+  ROOT), sys.path bootstrap for module imports, subprocess timeouts 120→300 s.
+  Exposed and fixed a real bug in `solids.py` (`BRepAdaptor_Surface` needs a
+  `TopoDS_Face`; `exp.Current()` returns generic `TopoDS_Shape` → downcast with
+  `TopoDS.Face_s`).
+- MP5 empirical facts (measured): v2 = 1 solid, 17068 faces, **all PLANE type**,
+  vol 138670.74 mm³, extents 25.00 × 214.50 × 103.32; v1 = 2 solids. Despite
+  the all-PLANE surface types, `hinge.py` recovers faceted cylindrical bands
+  (R=1.25, span 208.4°) from both files — the tessellated-family method works
+  on faceted exports; "nothing to reconstruct" refers to the *box* path only.
+- Git: root repo on `main`; CAD extensions pinned binary in `.gitattributes`
+  (verified byte-exact blobs). No remote yet.
 
 ## 7. Open items / next steps
 
