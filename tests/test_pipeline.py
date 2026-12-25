@@ -3,6 +3,13 @@ import os
 import subprocess
 import sys
 
+# Pin BLAS threads before numpy import -- see the note in test_fixtures.py:
+# this venv's OpenBLAS is MAX_THREADS=64, which oversubscribes a 32-core
+# host and busy-spins between the pipeline's small BLAS calls (5-48x
+# slowdowns, occasional deadlock).
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
 import numpy as np
 import pytest
 import cadquery as cq

@@ -1,6 +1,9 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-24 (end of STL-support session)._
+_Last updated: 2026-12-24 (adversarial-fixture + characterization session:
+7 new shapes generated & verified, full behaviour matrix in work/FILLETS.md
+§5, two real bugs fixed — reconstruct setdefault eager-eval + hinge axis
+normalisation; test suites green. See §7 for what remains open)._
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -25,7 +28,12 @@ accepted intermediate step.
   Defaults: `inbox/MP5_Stock_with_A3_v2.step 6 0.5 <none> 50 1e-4 0.002 0.5`.
   Coarse STL fixtures need `min_fam=20`.
 - Reconstruct: `.venv/bin/python reconstruct.py [-o out.step] [--full-span 350] <patch.json> [...]`
-- Full test suite: `.venv/bin/python test_fixtures.py` (~10 min; pill-fine ~190 s, football-fine ~85 s).
+- Full test suite: `.venv/bin/python test_fixtures.py` (~28 min; the
+  ~200K-triangle fine levels dominate: filleted_cyl-fine ~240 s,
+  filleted_box_all-fine ~180 s, pill-fine ~155 s, football-fine ~75 s).
+  Diagonal-axis shapes need h tolerance 1e-5 (dec=6 vertex rounding
+  mixes three rounded coords through the projection); axis-aligned
+  shapes are exact.
 - Regenerate fixtures: `.venv/bin/python make_fixtures.py`.
 
 ## 3. Architecture / data flow
@@ -41,8 +49,10 @@ accepted intermediate step.
 | `make_fixtures.py` | ground-truth fixture generator |
 | `test_fixtures.py` | standalone test script (STEP + STL sections) |
 | `hinge2_reference.py`, `cylfit.py`, `faces.py`, `solids.py` | legacy / reference only |
-| `fixtures/` | 8 STEP + 24 STL ground truth + `manifest.json` (exact dims + expected volumes) |
+| `fixtures/` | 15 STEP + 45 STL ground truth + `manifest.json` (exact dims + expected volumes + expected_euler + surface_types). All 15 shapes ok=True |
 | `inbox/` | real user parts: MP5_Stock_with_A3.step (2 solids), _v2.step (1 solid) |
+| `work/FILLETS.md` | fillet handling memo: topology facts, design options A/B/C, open questions for Dustin |
+| `work/characterize.py` | scratch tool: pipeline behaviour matrix for the adversarial fixtures |
 
 **Segment→reconstruct contract:** `face_ids` in a patch JSON index the source's
 deterministic face order (per file + OCP version). Reconstruction re-opens the
@@ -121,6 +131,45 @@ source to run deviation checks — JSONs are not valid across source edits.
   on faceted exports; "nothing to reconstruct" refers to the *box* path only.
 - Git: root repo on `main`; CAD extensions pinned binary in `.gitattributes`
   (verified byte-exact blobs). No remote yet.
+- **Adversarial fixtures added 2026-12-24 (open items #2/#3 CLOSED for
+  synthetic coverage):** make_fixtures.py now builds 7 new shapes —
+  plate_holes (4 through-holes R=4, genus 4 → euler −6), filleted_box4
+  (4 vertical edges r=5; removal 0.90% is UNDER reconstruct's 1% vol_tol,
+  so the box rule accepts it as a pure box — documented tolerance edge
+  case), filleted_box_all (all 12 edges r=5; 5.0% removal → vol guard
+  rejects; STEP has 12 CYL + 8 SPHERE faces), chamfered_box (4 vertical
+  edges chamfered 5), rotated_cyl (R=8 H=40, axis (1,1,1), off-origin
+  base), twobody_cyl (holed plate + cylinder, 2 solids, euler −4),
+  filleted_cyl (R=10 H=30, top rim filleted r=3 → TORUS band; closed-form
+  vol 2865π + 31.5π²). Generator extended for multi-solid shapes,
+  per-shape expected_euler, surface-type histograms in manifest. All
+  analytic volumes match ~1e-14; pre-existing STEP fixtures differ ONLY by
+  header timestamp (geometry byte-identical); all 15 shapes ok=True.
+- **Characterization matrix COMPLETE (2026-12-24):** measured behaviour of
+  all 7 adversarial shapes × {STEP, coarse, medium, fine} recorded in
+  work/FILLETS.md §5; test_fixtures.py STL expectations extended to match
+  (EXPECT_STL_CYLS/_CYL_R/_CYL_H/_FULL, EXPECT_RECON_VOL (per-level
+  dicts), EXPECT_RECON_EMPTY (per-shape level sets)). Key fillet findings:
+  hinge recovers full-circumference bands at every level but NEVER partial
+  90° edge fillets (component-connectivity mechanism, FILLETS.md §2b —
+  min_fam sweep proves it); a rim fillet truncates the recoverable axial
+  span by exactly its radius (filleted_cyl h=27=30−3); denser tessellation
+  leaks fillet facet normals into the box-rule level sets
+  ([2,2,2]→[10,10,2]) making "filleted box → box" acceptance
+  resolution-dependent (FILLETS.md §4 Q2).
+- **Two real bugs found & fixed during characterization (2026-12-24):**
+  (1) `reconstruct.deviation_report` setdefault eager-evaluation →
+  O(patches×faces) source re-reads (the "in-process degradation"/pegged-core
+  mystery: medium 13×, fine 60× slowdowns); fixed + per-case subprocess
+  isolation in characterize.py kept as robustness. (2) `hinge.py` quantised
+  axis rows are not unit-norm → axial spans scaled by |a| (rotated_cyl
+  h=39.9757 instead of 40); fixed by normalising the candidate axis in
+  main(). Details: work/FILLETS.md §5.
+- test_fixtures.py: euler check now parameterised per shape (manifest
+  expected_euler; stl_section signature changed to take manifest_shapes).
+- work/FILLETS.md: fillet design memo (option A report-only / B subtractive
+  reconstruction / C mesh-only) + §4 open questions for Dustin (fillets are a
+  MAJOR use case per Dustin 2026-12-24).
 
 ## 7. Open items / next steps
 
@@ -128,13 +177,21 @@ source to run deviation checks — JSONs are not valid across source edits.
    blocks, pill, football with real dimensions, STL at various resolutions.
    Format guidance delivered: STEP preferred for B-Rep path; STL at multiple
    resolutions; manifest with exact dimensions; descriptive filenames.
-2. **Multi-body compounds** — MP5 v1 (2 disjoint solids w/ air gap) is the
-   reference case; per-solid box decomposition handles it. Still need a real
-   multi-body part **with cylindrical features** as end-to-end regression.
-3. **Holes / fillets / chamfers / off-origin placements** untested — exercise
-   paths the synthetic fixtures don't cover.
-4. Git remote / LFS if repo grows (inbox STEP files are 18 MB each).
-5. `hinge2_reference.py` stays reference-only (imports stable signatures from hinge).
+2. ~~Multi-body compounds~~ — COVERED synthetically 2026-12-24:
+   twobody_cyl (holed plate + cylinder, 2 solids, euler −4) recovers all 5
+   cylinders at every level. Still worth running one REAL multi-body part
+   with cylindrical features as end-to-end regression when it arrives.
+3. ~~Holes / fillets / chamfers / off-origin placements~~ — COVERED
+   synthetically 2026-12-24 (7 adversarial fixtures + matrix in
+   work/FILLETS.md §5). Real shapes may still expose tessellation densities
+   or fillet-on-curved-edge (torus) cases we haven't seen.
+4. **Fillet handling decision (Dustin)** — work/FILLETS.md §3 options
+   A/B/C + §4 questions. Matrix finding: hinge CANNOT see partial edge
+   fillets (component-connectivity); option A (report-only fillet
+   candidates) is the cheap unblock, B (subtractive reconstruction) is the
+   only correct parametric output for filleted parts.
+5. Git remote / LFS if repo grows (inbox STEP files are 18 MB each).
+6. `hinge2_reference.py` stays reference-only (imports stable signatures from hinge).
 
 ## 8. Gotchas
 
@@ -144,6 +201,13 @@ source to run deviation checks — JSONs are not valid across source edits.
 - cq 2.8.0 / OCP 7.9.3.1: no `cq.importers.importStl`; STL read = OCP
   `StlAPI_Reader().Read(shp, path)`.
 - In `hinge.py`, `g1`/`g2` from `hinge_dirs` are face indices, not vertex indices.
+- **`dict.setdefault(k, f(k))` evaluates `f(k)` EAGERLY, every call** — this
+  caused the "in-process degradation" mystery (O(patches×faces) source
+  re-reads in reconstruct.deviation_report; 13–60× slowdowns, pegged-core
+  "hangs after last artifact"). Grep for setdefault with expensive defaults.
+- Hinge axis-candidate rows are quantised to dec=3 cells and are NOT
+  unit-norm; anything projecting onto them (`t = (P−point)·a`) must
+  normalise first (fixed in hinge.main 2026-12-24).
 - Never read/print raw `.stl`/`.obj`/`.ply`/`.step`/`.brep` (AGENTS.md rule);
   inspect topology/bbox/normals/face-counts via short scripts.
 - Scratch JSONs/logs go to `/tmp/opencode/`, not the repo.

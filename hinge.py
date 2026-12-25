@@ -374,7 +374,16 @@ def main(path=DEFAULT, dec=6, min_ang=0.05, merge=0.5, top=12, nfit=400,
     for k in range(min(nfit, len(U))):
         if cnt[k] < min_fam:
             break
-        a = np.array(U[k], float)
+        # dir_hist quantises direction rows to dec=3 cells, so a row is NOT
+        # unit-norm (e.g. a (1,1,1)/sqrt(3) axis lands in the (0.577,0.577,
+        # 0.577) cell, |a| = 0.999393).  Downstream assumes unit axes:
+        # t = (P - point) @ a scales the reported axial span by |a| (measured
+        # on rotated_cyl: h = 39.9757 instead of the true 40).  Normalise so
+        # the documented "unit hinge direction" contract holds.  Direction is
+        # unchanged, so band masks / angle merges / full-circle tests are
+        # unaffected beyond a ~|a| rescale of the band_tol threshold.
+        a = np.asarray(U[k], float)
+        a = a / np.linalg.norm(a)
         # Band connectivity: faces whose normals are perpendicular to the
         # candidate axis, joined via FULL adjacency. Hinge-edge-only graphs
         # fragment a tessellated cylinder into perfect-matching pairs (each

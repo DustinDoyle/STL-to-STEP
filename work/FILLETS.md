@@ -1,0 +1,193 @@
+# FILLETS.md — fillet handling: current behavior, design options, open questions
+
+_Drafted 2026-12-24 while building adversarial fixtures. Dustin flagged
+fillets as a MAJOR use case appearing on many incoming STLs._
+
+## 1. Topology facts (measured, not assumed)
+
+- A fillet along a **straight edge** between two planes is a **cylindrical**
+  patch (90° sector for a box edge). `filleted_box4` STEP: 4 CYLINDER faces.
+- Where three fillets meet at a **corner**, OCC builds a **spherical** blend.
+  `filleted_box_all` STEP: 12 CYLINDER + 8 SPHERE + 6 PLANE faces.
+- A fillet along a **curved edge** would be **toroidal** — covered by the
+  `filleted_cyl` fixture (cylinder R10 H30, top rim filleted r=3): the rim
+  blend is a torus band, the only toroidal case in the fixture set.
+- In **STL** form all of the above arrive as tessellated triangle strips;
+  there is no surface-type information left — only adjacency + curvature.
+
+## 2. What the pipeline does today
+
+### 2a. STEP path — CONFIRMED structurally (2026-12-24)
+
+The box rule's behaviour on holed/filleted shapes is determined by a
+`planes.py` mechanism that is easy to miss: **`plane_patches` groups EVERY
+face (any surface type) by `canon(normalAt())`** — the normal at the
+parameter-space centre — and clusters offsets. `build_boxes` then skips
+faces whose pseudo-normal is not axis-aligned (`|n_dom| < axis_tol=0.999`)
+but COUNTS axis-aligned pseudo-normals as box levels. Consequences
+(all pinned in `test_fixtures.py` EXPECT_BOXES):
+
+- `plate_holes`: hole walls (full cylinders) get pseudo-normals (1,0,0)
+  at x=±15 → **4 X levels → rejected on LEVELS**, not by the volume guard.
+- `filleted_box4`: fillet bands get diagonal (0.707,0.707,0) pseudo-normals
+  → skipped as non-axis-aligned → levels clean {±30},{±20},{0,20} → 0.90%
+  removal under vol_tol=1% → **accepted as a pure box** (48000 vs true
+  47570.8, ratio 1.009). This is FRAGILE: whether a filleted box is
+  accepted depends on where normalAt() lands on each curved face and on
+  the removal staying under 1%. See open question 2.
+- `filleted_box_all` (5.0% removal) and `chamfered_box` (2.1%): rejected
+  by the volume guard. `rotated_cyl`, `filleted_cyl`, `twobody_cyl`:
+  rejected on levels. All analytic STEP cylinders invisible to hinge.py
+  (1 face each < min_fam) → 0 tessellated-cyl patches, by design.
+
+### 2b. STL path — CONFIRMED by the matrix 2026-12-24 (§5)
+
+All predictions below were confirmed by the characterization run; measured
+numbers in §5.
+
+- hinge.py detects fillet bands only when tessellation is dense enough AND
+  the band forms its own component. **Structural gap (CONFIRMED):** for a
+  filleted box, ALL vertical hinge edges (band↔band AND side↔band — the
+  cross product of two horizontal normals is vertical) fall in the ±Z
+  bucket; the Z-candidate's band faces (|N·z| < band_tol) include the flat
+  side faces (normals exactly ⊥ Z), and FULL adjacency connects side faces
+  to bands → ONE component holding 4 arcs with 4 distinct centres + 4 flat
+  patches → circle-fit residual ≫ 1e-4 → gate rejects → **0 patches at
+  every level**. Verified: min_fam sweep {50,20,8,4} changes nothing —
+  raising the family-count gate cannot fix this. The thin-fillet-strip
+  detectability problem (open question 4) is therefore a
+  COMPONENT-CONNECTIVITY problem, not only a facet-count problem.
+- Sphere corner patches are general curvature -> residual gate rejects them
+  (by design). `filleted_box_all`: 0 patches at every level, as predicted.
+- `filleted_cyl` STL prediction CONFIRMED: ONE patch at every level,
+  R=10.0000, full_circle=True, axial span exactly 27.0000 (= 30 − rim
+  fillet r=3): the torus equatorial ring joins the side band via the tangent
+  seam, but the torus upper half tilts out of the band → span stops at 27.
+  **A fillet TRUNCATES the recoverable axial span by its radius.**
+- `plate_holes` / `twobody_cyl` STL: hole bands are disjoint components →
+  recovered at EVERY level (no level-dependence; even coarse passes
+  min_faces=40 with 52 facets/hole). plate_holes: 4×R=4.0000 h=10.0000;
+  twobody_cyl: 1×R=10 h=30 + 4×R=4 h=10 at every level.
+- `rotated_cyl` STL: hinge recovers the arbitrary (1,1,1)/√3 axis at every
+  level (coarse support 52 ≥ min_fam=20). Coarse span 346.2° → genuine
+  sector (full_circle=False); medium/fine → full circle. Post-fix h is
+  exactly 40.0000 (see §6 bug 2: pre-fix it was 39.9757 = 40·|a|, |a|=
+  0.999393, because dec=3 quantised axis rows are not unit-norm).
+- reconstruct.py is **additive-only**: each cylinder patch becomes its own
+  solid and they are compounded. Holes and fillets are SUBTRACTIVE features,
+  so end-to-end output for filleted/holed parts is geometrically wrong even
+  when segmentation is right (overlap double-counting in the compound).
+  Confirmed: plate_holes recon = 4 disjoint cylinders, vol ratio 0.091.
+
+## 3. Design options for correct fillet handling
+
+- **A. Report-only (low risk, quick).** Classify detected cylindrical patches
+  as fillet-candidates (span ~90°, adjacent plane patches, convex/concave
+  orientation) and emit a feature report: R, axial extent, location, adjacent
+  planes. No B-Rep output change. Useful immediately for triangle-reduction
+  decisions and for telling the user "your fillets are here, radii these".
+- **B. Subtractive reconstruction (the real fix, medium complexity).**
+  Reconstruct the enclosing box, then CUT hole cylinders and fillet removal
+  tools: per straight-edge fillet, removal = (r x r square - quarter circle)
+  prism along the edge; per corner, cube-minus-sphere-octant tool. Requires
+  patch classification (boss vs hole vs fillet) from angular span + adjacency
+  to plane patches + outward orientation, and boolean assembly order in
+  reconstruct.py. This is a reconstruct.py redesign: "emit primitives" ->
+  "assemble a feature tree".
+- **C. Mesh-only acceptance.** Treat fillets as tessellated detail (the
+  accepted intermediate goal: triangle-count reduction without detail loss);
+  never parametrize them. Honest but leaves the ultimate goal (parametric
+  CAD out) unmet for filleted parts.
+
+Recommendation: A now (cheap, informative, unblocks real-shape triage),
+B as the follow-on project once real STLs confirm the tessellation densities
+and fillet-on-curved-edge (torus) cases we must support.
+
+## 4. Open questions for Dustin
+
+1. Which option(s)? (A/B/C above; B is the only one that produces correct
+   parametric output for filleted parts.)
+2. Box-rule policy: `vol_tol=0.01` currently ACCEPTS `filleted_box4` (0.90%
+   material removal) as a pure box. Is "lightly-filleted box -> box" an
+   acceptable approximation, or should the box rule reject any shape whose
+   plane patches don't tile a closed box? (Tighter policy = lower vol_tol or
+   an extra closure check.)
+3. Do incoming STLs have fillets on CURVED edges (toroidal blends) or only
+   straight edges? Torus handling is not designed yet.
+4. Typical tessellation density of incoming STLs? Fillet detectability hinges
+   on facets-per-arc vs min_faces=40 (see §2). If files are coarse, we may
+   need a different detector for thin fillet strips (e.g. adjacency-driven
+   normal-cone analysis instead of the family-count gate).
+
+## 5. Characterization matrix (measured 2026-12-24, post-fix code)
+
+Run: `.venv/bin/python work/characterize.py <shapes...>` (per-case
+subprocess isolation; scratch artifacts in /tmp/opencode/ch_*.json).
+min_fam: coarse=20, medium/fine=50 (production defaults otherwise).
+
+| shape | input | hinge patches | R | h | full_circle | span° (c/m/f) | recon |
+|---|---|---|---|---|---|---|---|
+| plate_holes | STEP | 0 | — | — | — | — | EMPTY (planes: 4 X-levels → rejected) |
+| plate_holes | STL c/m/f | 4 cyl | 4.0000 | 10.0000 | True | 346.2 / 357.1 / 359.4 | 4 cylinders, vol 2010.619 (= 4·π·16·10), WATERTIGHT |
+| filleted_box4 | STEP | 0 | — | — | — | — | 1 box 48000, ratio 1.0090 (0.90% removal < 1% guard — §4 Q2) |
+| filleted_box4 | STL coarse | 0 | — | — | — | — | 1 box 48000, ratio 1.0093 |
+| filleted_box4 | STL medium/fine | 0 | — | — | — | — | EMPTY (levels [4,4,2] → [10,10,2]) |
+| chamfered_box | all | 0 | — | — | — | — | EMPTY (2.1% removal > 1% guard) |
+| rotated_cyl | STEP | 0 | — | — | — | — | EMPTY |
+| rotated_cyl | STL coarse | 1 cyl | 8.0000 | 40.0000 | **False** | 346.2 | sector prism 7733.15, ratio 0.9710 |
+| rotated_cyl | STL medium | 1 cyl | 8.0000 | 40.0000 | True | 357.1 | full cyl 8042.478 (= π·64·40), ratio 1.0004 |
+| rotated_cyl | STL fine | 1 cyl | 8.0000 | 40.0000 | True | 359.4 | full cyl 8042.478, ratio 1.00002 |
+| twobody_cyl | STEP | 0 | — | — | — | — | EMPTY (plate: 4 X-levels; cyl: 1) |
+| twobody_cyl | STL c/m/f | 5 cyl | 10 + 4×4 | 30 + 4×10 | True | 346.2→359.4 | 11435.397 (= π·100·30 + 4·π·16·10), WATERTIGHT |
+| filleted_box_all | all | 0 | — | — | — | — | EMPTY (5.0% removal > guard; 12 cyl + 8 sphere faces invisible) |
+| filleted_cyl | STEP | 0 | — | — | — | — | EMPTY |
+| filleted_cyl | STL c/m/f | 1 cyl | 10.0000 | **27.0000** | True | 346.2→359.4 | 8482.30 (= π·100·27), ratio 0.920→0.911 |
+
+### Findings (fillet-specific)
+
+1. **Hinge detects full-circumference bands, never partial edge fillets.**
+   plate_holes (4/4 holes), twobody_cyl (5/5), rotated_cyl (1/1),
+   filleted_cyl side wall (1/1) are recovered at EVERY tessellation level;
+   filleted_box4 / filleted_box_all 90° fillet bands yield 0 patches at
+   every level and every min_fam (sweep {50,20,8,4}: no change — the
+   component-connectivity mechanism in §2b, not the family-count gate).
+2. **A fillet truncates the recoverable axial span by its radius.**
+   filleted_cyl: h = 27 = 30 − 3 (rim fillet) exactly, all levels.
+   The torus equator joins the side band through the band mask
+   (|N·axis| < band_tol) but the torus upper half tilts out → span stops.
+   Consequence for real parts: an edge-filleted box reports side/band
+   geometry only where the band is a full or near-full circumference;
+   partial fillets are invisible until §3 option A/B lands.
+3. **Tessellation density fights the box rule.** filleted_box4 levels/axis
+   go [2,2,2] (coarse → box accepted) → [4,4,2] (medium) → [10,10,2]
+   (fine): denser tessellation puts more fillet facet normals into the X/Y
+   pseudo-normal families, adding offset levels until the 2-levels-per-axis
+   rule rejects. The Z family stays 2 (vertical fillets have n_z = 0).
+   So "lightly filleted box → box" acceptance is resolution-DEPENDENT —
+   strengthens §4 Q2 (the policy call is Dustin's).
+4. **Arbitrary axes work end-to-end.** rotated_cyl (axis ∝ (1,1,1),
+   off-origin) is segmented at every level; coarse correctly reports a
+   genuine sector (full_circle=False, 346.2°), medium/fine report full
+   circles. Post-fix the axial span is exactly 40.0000 (§6 bug 2).
+5. **Additive-only reconstruction confirmed on holes.** plate_holes recon =
+   4 disjoint cylinders (ratio 0.091 of source); hole material is not
+   subtracted — §3 option B remains the only correct fix.
+
+### Bugs found & fixed during characterization
+
+1. `reconstruct.deviation_report` used
+   `source_cache.setdefault(src, source_faces(src))` — setdefault evaluates
+   its default EAGERLY, re-reading + re-orienting the whole source once per
+   patch: O(patches × faces) OCP calls (measured: ~4 min on a 2K-tri STL,
+   ~40 min on 10K, unbounded on 200K). This was the "in-process
+   degradation" / pegged-core mystery (medium 13×, fine 60×). Fixed with an
+   explicit membership test; per-case subprocess isolation in
+   characterize.py kept as cheap robustness.
+2. `hinge.py` axis candidates are quantised to dec=3 cells and are NOT
+   unit-norm ((0.577,0.577,0.577) → |a| = 0.999393); `t = (P−point)·a`
+   scaled the reported axial span by |a| (rotated_cyl h = 39.9757 instead
+   of 40). Fixed: normalise the candidate axis in `main()` before use.
+   Direction unchanged → band masks / merges / full-circle tests unaffected.
+3. BLAS thread oversubscription (scipy-openblas MAX_THREADS=64 on 32
+   cores): pinned OMP/OPENBLAS/MKL=1 in all entry scripts (5–48×
+   slowdowns, occasional spin deadlock without it).

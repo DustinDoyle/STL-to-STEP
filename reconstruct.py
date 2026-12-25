@@ -168,7 +168,15 @@ def deviation_report(patches, source_cache):
     for p in patches:
         fids = p["face_ids"]
         covered.update(fids)
-        faces = source_cache.setdefault(p["_source"], source_faces(p["_source"]))
+        # Do NOT "simplify" to source_cache.setdefault(src, source_faces(src)):
+        # setdefault evaluates its default eagerly, re-reading + re-orienting
+        # the whole source once per patch -- O(patches*faces) OCP calls
+        # (measured: ~4 min on a 2K-tri STL, ~40 min on a 10K one,
+        # effectively unbounded on 200K-tri inputs).  Explicit test instead.
+        src = p["_source"]
+        if src not in source_cache:
+            source_cache[src] = source_faces(src)
+        faces = source_cache[src]
         if fids and (min(fids) < 0 or max(fids) >= len(faces)):
             raise ValueError(f"patch face_ids out of range for {p['_source']}: "
                              f"got [{min(fids)}..{max(fids)}], have {len(faces)} faces")

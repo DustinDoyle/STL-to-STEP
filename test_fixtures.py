@@ -20,6 +20,16 @@ import os
 import sys
 import time
 
+# This venv's numpy links scipy-openblas built with MAX_THREADS=64; on a
+# 32-core host that is 2x thread oversubscription, and the worker threads
+# busy-spin between the many small BLAS calls in the pipeline.  Measured
+# effect: 5x slowdown on 2K-triangle meshes, 48x on 10K-triangle ones, and
+# (once) a full thread-spin deadlock.  All BLAS work here is tiny matvecs /
+# reduces; single-threaded BLAS is faster AND stable.  Must be set before
+# numpy (hence OpenBLAS) is first imported.
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
 import numpy as np
 
 import planes
@@ -41,10 +51,33 @@ EXPECT_BOXES = {
     "football_b10_a30": 0,  # curved -> not a box
     "cone_R10_H25": 0,      # curved side -> not a box
     "prism96_R5_H40": 0,    # faceted cylinder -> volume guard rejects box
+    # ---- adversarial shapes (see work/FILLETS.md).  planes.py groups EVERY
+    # face (any surface type) by canon(normalAt()) and the box rule skips
+    # non-axis-aligned pseudo-normals; which shapes pass levels is therefore
+    # determined by where normalAt() lands on curved faces -- fragile by
+    # design, pinned here to document current behaviour:
+    "plate_holes": 0,        # hole walls -> (1,0,0) pseudo-normals at
+                              # x=+-15 -> 4 X levels -> rejected on LEVELS
+    "filleted_box4": 1,      # fillet bands -> diagonal pseudo-normals ->
+                              # skipped; 0.90% removal under 1% vol_tol ->
+                              # accepted as a pure box (documented edge case,
+                              # FILLETS.md open question 2)
+    "filleted_box_all": 0,   # 5.0% removal -> volume guard rejects
+    "chamfered_box": 0,      # 2.1% removal -> volume guard rejects
+    "filleted_cyl": 0,       # levels fail (1 pseudo-X level from side face)
+    "rotated_cyl": 0,        # cap normals (1,1,1)/sqrt3 -> non-axis -> skip
+    "twobody_cyl": 0,        # plate solid: 4 X levels; cyl solid: 1 X level
 }
 # expected tessellated-cylinder patches hinge.py must fit per fixture
 EXPECT_CYLS = {"prism96_R5_H40": 1}
 EXPECT_CYL_R = {"prism96_R5_H40": 5.0}
+# analytic STEP cylinders (1 face each) are invisible to the >=min_fam family
+# method by design -> every other STEP fixture must yield 0 patches (the
+# .get(name, 0) default in main() covers missing entries; explicit zeros
+# below document that this is expected, not untested)
+EXPECT_CYLS.update({n: 0 for n in (
+    "plate_holes", "filleted_box4", "filleted_box_all", "chamfered_box",
+    "filleted_cyl", "rotated_cyl", "twobody_cyl")})
 
 # ---------- STL mesh path expectations ----------
 STL_DIR = os.path.join(FIX, "stl")
@@ -58,11 +91,34 @@ EXPECT_STL_CYLS = {
     "cyl_R10_H30": 1, "pill_R5_L20": 1, "prism96_R5_H40": 1,
     "cone_R10_H25": 0, "football_b10_a30": 0,
     "cube_20": 0, "tetris_L": 0, "tetris_T": 0,
+    # ---- adversarial shapes (characterization matrix 2026-12-24) ----
+    # full-circumference bands are recovered at every tessellation level:
+    "plate_holes": 4,       # 4 through-holes R=4 (all 4 patches identical)
+    "twobody_cyl": 5,       # 1 boss R=10 + 4 holes R=4; patches[0] = R10
+                            # (fit_patches sorts by radius desc)
+    "rotated_cyl": 1,       # arbitrary axis (1,1,1)/sqrt(3)
+    "filleted_cyl": 1,      # R=10 side wall; rim fillet trims h to 27
+    # Partial 90-deg edge fillets are INVISIBLE to hinge.py at every level:
+    # the band mask |N.a| < band_tol admits the flat side faces (their normals
+    # are also perpendicular to the fillet axis) and full adjacency fuses them
+    # with the fillet bands into one component, which the circle-fit residual
+    # gate then rejects.  Hole walls work because their strips are
+    # topologically isolated inside the band mask.  See work/FILLETS.md.
+    "filleted_box4": 0, "filleted_box_all": 0, "chamfered_box": 0,
 }
 EXPECT_STL_CYL_R = {"cyl_R10_H30": 10.0, "pill_R5_L20": 5.0,
-                    "prism96_R5_H40": 5.0}
+                    "prism96_R5_H40": 5.0,
+                    "plate_holes": 4.0, "twobody_cyl": 10.0,
+                    "rotated_cyl": 8.0, "filleted_cyl": 10.0}
 EXPECT_STL_CYL_H = {"cyl_R10_H30": 30.0, "pill_R5_L20": 20.0,
-                    "prism96_R5_H40": 40.0}
+                    "prism96_R5_H40": 40.0,
+                    "plate_holes": 10.0, "twobody_cyl": 30.0,
+                    "rotated_cyl": 40.0, "filleted_cyl": 27.0}
+# full-circle flag per shape/level (default True).  rotated_cyl's coarse
+# tessellation fails the 2x-median-gap test (one ring gap is double the
+# median); medium/fine pass.
+EXPECT_STL_FULL = {"rotated_cyl": {"coarse": False, "medium": True,
+                                    "fine": True}}
 # closed-form volumes the end-to-end reconstruction must produce. The pill
 # deliberately reconstructs only its cylindrical midsection (hemispherical
 # caps are general curvature -> no primitive fits them by design).
@@ -71,31 +127,59 @@ EXPECT_RECON_VOL = {
     "pill_R5_L20": math.pi * 25.0 * 20.0,
     "prism96_R5_H40": math.pi * 25.0 * 40.0,
     "cube_20": 8000.0,
+    # ---- adversarial shapes (characterization matrix 2026-12-24) ----
+    # additive-only reconstruction: holes/fillets are NOT subtracted, so the
+    # end-to-end volume is the sum of the recovered primitives only.
+    "plate_holes": 4 * math.pi * 16.0 * 10.0,   # 4 hole cylinders only
+    "twobody_cyl": math.pi * 100.0 * 30.0
+                   + 4 * math.pi * 16.0 * 10.0,  # boss + 4 hole cylinders
+    "filleted_cyl": math.pi * 100.0 * 27.0,     # side wall, h trimmed to
+                                                  # 30 - rim fillet r = 27
+    # rotated_cyl: coarse patch is a genuine 346.2-deg sector (full=False),
+    # so the reconstruction is a sector prism -- pinned measured (the exact
+    # angular-fraction value pi*R^2*h*span/360 differs in the 6th digit).
+    # medium/fine are full cylinders: pi*64*40.
+    "rotated_cyl": {"coarse": 7733.1515,
+                    "medium": math.pi * 64.0 * 40.0,
+                    "fine": math.pi * 64.0 * 40.0},
+    # filleted_box4: only the coarse tessellation keeps <=2 levels per axis;
+    # medium/fine leak fillet facet normals into the X/Y level sets (levels
+    # go [4,4,2] -> [10,10,2]) so the LEVELS rule rejects -> EMPTY.
+    "filleted_box4": {"coarse": 48000.0},
 }
-# families whose STL end-to-end must print "nothing to reconstruct"
-EXPECT_RECON_EMPTY = {"cone_R10_H25", "football_b10_a30",
-                      "tetris_L", "tetris_T"}
+# families whose STL end-to-end must print "nothing to reconstruct", as
+# {shape: levels-that-are-empty}: most are empty at every level;
+# filleted_box4 only at medium/fine (coarse recovers the 60x40x20 box via
+# the planes path -- 0.90% fillet removal is under the 1% volume guard).
+EXPECT_RECON_EMPTY = {
+    "cone_R10_H25": STL_LEVELS, "football_b10_a30": STL_LEVELS,
+    "tetris_L": STL_LEVELS, "tetris_T": STL_LEVELS,
+    "chamfered_box": STL_LEVELS, "filleted_box_all": STL_LEVELS,
+    "filleted_box4": ("medium", "fine"),
+}
 # families whose STL end-to-end recovers one box via the planes path
 STL_BOX_FAMILIES = ("cube_20",)
 
 
-def stl_section(stl_exports, failures):
+def stl_section(stl_exports, manifest_shapes, failures):
     """STL mesh path: mesh sanity + winding normalisation + the hinge
     segmentation matrix + end-to-end reconstruction, per fixture/level."""
     import stl_io
     import cadquery as cq
 
     for name in sorted(stl_exports):
+        exp_euler = manifest_shapes[name].get("expected_euler", 2)
         for level in STL_LEVELS:
             m = stl_exports[name][level]
             path = os.path.join(STL_DIR, m["file"])
             tag = f"{name}__{level}"
-            # --- mesh sanity: watertight, euler=2, volume vs manifest ---
+            # --- mesh sanity: watertight, euler as expected, volume vs manifest ---
             faces = stl_io.read_faces(path)
             st = stl_io.mesh_stats(faces)
             _, n_flipped = stl_io.orient_faces(faces)
             exp_vol = m["volume"]
-            ok = (st["watertight"] and st["euler"] == 2 and n_flipped == 0
+            ok = (st["watertight"] and st["euler"] == exp_euler
+                  and n_flipped == 0
                   and abs(st["volume"] - exp_vol)
                   <= 1e-9 * max(abs(exp_vol), 1.0))
             # --- hinge segmentation matrix ---
@@ -116,9 +200,16 @@ def stl_section(stl_exports, failures):
                 pt = patches[0]
                 R = pt["radius"]
                 h = abs(pt["axial_span"][1] - pt["axial_span"][0])
-                if not (pt["full_circle"]
+                wf = EXPECT_STL_FULL.get(name, True)
+                wf = wf[level] if isinstance(wf, dict) else wf
+                # h tolerance 1e-5 (not 1e-6): load_faces rounds vertex
+                # coords to dec=6, and for a DIAGONAL axis the projection
+                # t=(x+y+z)/sqrt(3) mixes three rounded coords -> span
+                # noise ~2e-6 (rotated_cyl measures h=40.000002). Axis
+                # aligned shapes project onto exact coords -> h exact.
+                if not (pt["full_circle"] == wf
                         and abs(R - EXPECT_STL_CYL_R[name]) < 1e-6
-                        and abs(h - EXPECT_STL_CYL_H[name]) < 1e-6):
+                        and abs(h - EXPECT_STL_CYL_H[name]) < 1e-5):
                     ok = False
                     det = (f"R={R:.6f} h={h:.6f} "
                            f"full={pt['full_circle']}  ({dt:.1f}s)")
@@ -133,7 +224,7 @@ def stl_section(stl_exports, failures):
                 src = ppath
             else:
                 src = jpath
-            empty = name in EXPECT_RECON_EMPTY
+            empty = level in EXPECT_RECON_EMPTY.get(name, ())
             rbuf = io.StringIO()
             with contextlib.redirect_stdout(rbuf):
                 reconstruct.main([src], out_path=rpath)
@@ -152,6 +243,8 @@ def stl_section(stl_exports, failures):
                               for s in cq.importers.importStep(rpath)
                               .solids().vals())
                     exp = EXPECT_RECON_VOL[name]
+                    if isinstance(exp, dict):      # per-level override
+                        exp = exp[level]
                     if abs(vol - exp) > 1e-6 * exp:
                         ok = False
                         det += f"  [recon vol={vol:.4f} want {exp:.4f}]"
@@ -226,7 +319,7 @@ def main():
         if not ok:
             failures.append(name + ":cyl")
 
-    stl_section(doc["stl_exports"], failures)
+    stl_section(doc["stl_exports"], doc["shapes"], failures)
 
     print(f"\n{'ALL FIXTURE TESTS PASSED' if not failures else 'FAILURES: ' + ', '.join(failures)}")
     return 1 if failures else 0

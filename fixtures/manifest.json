@@ -13,6 +13,11 @@
    "expected_volume": 8000,
    "measured_volume": 7999.999999999998,
    "rel_vol_error": 2.2737367544323206e-16,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "PLANE": 6
+   },
    "faces": 6,
    "edges": 12,
    "verts": 8,
@@ -30,6 +35,12 @@
    "expected_volume": 9424.77796076938,
    "measured_volume": 9424.777960769381,
    "rel_vol_error": 1.9300077000406763e-16,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "CYLINDER": 1,
+    "PLANE": 2
+   },
    "faces": 3,
    "edges": 3,
    "verts": 2,
@@ -47,6 +58,12 @@
    "expected_volume": 2617.993877991494,
    "measured_volume": 2617.993877994265,
    "rel_vol_error": 1.0583583224713056e-12,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "CONE": 1,
+    "PLANE": 1
+   },
    "faces": 2,
    "edges": 2,
    "verts": 2,
@@ -65,6 +82,12 @@
    "expected_volume": 2094.3951023931954,
    "measured_volume": 2094.3951023933487,
    "rel_vol_error": 7.317141692779214e-14,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "CYLINDER": 1,
+    "SPHERE": 2
+   },
    "faces": 3,
    "edges": 5,
    "verts": 4,
@@ -82,6 +105,11 @@
    "expected_volume": 12566.370614359172,
    "measured_volume": 12566.370614359173,
    "rel_vol_error": 1.4475057750305073e-16,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "REVOLUTION": 1
+   },
    "faces": 1,
    "edges": 1,
    "verts": 2,
@@ -99,6 +127,11 @@
    "expected_volume": 24000,
    "measured_volume": 23999.999999999996,
    "rel_vol_error": 1.5158245029548803e-16,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "PLANE": 8
+   },
    "faces": 8,
    "edges": 18,
    "verts": 12,
@@ -116,6 +149,11 @@
    "expected_volume": 32000,
    "measured_volume": 31999.999999999996,
    "rel_vol_error": 1.1368683772161603e-16,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "PLANE": 10
+   },
    "faces": 10,
    "edges": 24,
    "verts": 16,
@@ -134,9 +172,222 @@
    "expected_volume": 3139.350203046867,
    "measured_volume": 3139.3502030467994,
    "rel_vol_error": 2.1583242040445783e-14,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "PLANE": 98
+   },
    "faces": 98,
    "edges": 288,
    "verts": 192,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "plate_holes": {
+   "params": {
+    "type": "plate_holes",
+    "dims": [
+     60,
+     40,
+     10
+    ],
+    "hole_R": 4.0,
+    "hole_centres_xy": [
+     [
+      15,
+      10
+     ],
+     [
+      15,
+      -10
+     ],
+     [
+      -15,
+      10
+     ],
+     [
+      -15,
+      -10
+     ]
+    ],
+    "genus": 4
+   },
+   "expected_volume": 21989.380701702532,
+   "measured_volume": 21989.38070170249,
+   "rel_vol_error": 1.9853103767365537e-15,
+   "expected_euler": -6,
+   "solids": 1,
+   "surface_types": {
+    "CYLINDER": 4,
+    "PLANE": 6
+   },
+   "faces": 10,
+   "edges": 24,
+   "verts": 16,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "filleted_box4": {
+   "params": {
+    "type": "filleted_box",
+    "edges": "4_vertical",
+    "fillet_R": 5.0,
+    "dims": [
+     60,
+     40,
+     20
+    ]
+   },
+   "expected_volume": 47570.796326794894,
+   "measured_volume": 47570.79632679516,
+   "rel_vol_error": 5.659153356933618e-15,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "CYLINDER": 4,
+    "PLANE": 6
+   },
+   "faces": 10,
+   "edges": 24,
+   "verts": 16,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "filleted_box_all": {
+   "params": {
+    "type": "filleted_box",
+    "edges": "all_12",
+    "fillet_R": 5.0,
+    "dims": [
+     60,
+     40,
+     20
+    ]
+   },
+   "expected_volume": 45592.18224617533,
+   "measured_volume": 45592.182246174896,
+   "rel_vol_error": 9.575270042872927e-15,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "CYLINDER": 12,
+    "PLANE": 6,
+    "SPHERE": 8
+   },
+   "faces": 26,
+   "edges": 48,
+   "verts": 24,
+   "valid": true,
+   "edges_with_incidence_ne_2": 8,
+   "ok": true
+  },
+  "chamfered_box": {
+   "params": {
+    "type": "chamfered_box",
+    "edges": "4_vertical",
+    "chamfer": 5.0,
+    "dims": [
+     60,
+     40,
+     20
+    ]
+   },
+   "expected_volume": 47000.0,
+   "measured_volume": 46999.99999999999,
+   "rel_vol_error": 1.5480760881241333e-16,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "PLANE": 10
+   },
+   "faces": 10,
+   "edges": 24,
+   "verts": 16,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "rotated_cyl": {
+   "params": {
+    "type": "cylinder_rotated",
+    "R": 8.0,
+    "H": 40.0,
+    "axis": [
+     1,
+     1,
+     1
+    ],
+    "base": [
+     10,
+     -5,
+     7
+    ]
+   },
+   "expected_volume": 8042.47719318987,
+   "measured_volume": 8042.47719318986,
+   "rel_vol_error": 1.2439502754168422e-15,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "CYLINDER": 1,
+    "PLANE": 2
+   },
+   "faces": 3,
+   "edges": 3,
+   "verts": 2,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "filleted_cyl": {
+   "params": {
+    "type": "filleted_cylinder",
+    "R": 10.0,
+    "H": 30.0,
+    "fillet_r": 3.0,
+    "band": "torus"
+   },
+   "expected_volume": 9311.555491169072,
+   "measured_volume": 9311.555491169142,
+   "rel_vol_error": 7.423206294619233e-15,
+   "expected_euler": 2,
+   "solids": 1,
+   "surface_types": {
+    "CYLINDER": 1,
+    "PLANE": 2,
+    "TORUS": 1
+   },
+   "faces": 4,
+   "edges": 5,
+   "verts": 3,
+   "valid": true,
+   "edges_with_incidence_ne_2": 0,
+   "ok": true
+  },
+  "twobody_cyl": {
+   "params": {
+    "type": "two_solids",
+    "members": [
+     "plate_holes",
+     "cyl_R10_H30"
+    ],
+    "gap_mm": 20
+   },
+   "expected_volume": 31414.158662471913,
+   "measured_volume": 31414.15866247187,
+   "rel_vol_error": 1.3896837459235451e-15,
+   "expected_euler": -4,
+   "solids": 2,
+   "surface_types": {
+    "CYLINDER": 5,
+    "PLANE": 8
+   },
+   "faces": 13,
+   "edges": 27,
+   "verts": 18,
    "valid": true,
    "edges_with_incidence_ne_2": 0,
    "ok": true
@@ -421,6 +672,251 @@
     "rel_vol_error": 8.274833930840132e-09,
     "watertight": true,
     "euler": 2
+   }
+  },
+  "plate_holes": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "plate_holes__coarse.stl",
+    "triangles": 444,
+    "vertices": 216,
+    "volume": 22008.893555110048,
+    "rel_vol_error": 0.0008873762145563683,
+    "watertight": true,
+    "euler": -6
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "plate_holes__medium.stl",
+    "triangles": 2044,
+    "vertices": 1016,
+    "volume": 21990.213864139423,
+    "rel_vol_error": 3.788930885291534e-05,
+    "watertight": true,
+    "euler": -6
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "plate_holes__fine.stl",
+    "triangles": 10092,
+    "vertices": 5040,
+    "volume": 21989.414147999818,
+    "rel_vol_error": 1.5210204298023471e-06,
+    "watertight": true,
+    "euler": -6
+   }
+  },
+  "filleted_box4": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "filleted_box4__coarse.stl",
+    "triangles": 124,
+    "vertices": 64,
+    "volume": 47557.64642474925,
+    "rel_vol_error": 0.00027642804117281256,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "filleted_box4__medium.stl",
+    "triangles": 524,
+    "vertices": 264,
+    "volume": 47570.16570515614,
+    "rel_vol_error": 1.3256486908917297e-05,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "filleted_box4__fine.stl",
+    "triangles": 2540,
+    "vertices": 1272,
+    "volume": 47570.77046786056,
+    "rel_vol_error": 5.435884267746899e-07,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "filleted_box_all": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "filleted_box_all__coarse.stl",
+    "triangles": 620,
+    "vertices": 312,
+    "volume": 45515.834620405774,
+    "rel_vol_error": 0.001674577131608195,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "filleted_box_all__medium.stl",
+    "triangles": 9452,
+    "vertices": 4728,
+    "volume": 45588.448311696055,
+    "rel_vol_error": 8.189856890632471e-05,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "filleted_box_all__fine.stl",
+    "triangles": 209180,
+    "vertices": 104592,
+    "volume": 45592.02808710046,
+    "rel_vol_error": 3.3812611566251936e-06,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "chamfered_box": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "chamfered_box__coarse.stl",
+    "triangles": 28,
+    "vertices": 16,
+    "volume": 47000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "chamfered_box__medium.stl",
+    "triangles": 28,
+    "vertices": 16,
+    "volume": 47000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "chamfered_box__fine.stl",
+    "triangles": 28,
+    "vertices": 16,
+    "volume": 47000.0,
+    "rel_vol_error": 0.0,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "rotated_cyl": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "rotated_cyl__coarse.stl",
+    "triangles": 100,
+    "vertices": 52,
+    "volume": 7964.42517178032,
+    "rel_vol_error": 0.009704972676284684,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "rotated_cyl__medium.stl",
+    "triangles": 500,
+    "vertices": 252,
+    "volume": 8039.144520695217,
+    "rel_vol_error": 0.00041438382908635593,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "rotated_cyl__fine.stl",
+    "triangles": 2512,
+    "vertices": 1258,
+    "volume": 8042.343414330378,
+    "rel_vol_error": 1.6634036538545634e-05,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "filleted_cyl": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "filleted_cyl__coarse.stl",
+    "triangles": 464,
+    "vertices": 234,
+    "volume": 9217.907736370873,
+    "rel_vol_error": 0.010057154777954496,
+    "watertight": true,
+    "euler": 2
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "filleted_cyl__medium.stl",
+    "triangles": 8564,
+    "vertices": 4284,
+    "volume": 9307.537962118935,
+    "rel_vol_error": 0.00043145627537178016,
+    "watertight": true,
+    "euler": 2
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "filleted_cyl__fine.stl",
+    "triangles": 201276,
+    "vertices": 100640,
+    "volume": 9311.394134979875,
+    "rel_vol_error": 1.7328596639978902e-05,
+    "watertight": true,
+    "euler": 2
+   }
+  },
+  "twobody_cyl": {
+   "coarse": {
+    "tolerance": 1.0,
+    "angular_tolerance": 0.5,
+    "file": "twobody_cyl__coarse.stl",
+    "triangles": 544,
+    "vertices": 268,
+    "volume": 31342.204910268552,
+    "rel_vol_error": 0.0022904879604278014,
+    "watertight": true,
+    "euler": -4
+   },
+   "medium": {
+    "tolerance": 0.1,
+    "angular_tolerance": 0.1,
+    "file": "twobody_cyl__medium.stl",
+    "triangles": 2544,
+    "vertices": 1268,
+    "volume": 31411.086630002243,
+    "rel_vol_error": 9.779133360462386e-05,
+    "watertight": true,
+    "euler": -4
+   },
+   "fine": {
+    "tolerance": 0.01,
+    "angular_tolerance": 0.02,
+    "file": "twobody_cyl__fine.stl",
+    "triangles": 12604,
+    "vertices": 6298,
+    "volume": 31414.035460687945,
+    "rel_vol_error": 3.921855278447339e-06,
+    "watertight": true,
+    "euler": -4
    }
   }
  }
