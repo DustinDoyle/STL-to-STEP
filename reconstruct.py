@@ -19,9 +19,11 @@ offsets from the patch's on-axis point, not absolute coordinates.
     the source solid's volume within 1% (rejects faceted-cylinder false
     positives, holes and notches)
 
-Validation (AGENTS.md): manifold/watertight check on the output compound,
+Validation (AGENTS.md): per-solid manifold/watertight check on the output,
 volume comparison vs the source STEP, and vertex deviation of the source
-faces against the reconstructed surfaces.
+faces against the reconstructed surfaces. STEP sources get a pre-flight
+geomType histogram: faceted/mesh-in-STEP inputs are flagged, because their
+"analytic" rebuilds are fits to a mesh approximation, not exact geometry.
 
 Usage:
   python reconstruct.py cyl.json [plane.json ...] [-o out.step] [--full-span 350]
@@ -33,7 +35,7 @@ for the same file + OCP version.
 import json
 import os
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import numpy as np
 
@@ -144,7 +146,12 @@ def build_boxes(plane_patches, axis_tol=0.999, solid_volumes=None, vol_tol=0.01)
 # ---------- validation ----------
 
 def check_manifold(shape):
-    """Every edge must be shared by exactly two faces -> closed manifold."""
+    """Every edge must be shared by exactly two faces -> closed manifold.
+
+    main() calls this PER SOLID (not compound-wide): a compound of disjoint
+    solids is only as watertight as its worst member, and per-solid counts
+    say which primitive class is broken.
+    """
     from OCP.TopExp import TopExp
     from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
     from OCP.TopAbs import TopAbs_ShapeEnum
@@ -153,6 +160,32 @@ def check_manifold(shape):
                                     TopAbs_ShapeEnum.TopAbs_FACE, m)
     bad = sum(1 for i in range(1, m.Extent() + 1) if m.FindFromIndex(i).Extent() != 2)
     return bad
+
+
+def preflight_geomtype(src, shape):
+    """Log the geomType histogram of a STEP source (mirrors cylfit.py's
+    VERDICT) and flag faceted/mesh-in-STEP inputs.
+
+    A STEP with many faces but ZERO analytic curved surfaces
+    (CYLINDER/SPHERE/TORUS/CONE) is a tessellated export: hinge.py's
+    band detector still finds faceted cylinder bands in it, but the
+    "reconstructed" primitives are then fits to a mesh approximation, not
+    exact geometry -- exact analytic rebuild is unsupported for such files.
+    The face-count guard keeps legitimately planar-only analytic parts
+    (cube_20: 6 PLANE faces) from tripping the warning.
+    """
+    faces = shape.faces().vals()
+    hist = Counter(str(f.geomType()) for f in faces)
+    print(f"  preflight {os.path.basename(src)}: faces={len(faces)} "
+          f"geomType={dict(hist.most_common())}")
+    curved = sum(n for t, n in hist.items()
+                 if any(k in t.upper() for k in ("CYL", "SPHERE", "TORUS", "CONE")))
+    if len(faces) >= 100 and curved == 0:
+        print(f"    WARNING: {src} looks like a faceted mesh in STEP "
+              f"({len(faces)} faces, 0 analytic curved surfaces) -- exact "
+              f"reconstruction unsupported; recovered primitives are fits, "
+              f"not geometry")
+    return hist
 
 
 def source_faces(source):
@@ -237,6 +270,7 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
                   f"  signed volume={st['volume']:.4f}")
         else:
             s = cq.importers.importStep(src)
+            preflight_geomtype(src, s)
             for i, sol in enumerate(s.solids().vals()):
                 g = GProp_GProps(); static(BRepGProp, "VolumeProperties", sol.wrapped, g)
                 solid_volumes[(src, i)] = g.Mass()
@@ -257,15 +291,20 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
               f"vol_ratio={vr:.6f}  box={'YES' if i['box_found'] else 'no'}")
 
     if not solids:
-        print("nothing to reconstruct")
+        print(f"\nSUMMARY: 0 solids reconstructed (cylinders={len(cyl)}, "
+              f"boxes={n_box_solids}) -- NOTHING TO RECONSTRUCT, no output written")
         return
     comp = cq.Compound.makeCompound(solids)
     cq.exporters.export(comp, out_path)
 
-    # --- validation ---
-    bad = check_manifold(comp)
-    print(f"\noutput: {out_path}  solids={len(solids)}  "
-          f"non-manifold edges={bad} -> {'WATERTIGHT/MANIFOLD' if bad == 0 else 'NOT MANIFOLD'}")
+    # --- validation: per-solid manifold check (AGENTS.md) ---
+    bad_per_solid = [check_manifold(s) for s in solids]
+    bad = sum(bad_per_solid)
+    n_bad_solids = sum(1 for b in bad_per_solid if b)
+    print(f"\nSUMMARY: output={out_path}  solids={len(solids)} "
+          f"(cylinders={len(cyl)}, boxes={n_box_solids})  "
+          f"non-manifold: {n_bad_solids}/{len(solids)} solid(s), {bad} edge(s) "
+          f"-> {'WATERTIGHT/MANIFOLD' if bad == 0 else 'NOT MANIFOLD'}")
     out_vol = sum(s.Volume() for s in solids)
     src_vol = sum(solid_volumes.values())
     print(f"volume: source={src_vol:.4f}  reconstructed={out_vol:.4f}  "
