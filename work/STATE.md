@@ -1,10 +1,10 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-25 EVENING (cluster acceptance policy implemented:
-CLUSTER_RESID_SAFETY=100 + CLUSTER_RESID_FLOOR=1e-12 in hinge.py — RANSAC
-fragments and degenerate exact-concyclic phantoms suppressed; all fixture
-families now emit noise-floor-only patches. Remaining: face-band support
-check, filleted_box_all level asymmetry, test-expectation updates — §7 #10.
+_Last updated: 2026-12-25 NIGHT (overnight queue §7 #10 COMPLETE: face-band
+support check implemented + matrix-verified; filleted_box_all {12,2,2}
+asymmetry mechanism identified → policy question FILLETS.md §4 Q5 (Dustin);
+test_fixtures.py expectations updated to measured behaviour; FULL FIXTURE
+SUITE GREEN "ALL FIXTURE TESTS PASSED" 2026-12-25 night; pytest 12/1.
 OVERNIGHT CONTINUATION PROTOCOL ACTIVE — see §9)._
 
 **Session protocol:** the agent working on this project should read this file at
@@ -161,13 +161,18 @@ source to run deviation checks — JSONs are not valid across source edits.
   tetris STL → correctly rejected.
 - MP5 regression: v1 (2 solids, levels [9,7,7]/[421,4,54]) and v2 (1 solid)
   both → "nothing to reconstruct" (correct; all-PLANE, box-only path yields nothing).
-- Full test suite: last full run 2026-12-25: STEP section clean; STL section
-  10 failures (filleted_box4×3, filleted_box_all×3, filleted_cyl medium/fine,
-  plate_holes coarse, twobody_cyl coarse) — ALL triaged 2026-12-25 into three
-  classes (genuine detections / gate-edge RANSAC fragments / degenerate exact
-  fits; see §4 acceptance policy + §7 #10). Re-run pending after expectation
-  updates. pytest tests/test_pipeline.py re-verified with the new gates:
-  12 passed / 1 skipped (baseline).
+- Full test suite: 2026-12-25 NIGHT run **GREEN** ("ALL FIXTURE TESTS
+  PASSED"): STEP section clean (filleted_box4 STEP → 1 box 48000,
+  filleted_box_all STEP → 0; pins intact); all 45 STL lines OK —
+  filleted_box4 {4,4,4}, filleted_box_all {12,2,2}, filleted_cyl {1,1,1},
+  plate_holes {4,4,4}, twobody_cyl {5,5,5}, box-family recon sums = closed
+  forms (500π / 2250π / 125π, MANIFOLD); mixed-winding recovery OK. The
+  earlier 10-failure run is fully resolved: genuine detections pinned (box
+  families via the hinge path, R tolerance 1e-5 for dec=6 rounding),
+  gate-edge RANSAC fragments suppressed (support check + cluster policy),
+  degenerate exact-concyclic phantoms rejected (resid floor). pytest
+  tests/test_pipeline.py: 12 passed / 1 skipped (re-verified with the
+  support gate).
 - `tests/test_pipeline.py` (pytest, user-authored draft): **repaired 2026-12-24,
   12 passed / 1 skipped.** Fixes: syntax error line 38 (missing RHS on the
   descending-counts assert), cwd-fragile relative paths (now anchored to project
@@ -243,6 +248,33 @@ source to run deviation checks — JSONs are not valid across source edits.
   (volume 15979.285 + 1275 verts match the §6 Very_Simple facts); its
   trimesh euler=0 (genus 1) vs the STEP's euler=2 — topology discrepancy
   worth a look when real-part work resumes.
+- **Face-band support check + box-family expectations (2026-12-25 NIGHT,
+  §7 #10a-c DONE):**
+  (a) `fit_patches` cluster path now requires face-band support
+  `len(fids2)*2 >= len(inl)` (genuine bands are tessellated strips: open
+  band faces ≈ verts−2, closed ring faces = 2·verts). Matrix-verified
+  BEFORE/AFTER across all 52 shape/level combos: SOLE effect is
+  filleted_cyl__fine 2→1 (the 85-inlier/1-face RANSAC byproduct gone);
+  zero regressions anywhere.
+  (b) filleted_box_all {coarse:12, medium:2, fine:2} asymmetry MECHANISM
+  IDENTIFIED: sphere-corner-patch tessellation verts sit 1e-4..1e-3 off the
+  fillet circles; the cluster inlier band max(1e-3, 1e-4·R) admits them;
+  each contaminant pushes the X/Y-family RANSAC refit RMS to ~1e-5 = 10×
+  the 1e-6 cluster gate → X/Y families rejected at medium/fine. No
+  unambiguously correct fix (tightening the band floor below float32 ulp
+  breaks band detection generally) → DOCUMENTED as policy question
+  FILLETS.md §4 Q5, NOT fixed.
+  (c) test_fixtures.py expectations updated to measured behaviour:
+  EXPECT_STL_CYLS box4=4 (all levels), box_all={12,2,2} (harness now
+  resolves per-level dict counts); EXPECT_STL_CYL_R/H += box families
+  (R=5, h=20 / patches[0]=Z-band h=10); EXPECT_STL_FULL box families
+  False (90-deg sectors, verified); R tolerance 1e-6→1e-5 (medium box
+  tessellations measure 1.05e-6 off R=5 — dec=6 vertex rounding, same
+  root cause as the h comment); EXPECT_RECON_VOL box4=500π all levels,
+  box_all={2250π, 125π, 125π} (closed forms; measured within ≤1e-7
+  relative, all MANIFOLD); box families removed from EXPECT_RECON_EMPTY
+  (recon now rides the hinge path, additive-only sector prisms).
+  pytest tests/test_pipeline.py: 12 passed / 1 skipped (unchanged).
 - Git: root repo on `main`; CAD extensions pinned binary in `.gitattributes`
   (verified byte-exact blobs). No remote yet.
 - **Adversarial fixtures added 2026-12-24 (open items #2/#3 CLOSED for
@@ -326,25 +358,21 @@ source to run deviation checks — JSONs are not valid across source edits.
    Inbox freeform parts back to honest 0-patch rejection; all suite families
    emit noise-floor-only patches (§6 sweep). Remaining polish → #10.
 10. **Overnight work queue (2026-12-25, protocol §9):**
-    (a) face-band support check in the fit_patches cluster path — reject
-    RANSAC byproducts (filleted_cyl fine: 85 scattered inliers → 1 unanimous
-    face; genuine bands are tessellated strips: open-band faces ≈ verts−2,
-    closed-ring faces = 2·verts; candidate gate `len(fids2)*2 >= len(inl)`),
-    then re-verify all families;
-    (b) investigate the filleted_box_all {12,2,2} asymmetry (why do the
-    X/Y-axis edge-fillet circles fail the cluster gate at medium/fine while
-    all 12 pass at coarse?);
-    (c) update test_fixtures.py expectations to measured behaviour:
-    filleted_box4 0→4 all levels; filleted_box_all level-dependent
-    {coarse:12, medium:2, fine:2} (EXPECT_STL_CYLS is a flat dict — extend
-    carefully); RE-MEASURE (don't guess) EXPECT_RECON_VOL /
-    EXPECT_RECON_EMPTY for filleted_box4 (medium/fine were EMPTY — with 4
-    patches at every level the recon may no longer be empty) and
-    filleted_box_all (empty at all levels); plate_holes=4 / twobody_cyl=5
-    should pass unchanged now (their phantoms are gone);
-    (d) full suite re-run (background, ~28 min) → green or documented;
-    pytest tests/test_pipeline.py (expect 12 passed/1 skipped — re-verified
-    2026-12-25 with the new gates);
+    (a) ~~face-band support check~~ — DONE 2026-12-25 night: gate
+    `len(fids2)*2 >= len(inl)` in fit_patches cluster path; matrix
+    BEFORE/AFTER across 52 combos: sole effect filleted_cyl__fine 2→1
+    (RANSAC byproduct suppressed), zero regressions.
+    (b) ~~filleted_box_all {12,2,2} asymmetry~~ — INVESTIGATED 2026-12-25
+    night: sphere-corner tessellation verts leak into X/Y-family RANSAC
+    inlier sets → refit RMS ~1e-5 = 10× the cluster gate. No clean fix →
+    policy question FILLETS.md §4 Q5 (Dustin's call), documented, NOT fixed.
+    (c) ~~test_fixtures.py expectations~~ — DONE 2026-12-25 night: see §6
+    NIGHT entry (counts/R/H/full/vols all measured, not guessed; R
+    tolerance 1e-6→1e-5; per-level dict support added to the harness).
+    (d) ~~full suite re-run~~ — GREEN 2026-12-25 night: "ALL FIXTURE TESTS
+    PASSED" (all 45 STL lines OK, STEP section clean, mixed-winding OK);
+    pytest tests/test_pipeline.py: 12 passed / 1 skipped re-verified with
+    the support gate.
     (e) STATE.md + git commit (include fixtures/stl/5-10_arc* + Stock.stl;
     NEVER git-add the 18 MB inbox/MP5_Stock_A3_*.step — Dustin's call).
 

@@ -45,20 +45,27 @@ but COUNTS axis-aligned pseudo-normals as box levels. Consequences
 All predictions below were confirmed by the characterization run; measured
 numbers in §5.
 
-- hinge.py detects fillet bands only when tessellation is dense enough AND
-  the band forms its own component. **Structural gap (CONFIRMED):** for a
-  filleted box, ALL vertical hinge edges (band↔band AND side↔band — the
-  cross product of two horizontal normals is vertical) fall in the ±Z
-  bucket; the Z-candidate's band faces (|N·z| < band_tol) include the flat
-  side faces (normals exactly ⊥ Z), and FULL adjacency connects side faces
-  to bands → ONE component holding 4 arcs with 4 distinct centres + 4 flat
-  patches → circle-fit residual ≫ 1e-4 → gate rejects → **0 patches at
-  every level**. Verified: min_fam sweep {50,20,8,4} changes nothing —
-  raising the family-count gate cannot fix this. The thin-fillet-strip
-  detectability problem (open question 4) is therefore a
-  COMPONENT-CONNECTIVITY problem, not only a facet-count problem.
-- Sphere corner patches are general curvature -> residual gate rejects them
-  (by design). `filleted_box_all`: 0 patches at every level, as predicted.
+- **Partial 90-deg edge fillets: recovered via the cluster path
+  (2026-12-25 evening).** For a filleted box the band mask |N.a| < band_tol
+  also admits the flat side faces (their normals are also ⊥ the fillet axis),
+  and FULL adjacency fuses side faces + bands into ONE component holding 4
+  arcs with 4 distinct centres + flat patches — the single-fit residual gate
+  rejects that mixture, which is why the pre-cluster-search code yielded
+  **0 patches at every level** (min_fam sweep {50,20,8,4}: no change — the
+  problem was component connectivity, not the family-count gate). The
+  RANSAC cluster path (split_circle_clusters + CLUSTER_RESID_SAFETY/FLOOR
+  gates + the face-band support check `len(fids2)*2 >= len(inl)`) now
+  recovers the true bands anyway: `filleted_box4` → 4 patches (R=5, h=20,
+  90-deg span, full_circle=False) at EVERY level; `filleted_box_all` →
+  12 at coarse, only the 2 Z-axis bands at medium/fine (§4 Q5 — an
+  UNRESOLVED policy question, not a bug with a known fix).
+- Sphere corner patches are general curvature -> the single-fit residual
+  gate rejects them (by design). But their tessellation verts sit 1e-4..1e-3
+  off the adjacent fillet circles, inside the cluster inlier band
+  `max(1e-3, 1e-4·R)`; at medium/fine each contaminating vert pushes the
+  X/Y-family RANSAC refit RMS to ~1e-5 = 10× the 1e-6 cluster gate → the
+  X/Y families are rejected there (§4 Q5). OCCT's sphere tessellation is
+  asymmetric, so which families survive is per-tessellation luck.
 - `filleted_cyl` STL prediction CONFIRMED: ONE patch at every level,
   R=10.0000, full_circle=True, axial span exactly 27.0000 (= 30 − rim
   fillet r=3): the torus equatorial ring joins the side band via the tangent
@@ -118,8 +125,24 @@ and fillet-on-curved-edge (torus) cases we must support.
    on facets-per-arc vs min_faces=40 (see §2). If files are coarse, we may
    need a different detector for thin fillet strips (e.g. adjacency-driven
    normal-cone analysis instead of the family-count gate).
+5. **filleted_box_all level asymmetry — ACCEPT OR FIX? (2026-12-25 evening,
+   MECHANISM IDENTIFIED).** Observed: coarse recovers all 12 edge fillets;
+   medium/fine only the 2 Z-axis bands. Mechanism: sphere-corner-patch
+   tessellation verts sit 1e-4..1e-3 off the fillet circles; the cluster
+   inlier band `max(1e-3, 1e-4·R)` admits them; each contaminant pushes the
+   X/Y-family RANSAC refit RMS to ~1e-5 = 10× the 1e-6 cluster gate → the
+   X/Y families are rejected at medium/fine. No unambiguously correct fix
+   exists: tightening the inlier-band floor below float32 ulp (R=5 → ulp ≈
+   4e-7) breaks band detection generally. Current policy: ACCEPT the
+   asymmetry (tests pin {coarse:12, medium:2, fine:2}); the alternative is
+   a corner-sphere-aware exclusion (detect general-curvature verts and
+   exclude them from circle-inlier sets) — that is real work with its own
+   false-negative risk. DUSTIN: is the asymmetry acceptable, or should the
+   corner-exclusion fix be scheduled?
 
-## 5. Characterization matrix (measured 2026-12-24, post-fix code)
+## 5. Characterization matrix (measured 2026-12-24, post-fix code;
+   box-family rows refreshed 2026-12-25 evening after the cluster-path +
+   face-band-support-check work)
 
 Run: `.venv/bin/python work/characterize.py <shapes...>` (per-case
 subprocess isolation; scratch artifacts in /tmp/opencode/ch_*.json).
@@ -130,8 +153,7 @@ min_fam: coarse=20, medium/fine=50 (production defaults otherwise).
 | plate_holes | STEP | 0 | — | — | — | — | EMPTY (planes: 4 X-levels → rejected) |
 | plate_holes | STL c/m/f | 4 cyl | 4.0000 | 10.0000 | True | 346.2 / 357.1 / 359.4 | 4 cylinders, vol 2010.619 (= 4·π·16·10), WATERTIGHT |
 | filleted_box4 | STEP | 0 | — | — | — | — | 1 box 48000, ratio 1.0090 (0.90% removal < 1% guard — §4 Q2) |
-| filleted_box4 | STL coarse | 0 | — | — | — | — | 1 box 48000, ratio 1.0093 |
-| filleted_box4 | STL medium/fine | 0 | — | — | — | — | EMPTY (levels [4,4,2] → [10,10,2]) |
+| filleted_box4 | STL c/m/f | 4 cyl | 5.0000 | 20.0000 | False | 90.0 (all levels) | 4 disjoint sector prisms, sum vol 500π=1570.796 (measured 1570.7966/61/63), MANIFOLD |
 | chamfered_box | all | 0 | — | — | — | — | EMPTY (2.1% removal > 1% guard) |
 | rotated_cyl | STEP | 0 | — | — | — | — | EMPTY |
 | rotated_cyl | STL coarse | 1 cyl | 8.0000 | 40.0000 | **False** | 346.2 | sector prism 7733.15, ratio 0.9710 |
@@ -139,39 +161,55 @@ min_fam: coarse=20, medium/fine=50 (production defaults otherwise).
 | rotated_cyl | STL fine | 1 cyl | 8.0000 | 40.0000 | True | 359.4 | full cyl 8042.478, ratio 1.00002 |
 | twobody_cyl | STEP | 0 | — | — | — | — | EMPTY (plate: 4 X-levels; cyl: 1) |
 | twobody_cyl | STL c/m/f | 5 cyl | 10 + 4×4 | 30 + 4×10 | True | 346.2→359.4 | 11435.397 (= π·100·30 + 4·π·16·10), WATERTIGHT |
-| filleted_box_all | all | 0 | — | — | — | — | EMPTY (5.0% removal > guard; 12 cyl + 8 sphere faces invisible) |
+| filleted_box_all | STEP | 0 | — | — | — | — | EMPTY (5.0% removal > guard; 12 cyl + 8 sphere faces invisible) |
+| filleted_box_all | STL coarse | 12 cyl | 5.0000 | 10/30/50 (4 each: Z/X/Y axes) | False | 90.0 | 12 disjoint sector prisms, sum vol 2250π=7068.584 (measured 7068.5842), MANIFOLD |
+| filleted_box_all | STL medium/fine | 2 cyl | 5.0000 | 10.0000 (Z-axis only) | False | 90.0 | 2 sector prisms, sum vol 125π=392.699, MANIFOLD — X/Y families rejected: sphere-corner tessellation leak (§4 Q5) |
 | filleted_cyl | STEP | 0 | — | — | — | — | EMPTY |
 | filleted_cyl | STL c/m/f | 1 cyl | 10.0000 | **27.0000** | True | 346.2→359.4 | 8482.30 (= π·100·27), ratio 0.920→0.911 |
 
 ### Findings (fillet-specific)
 
-1. **Hinge detects full-circumference bands, never partial edge fillets.**
-   plate_holes (4/4 holes), twobody_cyl (5/5), rotated_cyl (1/1),
-   filleted_cyl side wall (1/1) are recovered at EVERY tessellation level;
-   filleted_box4 / filleted_box_all 90° fillet bands yield 0 patches at
-   every level and every min_fam (sweep {50,20,8,4}: no change — the
-   component-connectivity mechanism in §2b, not the family-count gate).
+1. **Hinge detects full-circumference bands AND (since 2026-12-25 evening)
+   partial 90-deg edge fillets.** plate_holes (4/4 holes), twobody_cyl
+   (5/5), rotated_cyl (1/1), filleted_cyl side wall (1/1) are recovered at
+   EVERY tessellation level; filleted_box4 now yields 4/4 bands at every
+   level and filleted_box_all 12 at coarse (X/Y families drop out at
+   medium/fine — §4 Q5). The recovery rides the RANSAC cluster path +
+   face-band support check, NOT the family-count gate (min_fam sweep
+   {50,20,8,4}: no change — the component-connectivity mechanism in §2b
+   still fuses band+wall faces into one component; the cluster path is what
+   extracts the circles from it).
 2. **A fillet truncates the recoverable axial span by its radius.**
    filleted_cyl: h = 27 = 30 − 3 (rim fillet) exactly, all levels.
    The torus equator joins the side band through the band mask
    (|N·axis| < band_tol) but the torus upper half tilts out → span stops.
-   Consequence for real parts: an edge-filleted box reports side/band
-   geometry only where the band is a full or near-full circumference;
-   partial fillets are invisible until §3 option A/B lands.
+   Edge-fillet bands are NOT truncated the same way: filleted_box4's
+   vertical bands span the full h=20 (the fillet runs the whole edge
+   between the flat top/bottom faces); filleted_box_all's bands span
+   edge_length − 2r at the corner-sphere junctions.
 3. **Tessellation density fights the box rule.** filleted_box4 levels/axis
    go [2,2,2] (coarse → box accepted) → [4,4,2] (medium) → [10,10,2]
    (fine): denser tessellation puts more fillet facet normals into the X/Y
    pseudo-normal families, adding offset levels until the 2-levels-per-axis
    rule rejects. The Z family stays 2 (vertical fillets have n_z = 0).
    So "lightly filleted box → box" acceptance is resolution-DEPENDENT —
-   strengthens §4 Q2 (the policy call is Dustin's).
+   strengthens §4 Q2 (the policy call is Dustin's). NOTE (2026-12-25):
+   the STL recon for the box families now rides the hinge cylinder path
+   (EXPECT_RECON_VOL pins), so this planes-path behaviour is no longer
+   test-pinned for STL — it survives only in the STEP-path EXPECT_BOXES
+   pins and this memo.
 4. **Arbitrary axes work end-to-end.** rotated_cyl (axis ∝ (1,1,1),
    off-origin) is segmented at every level; coarse correctly reports a
    genuine sector (full_circle=False, 346.2°), medium/fine report full
    circles. Post-fix the axial span is exactly 40.0000 (§6 bug 2).
 5. **Additive-only reconstruction confirmed on holes.** plate_holes recon =
    4 disjoint cylinders (ratio 0.091 of source); hole material is not
-   subtracted — §3 option B remains the only correct fix.
+   subtracted — §3 option B remains the only correct fix. Since
+   2026-12-25 evening the box families ride the same additive hinge path:
+   filleted_box4 recon = 4 disjoint sector prisms (sum 500π, ratio 0.033
+   of source), filleted_box_all coarse = 12 (sum 2250π) — geometrically
+   incomplete by design (fillets are subtractive features; the sectors are
+   the additive remnants hinge can see).
 
 ### Bugs found & fixed during characterization
 

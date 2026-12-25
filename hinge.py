@@ -376,7 +376,11 @@ def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
     then recovers the individual circles RANSAC-style; a cluster needs at
     least this many vertices to be accepted (and still passes the same
     rel-resid / pancake gates).  Flat side walls project to line segments and
-    are never cluster-accepted -- planes.py owns those.
+    are never cluster-accepted -- planes.py owns those.  A further face-band
+    support check (len(fids2)*2 >= len(inl)) rejects RANSAC byproducts whose
+    "circle" has almost no face support -- genuine bands are tessellated
+    strips (open band faces ~= verts-2, closed ring faces = 2*verts), so the
+    check holds with margin for real features.
 
     min_axial_frac: patches must span at least this fraction of their radius
     along the axis. This is the fundamental guard against the spherical-zone
@@ -478,6 +482,16 @@ def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
             fids2 = [int(i) for i in fids
                      if inl_mask[np.searchsorted(vun, vids[i])].all()]
             if not fids2:
+                continue
+            # Face-band support check: a GENUINE tessellated cylinder band is
+            # a face strip -- an open band has faces ~= verts-2, a closed ring
+            # has faces = 2*verts -- so len(fids2)*2 >= len(inl) holds with
+            # margin.  A RANSAC byproduct on a general-curvature component has
+            # almost no face support (filleted_cyl fine's second patch: 85
+            # scattered inliers -> 1 unanimous face -> 2 < 85, rejected here)
+            # and the residual gate alone cannot catch it: byproducts sit right
+            # at the gate by selection bias (CLUSTER_RESID_SAFETY comment).
+            if len(fids2) * 2 < len(inl):
                 continue
             # angular extent from EVERY component vertex on this circle
             # (same tolerance band split_circle_clusters used), not just the
