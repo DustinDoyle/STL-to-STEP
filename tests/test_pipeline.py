@@ -31,10 +31,47 @@ def test_inbox_stock_files_present():
     assert os.path.exists(STOCK_V2), f"Missing {STOCK_V2}"
 
 
+# Required pipeline modules. The old os.path.exists guard meant a deleted or
+# renamed module passed silently -- that is exactly the rot the smoke tests
+# below pin, so the guard is gone: a missing module is a test failure now.
+REQUIRED_MODULES = ("planes", "cylfit", "hinge", "hinge2_reference", "faces",
+                    "solids", "reconstruct", "stl_io")
+
+
 def test_modules_import_cleanly():
-    for mod in ("planes", "cylfit", "hinge", "hinge2", "faces", "solids"):
-        if os.path.exists(os.path.join(ROOT, f"{mod}.py")):
-            __import__(mod)
+    for mod in REQUIRED_MODULES:
+        assert os.path.exists(os.path.join(ROOT, f"{mod}.py")), \
+            f"required module {mod}.py is missing"
+        __import__(mod)
+
+
+def test_solids_static_contract():
+    """Smoke test for the solids.py helper contract.
+
+    `static` is the single source of truth for the OCP static-vs-instance
+    method quirk (BRepBndLib.Add_s vs Add, BRepGProp.VolumeProperties_s vs
+    plain). Consumers must bind the very same function objects solids.py
+    exports; if a helper is renamed or removed, this fails loudly instead of
+    rotting silently (the failure mode Dustin flagged 2026-12-25).
+    """
+    import solids
+    for name in ("static", "get_bbox", "collect", "face_hist"):
+        assert callable(getattr(solids, name, None)), f"solids.{name} missing"
+    import reconstruct
+    assert reconstruct.static is solids.static, \
+        "reconstruct.py no longer binds solids.static"
+    import make_fixtures
+    assert make_fixtures.face_hist is solids.face_hist, \
+        "make_fixtures.py no longer binds solids.face_hist"
+    # exercise the helpers end-to-end on a real STEP (contract is useful, not
+    # just importable). face_hist/get_bbox take raw TopoDS_Shape (the
+    # convention make_fixtures.py follows: face_hist(comp.wrapped)).
+    shape = cq.importers.importStep(STOCK_V2).val().wrapped
+    hist = solids.face_hist(shape)
+    assert sum(hist.values()) > 0, f"face_hist returned empty on {STOCK_V2}"
+    bb = solids.get_bbox(shape)
+    assert bb[3] > bb[0] and bb[4] > bb[1] and bb[5] > bb[2], \
+        f"get_bbox returned degenerate box {bb}"
 
 
 def test_hinge_dir_hist_index_alignment():
