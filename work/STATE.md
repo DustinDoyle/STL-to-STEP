@@ -1,9 +1,9 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-24 (adversarial-fixture + characterization session:
-7 new shapes generated & verified, full behaviour matrix in work/FILLETS.md
-§5, two real bugs fixed — reconstruct setdefault eager-eval + hinge axis
-normalisation; test suites green. See §7 for what remains open)._
+_Last updated: 2026-12-25 (tested inbox/MP5_Stock_A3_Very_Simple.step end to
+end: pipeline yields "nothing to reconstruct" — the part is a general/freeform
+faceted solid outside the box/cylinder primitive vocabulary; graceful, correct
+rejection, not a bug. See §6 for the measurement)._
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -129,6 +129,21 @@ source to run deviation checks — JSONs are not valid across source edits.
   the all-PLANE surface types, `hinge.py` recovers faceted cylindrical bands
   (R=1.25, span 208.4°) from both files — the tessellated-family method works
   on faceted exports; "nothing to reconstruct" refers to the *box* path only.
+- **Very_Simple test (2026-12-25):** inbox/MP5_Stock_A3_Very_Simple.step =
+  1 solid, 1116 faces (all PLANE), 1275 verts, Euler V−E+F=2 (genus 0, no
+  holes), vol 15979.29 mm³, bbox 25 × 30.5 × 64.63. Full pipeline
+  (hinge→planes→reconstruct) → **"nothing to reconstruct"**, no output STEP.
+  Cylinder path: 0 patches — best circle fit over 247 hinge-dir families is
+  rel_resid ~0.02–0.37 vs the 1e-4 gate (general-curvature regime); Y-sections
+  are non-circular (radial std 6.0 about centroid). Box path: rejected,
+  levels/axis=[19,2,4] (needs 2/2/2), 386 non-axis-aligned faces. Sections vary
+  along all 3 axes → not a prism/extrusion. **Conclusion: the part is a
+  general/freeform faceted solid (organic, consistent with an MP5 stock) — it
+  is outside the primitive vocabulary (box/cylinder/sector), so the rejection
+  is correct behaviour, not a bug.** Parametrising it needs freeform surface
+  reconstruction (B-spline/NURBS fitting) — a new capability, related to open
+  item #4. inbox/MP5_Stock_A3_Simple.step (4009 faces, vol 71684.85, bbox
+  25 × 105.5 × 82.49) is the denser sibling; both new files are untracked.
 - Git: root repo on `main`; CAD extensions pinned binary in `.gitattributes`
   (verified byte-exact blobs). No remote yet.
 - **Adversarial fixtures added 2026-12-24 (open items #2/#3 CLOSED for
