@@ -55,8 +55,106 @@ def face_solid_index(shape, faces):
     return out
 
 
-def plane_patches(path, offset_tol=0.05, min_faces=1):
+# Strict axis alignment: dominant |normal component| >= this (reconstruct.py
+# uses the same axis_tol).  acos(0.999) ~ 2.56 deg.
+AXIS_STRICT = 0.999
+# Relaxed normal clustering tolerance (degrees) for faces that are NOT
+# strictly axis-aligned.
+ANGLE_TOL_DEG = 2.0
+# A wall counts as "near-vertical" (draft candidate) when its normal is
+# within this many degrees of horizontal, i.e. of the nearest X or Y axis.
+NEAR_VERTICAL_DEG = 15.0
+
+
+def _unit(n):
+    import math
+    L = math.sqrt(sum(float(c) * float(c) for c in n))
+    if L == 0.0:
+        return (0.0, 0.0, 0.0)
+    return tuple(float(c) / L for c in n)
+
+
+def _canon_dir(n):
+    """Unit normal with the dominant component made positive (same sign
+    convention as canon(), but unrounded)."""
+    u = _unit(n)
+    # sign convention decided on the ROUNDED components, exactly as canon()
+    # does, so ties (e.g. 45-degree normals) flip the same way and faces
+    # that canon() treats as one normal stay one direction here too
+    r = [round(float(c), 5) for c in n]
+    best = max(range(3), key=lambda i: abs(r[i]))
+    if r[best] < 0:
+        u = tuple(-c for c in u)
+    return u
+
+
+def draft_angle_deg(n, near_vertical_deg=NEAR_VERTICAL_DEG):
+    """Draft angle (degrees) of a near-vertical wall, else None.
+
+    A near-vertical wall has a nearly horizontal normal whose dominant
+    component lies on X or Y.  The draft is the tilt of that normal out of
+    the horizontal plane: asin(|n_z|) for a unit normal, which equals the
+    angle between the normal and the nearest horizontal axis when the wall
+    is drafted about the vertical (pull) direction Z.
+    """
+    import math
+    u = _unit(n)
+    dom = max(range(3), key=lambda i: abs(u[i]))
+    if dom == 2:
+        return None                      # horizontal face (top/bottom), not a wall
+    tilt = math.degrees(math.asin(min(1.0, abs(u[2]))))
+    if tilt > near_vertical_deg:
+        return None
+    return float(tilt)
+
+
+def _cluster_normals(items, angle_tol_deg):
+    """Group (index, face, normal) items whose canonical directions lie
+    within angle_tol_deg of a cluster's seed direction.
+
+    Seed-based (not chained) so a cluster cannot drift past the tolerance
+    along a curved surface.  Items are visited largest-area first so the
+    seed is the dominant face of the cluster.  -> list of (mean_dir, items)
+    """
+    import math
+    cos_tol = math.cos(math.radians(angle_tol_deg))
+    order = sorted(range(len(items)),
+                   key=lambda k: (-float(val(items[k][1].Area)), items[k][0]))
+    clusters = []   # [seed_dir, [items], sum_dir]
+    for k in order:
+        it = items[k]
+        d = _canon_dir(it[2])
+        best, best_dot = None, cos_tol
+        for cl in clusters:
+            dot = sum(a * b for a, b in zip(d, cl[0]))
+            if dot >= best_dot:
+                best, best_dot = cl, dot
+        if best is None:
+            clusters.append([d, [it], list(d)])
+        else:
+            best[1].append(it)
+            for j in range(3):
+                best[2][j] += d[j]
+    out = []
+    for seed, members, acc in clusters:
+        members.sort(key=lambda t: t[0])
+        out.append((_canon_dir(acc), members))
+    return out
+
+
+def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG):
     """Group faces by canonical normal, cluster plane offsets -> patch dicts.
+
+    Strictly axis-aligned faces (dominant |n| >= AXIS_STRICT = 0.999) keep
+    the original exact grouping by canon(normal) (rounded to 5 decimals).
+    Faces that are not strictly axis-aligned are instead clustered by
+    normal direction with an angular tolerance of angle_tol degrees
+    (default 2.0), so slightly different normals of one drafted or noisy
+    planar wall land in one group.  Patches of near-vertical walls (normal
+    dominant on X or Y and tilted <= NEAR_VERTICAL_DEG from horizontal)
+    carry an additive optional "draft_angle" key (degrees, asin of the
+    vertical component of the unit patch normal); other patches are
+    unchanged.
 
     Offsets are o = n . centre, clustered by greedy consecutive-gap chaining
     at offset_tol mm. Each cluster is split by containing solid, so every
@@ -78,17 +176,40 @@ def plane_patches(path, offset_tol=0.05, min_faces=1):
         faces = s.faces().vals()
         f2s = face_solid_index(s, faces)
     groups = defaultdict(list)
+    relaxed = []
     for i, f in enumerate(faces):
         try:
             n = f.normalAt()
-            groups[canon((n.x, n.y, n.z))].append((i, f, (n.x, n.y, n.z)))
+            nt = (n.x, n.y, n.z)
         except Exception:
             groups[("ERR",)].append((i, f, (0.0, 0.0, 0.0)))
+            continue
+        u = _unit(nt)
+        if max(abs(c) for c in u) >= AXIS_STRICT:
+            # fast path: strict axis alignment -> exact canon grouping
+            groups[canon(nt)].append((i, f, nt))
+        else:
+            relaxed.append((i, f, nt))
+
+    # relaxed path: angular clustering of the non-axis-aligned normals
+    work = [(nrm, fl, None) for nrm, fl in groups.items()]
+    for k, (mean_dir, members) in enumerate(_cluster_normals(relaxed, angle_tol)):
+        work.append((("RELAXED", k), members, mean_dir))
 
     patches = []
-    for nrm, fl in groups.items():
+    for nrm, fl, relaxed_dir in work:
         if nrm == ("ERR",):
             continue
+        if relaxed_dir is not None:
+            keys = {canon(n) for _, _, n in fl}
+            if len(keys) == 1:
+                # single exact normal: keep the original canon() value
+                # (identical to the pre-relaxation output, -0.0 signs included)
+                nrm = keys.pop()
+            else:
+                # merged cluster: canonical, rounded like canon(), from the
+                # cluster's mean direction
+                nrm = canon(relaxed_dir)
         # per-face offset o = n_canon.c (canonical normal, so patch's
         # (normal, offset) pair is self-consistent: n.x == offset on-plane),
         # sorted then greedy-chained into clusters
@@ -116,7 +237,7 @@ def plane_patches(path, offset_tol=0.05, min_faces=1):
                 area = sum(val(f.Area) for _, _, f in sub)
                 bb = [min(face_bbox(f)[k] for _, _, f in sub) for k in range(3)] + \
                      [max(face_bbox(f)[k] for _, _, f in sub) for k in range(3, 6)]
-                patches.append({
+                patch = {
                     "type": "plane",
                     "solid": int(sid),
                     "normal": [float(x) for x in nrm],
@@ -125,9 +246,15 @@ def plane_patches(path, offset_tol=0.05, min_faces=1):
                     "face_ids": sorted(int(fi) for _, fi, _ in sub),
                     "area": float(area),
                     "bbox": [float(x) for x in bb],
-                })
+                }
+                draft = draft_angle_deg(nrm)
+                # exactly axis-aligned walls (draft 0) keep the old keys only
+                if draft is not None and draft > 1e-9:
+                    patch["draft_angle"] = draft
+                patches.append(patch)
     patches.sort(key=lambda p: -p["area"])
-    return patches, len(groups)
+    n_relaxed = sum(1 for nrm, _, d in work if d is not None)
+    return patches, len(groups) + n_relaxed
 
 def main(path, json_out=None):
     import stl_io
