@@ -226,9 +226,9 @@ source to run deviation checks — JSONs are not valid across source edits.
   RESOLVED 2026-12-26 (Dustin): keep everything public — repo stays
   public, STATE.md + work/*mp5*.txt stay tracked/pushed, no history
   scrub. The two 18 MB MP5 stocks remain in public history (b11ebd9
-  removed them from the current tree; blobs persist in history). If
-  exposure ever becomes a concern, the options are: make the repo
-  private, or filter-repo scrub + GitHub support purge.
+  removed them from the current tree; blobs persist in history). Dustin
+  confirmed he is not worried about public history / cached versions —
+  question closed, no further action.
 - `tests/test_pipeline.py` (pytest, user-authored draft): **repaired 2026-12-24,
   12 passed / 1 skipped.** Fixes: syntax error line 38 (missing RHS on the
   descending-counts assert), cwd-fragile relative paths (now anchored to project
