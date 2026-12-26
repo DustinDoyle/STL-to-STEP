@@ -8,7 +8,9 @@ silhouette); tests/test_pipeline.py out/-validity bound tolerance fix
 full fixture suite re-run GREEN 76 OK / 0 FAIL; overnight batch-run agent
 spawned per §9 protocol with work/OVERNIGHT_BRIEF.md — inbox + all
 fixtures/stl STLs through the full current toolchain, outputs to
-out/<TS>/, chart log + ideas-only brainstorm). All prior committed work
+out/<TS>/, chart log + ideas-only brainstorm — overnight session
+ses_d4e368b6bffeyBtibSmQVckg9X, brief work/OVERNIGHT_BRIEF.md, its report
+will land as work/OVERNIGHT_REPORT_<TS>.md). All prior committed work
 intact.)_
 
 **Session protocol:** the agent working on this project should read this file at
