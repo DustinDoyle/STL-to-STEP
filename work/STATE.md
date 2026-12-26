@@ -1,11 +1,11 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-25 NIGHT (overnight queue §7 #10 COMPLETE: face-band
-support check implemented + matrix-verified; filleted_box_all {12,2,2}
-asymmetry mechanism identified → policy question FILLETS.md §4 Q5 (Dustin);
-test_fixtures.py expectations updated to measured behaviour; FULL FIXTURE
-SUITE GREEN "ALL FIXTURE TESTS PASSED" 2026-12-25 night; pytest 12/1.
-OVERNIGHT CONTINUATION PROTOCOL ACTIVE — see §9)._
+_Last updated: 2026-12-25 LATE NIGHT (option B / FILLETS.md §3 subtractive
+reconstruction IMPLEMENTED + COMMITTED: assemble.py, OCC fuzzy-boolean
+FUZZ_TOL=1e-5 is load-bearing, harness EXPECT_ASSEMBLE_VOL wiring; probe-
+verified all 5 fillet/hole families at manifest volumes; FULL FIXTURE SUITE
+GREEN "ALL FIXTURE TESTS PASSED" with the new option-B checks; pytest
+13/1. §7 #10 queue COMPLETE — see §6/§7.)_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -30,6 +30,7 @@ accepted intermediate step.
   Defaults: `inbox/MP5_Stock_with_A3_v2.step 6 0.5 <none> 50 1e-4 0.002 0.5`.
   Coarse STL fixtures need `min_fam=20`.
 - Reconstruct: `.venv/bin/python reconstruct.py [-o out.step] [--full-span 350] <patch.json> [...]`
+- Assemble (option B, subtractive): `.venv/bin/python assemble.py <hinge.json> [...] [-o out.step]`
 - Full test suite: `.venv/bin/python test_fixtures.py` (~28 min; the
   ~200K-triangle fine levels dominate: filleted_cyl-fine ~240 s,
   filleted_box_all-fine ~180 s, pill-fine ~155 s, football-fine ~75 s).
@@ -48,6 +49,7 @@ accepted intermediate step.
 | `planes.py` | plane patch extraction; per-solid split (`"solid"` field); STL → `solid=-1` |
 | `stl_io.py` | STL I/O: `load_faces` (OCP `StlAPI_Reader`), `orient_faces` (s-rule BFS), `mesh_volume`, `mesh_stats`, `cq_face_reversed` |
 | `reconstruct.py` | per-`(source, solid)` grouping; box detection + volume guard; cylinder/sector rebuild; validation |
+| `assemble.py` | option B (FILLETS.md §3): subtractive reconstruction — one solid per mesh component; base = component bbox / boss cylinder, cuts hole/fillet/corner tools; OCC fuzzy boolean FUZZ_TOL=1e-5 |
 | `make_fixtures.py` | ground-truth fixture generator |
 | `test_fixtures.py` | standalone test script (STEP + STL sections) |
 | `hinge2_reference.py`, `cylfit.py`, `faces.py`, `solids.py` | legacy / reference only |
@@ -275,6 +277,40 @@ source to run deviation checks — JSONs are not valid across source edits.
   relative, all MANIFOLD); box families removed from EXPECT_RECON_EMPTY
   (recon now rides the hinge path, additive-only sector prisms).
   pytest tests/test_pipeline.py: 12 passed / 1 skipped (unchanged).
+- **Option B IMPLEMENTED + committed (2026-12-25 LATE NIGHT, commits
+  4f12d2e/ee70d44):** `assemble.py` = FILLETS.md §3 subtractive
+  reconstruction (reconstruct.py's additive contract untouched). One solid
+  per connected mesh component; base = component bbox box, or the boss
+  cylinder when a full-circumference convex patch exists; cuts: hole
+  cylinders, 90-deg spandrel fillet prisms, corner (cube − sphere octant)
+  tools. Corner-blend centres Q = least-squares intersection of the three
+  fillet axis lines — measured: the fba STEP's 8 SPHERE centres sit
+  EXACTLY there (±25, ±15, 5/15).
+  - **OCC fuzzy boolean is load-bearing (FUZZ_TOL=1e-5):** the filleted-box
+    geometry is intrinsically degenerate (spandrel/corner-tool faces exactly
+    coplanar with base planes, fillet cylinders tangent along tangent
+    lines). Without fuzzy mode the cut chain accumulates 4-/6-ancestor
+    edges and can NULL a cut entirely (measured: fba coarse corner 0
+    removed the whole 60×40×20 box). Geometric tool OVERSHOOT was tried
+    first and made it WORSE (perturbs the tangency structure) — reverted;
+    fuzzy-only is minimal and sufficient. Fuzzy also heals the filleted_box4
+    in-memory 4-ancestor artifact (hist now {2:24}, was {2:52, 4:4}).
+  - **Verified (probe, all vs manifest expected_volume, 1e-6 harness
+    tolerance):** plate_holes {4,4,4} rel ≤4.6e-9; twobody_cyl {5,5,5}
+    rel ≤1.1e-8 (2 solids); rotated_cyl {1,1,1} rel ≤6.3e-8;
+    filleted_box4 {4,4,4} rel ≤1.6e-9; filleted_box_all coarse rel
+    4.1e-8. fba medium/fine: 2 patches (Q5 leak) → 47892.699 = box −
+    2×53.65 spandrels EXACTLY — detection-side asymmetry, not assembly;
+    deliberately NOT pinned in the harness (documented partial run).
+  - fba assembles with 8 one-ancestor edges = sphere-face seam/pole
+    degenerate edges; the REAL fixture STEP has the identical 8 — intrinsic
+    to the geometry, `check_manifold` reporting NOT MANIFOLD for fba is the
+    expected characterization, not a regression.
+  - Harness: EXPECT_ASSEMBLE_VOL pins option-B volumes (true CAD volume,
+    1e-6 rel); zero-patch families must print NOTHING TO ASSEMBLE + write
+    no file; empty-path string check now case-insensitive (reconstruct.py
+    prints the sentinel in CAPS — the old lowercase check would have
+    failed every empty fixture).
 - Git: root repo on `main`; CAD extensions pinned binary in `.gitattributes`
   (verified byte-exact blobs). No remote yet.
 - **Adversarial fixtures added 2026-12-24 (open items #2/#3 CLOSED for
@@ -373,8 +409,17 @@ source to run deviation checks — JSONs are not valid across source edits.
     PASSED" (all 45 STL lines OK, STEP section clean, mixed-winding OK);
     pytest tests/test_pipeline.py: 12 passed / 1 skipped re-verified with
     the support gate.
-    (e) STATE.md + git commit (include fixtures/stl/5-10_arc* + Stock.stl;
+    (e) ~~STATE.md + git commit~~ (include fixtures/stl/5-10_arc* + Stock.stl;
     NEVER git-add the 18 MB inbox/MP5_Stock_A3_*.step — Dustin's call).
+    (f) ~~option B (FILLETS.md §3 subtractive reconstruction)~~ — DONE
+    2026-12-25 late night: assemble.py committed (4f12d2e); probe-verified
+    all 5 fillet/hole families at manifest volumes (rel ≤6.3e-8); harness
+    EXPECT_ASSEMBLE_VOL wiring in (47b90a1); FILLETS.md §3-B status
+    documented. FULL FIXTURE SUITE GREEN with the new option-B checks
+    ("ALL FIXTURE TESTS PASSED", exit 0, all 45 STL lines OK).
+    §7 #10 QUEUE COMPLETE — remaining open items all need Dustin (#1 user
+    shapes, #4 fillet policy incl. Q5, #7 flat-block fill design, #8
+    analytic-STEP path).
 
 ## 8. Gotchas
 
