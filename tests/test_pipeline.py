@@ -138,7 +138,12 @@ def test_exported_steps_in_out_are_valid_brep():
         assert shape.isValid(), f"Exported STEP {path} failed B-Rep validity check"
         assert shape.Volume() > 100.0, f"Exported STEP {path} volume implausibly small: {shape.Volume()}"
         bb = shape.BoundingBox()
-        # Sanity check that reconstructed stock dimensions stay within plausible millimeter scale
-        assert 10.0 <= bb.xlen <= 100.0
-        assert 100.0 <= bb.ylen <= 350.0
-        assert 50.0 <= bb.zlen <= 200.0
+        # Sanity check that reconstructed stock dimensions stay within plausible millimeter scale.
+        # Bounds carry a 1e-6 mm float tolerance: OCC's bounding-box computation can land
+        # ~2e-8 mm below an exactly-100 mm part's true dimension (Funnel_Cake's bbox is
+        # exactly 100 mm in Y; xlen came back exactly 100.0, ylen 99.99999998). The
+        # tolerance is 4+ orders below the smallest real feature -- scale regressions
+        # (order-of-magnitude errors) still fail loudly.
+        assert 10.0 - 1e-6 <= bb.xlen <= 100.0 + 1e-6
+        assert 100.0 - 1e-6 <= bb.ylen <= 350.0 + 1e-6
+        assert 50.0 - 1e-6 <= bb.zlen <= 200.0 + 1e-6

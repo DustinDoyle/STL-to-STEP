@@ -11,7 +11,17 @@ mesh:
   base body     component bounding box (box-like parts: holes/fillets never
                 extend the bbox, so it IS the enclosing box) -- or the boss
                 cylinder itself when the component has a full-circumference
-                convex patch (rotated_cyl, twobody_cyl's cylinder body)
+                convex patch (rotated_cyl, twobody_cyl's cylinder body) --
+                or, when the component has >=2 COAXIAL boss patches (a tiered
+                solid of revolution, e.g. Funnel_Cake: R50 base / R37.5 mid /
+                R25 / R12.5 tower), the fused tier stack: every boss cylinder
+                is kept, axial gaps between consecutive tiers are bridged with
+                straight cone frusta, and the extreme tiers are extended to the
+                component bbox along the axis. The cone bridge approximates
+                whatever transition surface (chamfer/fillet/cove) the source
+                has there -- Funnel_Cake measures +0.99% volume vs source;
+                exact blends need plane/cone/torus patches hinge.py does not
+                emit yet (see work/STATE.md ideas log)
   hole tools    full-circle CONCAVE cylinder patches -> cut cylinder
   fillet tools  partial-span CONVEX patches -> (R x R square - quarter
                 circle) spandrel prism along the edge (FILLETS.md 3 B)
@@ -34,6 +44,9 @@ Scope limits (documented, not silently wrong):
     skipped -- no fixture exercises them yet;
   * toroidal blends (filleted_cyl's rim fillet) are invisible to hinge.py,
     so filleted_cyl assembles as a plain boss cylinder (h=27 truncated);
+  * tiered solids of revolution (>=2 coaxial boss patches) approximate any
+    transition surface between tiers (chamfer cones, cove fillets, shelves)
+    with straight cone frusta -- Funnel_Cake assembles to +0.99% volume;
   * corner tools require the three meeting fillet axes to be concurrency
     candidates within CORNER_CONC_TOL; non-orthogonal corners are skipped.
 
@@ -55,6 +68,9 @@ from hinge import adjacency, components, perp_basis
 BOSS_MIN_SPAN_DEG = 300.0
 # axis-line concurrency tolerance (mm) for corner-tool detection
 CORNER_CONC_TOL = 1e-2
+# axis-line coincidence tolerance (mm) for grouping coaxial boss patches
+# into a tiered solid of revolution (Funnel_Cake's R50/R37.5/R25/R12.5)
+COAX_TOL = 1e-3
 # OCC fuzzy-boolean tolerance (mm) for every cut in assemble_component.
 # The filleted-box geometry is INTRINSICALLY degenerate for the boolean
 # engine: spandrel-prism side faces are exactly coplanar with the base's
@@ -308,6 +324,105 @@ def build_corner_tool(Q, signs, R):
     return box.cut(sph)
 
 
+def build_single_boss(pt):
+    """Legacy base body: one full-circumference boss cylinder spanning the
+    patch's axial span (rotated_cyl, twobody_cyl's cylinder body)."""
+    import cadquery as cq
+    a = unit(pt["axis"])
+    t0, t1 = (float(x) for x in pt["axial_span"])
+    return cq.Solid.makeCylinder(
+        float(pt["radius"]), abs(t1 - t0),
+        cq.Vector(*(np.asarray(pt["point"], float) + a * min(t0, t1))),
+        cq.Vector(*a), 360.0)
+
+
+def coaxial_families(bosses):
+    """Group boss patches whose axis lines coincide -> coaxial families.
+
+    Two bosses are coaxial when their axes are parallel and their axis lines
+    coincide to within COAX_TOL mm. A family with >= 2 members is a tiered
+    solid of revolution (Funnel_Cake: R50/R37.5/R25/R12.5 all on the Z
+    axis); singletons keep the legacy single-cylinder base path. Largest
+    family first.
+    """
+    fams = []
+    for pt in bosses:
+        a = unit(pt["axis"])
+        p = np.asarray(pt["point"], float)
+        for fam in fams:
+            b = unit(fam[0]["axis"])
+            if (abs(abs(float(np.dot(a, b))) - 1.0) < 1e-9
+                    and line_closest_dist(p, a, fam[0]["point"], b) < COAX_TOL):
+                fam.append(pt)
+                break
+        else:
+            fams.append([pt])
+    fams.sort(key=len, reverse=True)
+    return fams
+
+
+def build_tier_stack(tiers, bbox):
+    """Fused tiered solid of revolution from >= 2 coaxial boss patches.
+
+    Every boss cylinder is kept; axial gaps between consecutive tiers (sorted
+    along the common axis) are bridged with straight cone frusta; the extreme
+    tiers are extended to the component bbox along the axis (the bbox is the
+    part's true extent -- holes/fillets never extend it). Whatever transition
+    surface the source actually has in a gap (chamfer cone, cove fillet, flat
+    shelf) is approximated by the straight cone -- exact blends need
+    plane/cone/torus patches hinge.py does not emit yet.
+
+    tiers: coaxial boss patches. bbox: (xmin,ymin,zmin,xmax,ymax,zmax) or
+    None (no bbox -> no end extension).
+    """
+    import cadquery as cq
+
+    a = unit(tiers[0]["axis"])
+    O = np.asarray(tiers[0]["point"], float)  # a point ON the common axis
+
+    # s-coordinates along the axis, relative to O: a tier patch occupies
+    # [off_i + t0, off_i + t1] with off_i = (point_i - O) . a
+    rows = []
+    for pt in tiers:
+        off = float(np.dot(np.asarray(pt["point"], float) - O, a))
+        t0, t1 = (float(x) for x in pt["axial_span"])
+        rows.append((off + min(t0, t1), off + max(t0, t1), float(pt["radius"])))
+    rows.sort()
+
+    pieces = [cq.Solid.makeCylinder(
+        R, s_hi - s_lo, cq.Vector(*(O + a * s_lo)), cq.Vector(*a), 360.0)
+        for s_lo, s_hi, R in rows]
+    # cone frusta bridging axial gaps between consecutive tiers
+    for (s0_lo, s0_hi, R0), (s1_lo, s1_hi, R1) in zip(rows, rows[1:]):
+        if s0_hi < s1_lo - 1e-9:
+            pieces.append(cq.Solid.makeCone(
+                R0, R1, s1_lo - s0_hi,
+                cq.Vector(*(O + a * s0_hi)), cq.Vector(*a), 360.0))
+    # extend the extreme tiers to the component bbox along the axis
+    if bbox is not None:
+        lo_s, hi_s = rows[0][0], rows[-1][1]
+        corners = np.array([[x, y, z] for x in (bbox[0], bbox[3])
+                            for y in (bbox[1], bbox[4])
+                            for z in (bbox[2], bbox[5])])
+        s_proj = (corners - O) @ a
+        b_lo, b_hi = float(s_proj.min()), float(s_proj.max())
+        if lo_s > b_lo + 1e-9:  # bottom end short of the bbox
+            R_end = max(r[2] for r in rows if abs(r[0] - lo_s) < 1e-9)
+            pieces.append(cq.Solid.makeCylinder(
+                R_end, lo_s - b_lo, cq.Vector(*(O + a * b_lo)),
+                cq.Vector(*a), 360.0))
+        if hi_s < b_hi - 1e-9:  # top end short of the bbox
+            R_end = max(r[2] for r in rows if abs(r[1] - hi_s) < 1e-9)
+            pieces.append(cq.Solid.makeCylinder(
+                R_end, b_hi - hi_s, cq.Vector(*(O + a * hi_s)),
+                cq.Vector(*a), 360.0))
+
+    base = pieces[0]
+    for p in pieces[1:]:
+        base = base.fuse(p, tol=FUZZ_TOL)
+    return base
+
+
 def assemble_component(pt_list, faces, bbox):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
@@ -322,17 +437,20 @@ def assemble_component(pt_list, faces, bbox):
         classes[classify_patch(pt, faces)].append(pt)
     report = {k: len(v) for k, v in classes.items()}
 
-    # base body: boss cylinder when present, else the component bbox box
+    # base body: boss cylinder(s) when present, else the component bbox box.
+    # >= 2 coaxial bosses in one component = a tiered solid of revolution
+    # (Funnel_Cake): fuse the whole tier stack, bridge axial gaps with cone
+    # frusta, extend the extreme tiers to the bbox (build_tier_stack).
     bosses = classes.get("boss", [])
     if bosses:
-        big = max(bosses, key=lambda p: abs(p["axial_span"][1] - p["axial_span"][0]))
-        base = cq.Solid.makeCylinder(
-            float(big["radius"]),
-            abs(big["axial_span"][1] - big["axial_span"][0]),
-            cq.Vector(*(np.asarray(big["point"], float)
-                       + unit(big["axis"]) * min(big["axial_span"]))),
-            cq.Vector(*unit(big["axis"])), 360.0)
-        report["base"] = "boss cylinder"
+        fams = coaxial_families(bosses)
+        base = None
+        for fam in fams:
+            part = (build_tier_stack(fam, bbox) if len(fam) >= 2
+                    else build_single_boss(fam[0]))
+            base = part if base is None else base.fuse(part, tol=FUZZ_TOL)
+        report["base"] = (f"tiered stack ({len(fams[0])} coaxial tiers)"
+                          if len(fams[0]) >= 2 else "boss cylinder")
     elif bbox is not None:
         x0, y0, z0, x1, y1, z1 = bbox
         base = cq.Solid.makeBox(x1 - x0, y1 - y0, z1 - z0, cq.Vector(x0, y0, z0))

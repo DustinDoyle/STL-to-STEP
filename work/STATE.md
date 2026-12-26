@@ -1,13 +1,15 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-25 EVENING (generation boundary / handoff. This
-session: Funnel_Cake decoded + both pipeline outputs staged in out/ for
-Dustin's own verification — he declined the manifest pin + pipeline
-extension for now and is trying external fixes (Grok); workflow/driver
-design discussed (§7 #13); Dustin asked whether the fixture suite can run
-faster → efficiency investigation OPENED (§7 #11, findings + plan recorded
-there, nothing implemented yet). All prior committed work intact: full
-fixture suite GREEN, pytest tests/ 13 passed / 1 skipped.)_
+_Last updated: 2026-12-26 NIGHT (this session: Dustin go-ahead received for
+pipeline fixes → assemble.py tiered-solid-of-revolution path implemented +
+verified (Funnel_Cake option B: 0.60x → +0.99% vol, watertight, full
+silhouette); tests/test_pipeline.py out/-validity bound tolerance fix
+(pytest 13 passed/1 skipped → 14 passed/0 skipped when out/ populated);
+full fixture suite re-run GREEN 76 OK / 0 FAIL; overnight batch-run agent
+spawned per §9 protocol with work/OVERNIGHT_BRIEF.md — inbox + all
+fixtures/stl STLs through the full current toolchain, outputs to
+out/<TS>/, chart log + ideas-only brainstorm). All prior committed work
+intact.)_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -155,6 +157,19 @@ source to run deviation checks — JSONs are not valid across source edits.
   volumes in `fixtures/manifest.json` (`shapes` + `stl_exports` sections).
 
 ## 6. Current status (verified)
+
+- Funnel_Cake option B FIXED 2026-12-26 (Dustin go-ahead): assemble.py now
+  detects >=2 coaxial boss patches (COAX_TOL=1e-3 axis-line coincidence) and
+  fuses a tiered solid of revolution — every boss cylinder kept, axial gaps
+  bridged with straight cone frusta (makeCone), extreme tiers extended to the
+  component bbox along the axis. Funnel_Cake: 1 watertight solid, vol
+  367,921.94 = +0.99% vs source 364,317.19 (was 0.60x with the wrong R37.5
+  silhouette); bbox now the full 100^3. Fixture suite re-run GREEN 76 OK /
+  0 FAIL (no fixture has >=2 coaxial bosses per component, so pinned volumes
+  are untouched). tests/test_pipeline.py out/-validity lower bounds gained a
+  1e-6 mm float tolerance (OCC bbox noise makes an exactly-100 mm part fail a
+  zero-tolerance `100.0 <= ylen` by 2e-8); pytest is now 14 passed with out/
+  populated (was 13 passed / 1 skipped with empty out/).
 
 - Segmentation matrix correct across all 24 STL fixtures + STEP prism96:
   cyl/pill/prism96 → 1 patch, exact R, `full_circle=True`, exact axial span at
@@ -565,6 +580,14 @@ source to run deviation checks — JSONs are not valid across source edits.
     (additive can't represent holes; no fuse/union) and assemble's base
     classification for this topology. Volume-exact path = tiered solid of
     revolution − holes (needs code changes → Dustin's call).
+    RESOLVED 2026-12-26 (Dustin: "Yes, and whichever you think is best"):
+    assemble.py tiered-stack path implemented — option B now +0.99% vol,
+    watertight, full silhouette (see §6 top bullet). reconstruct additive
+    mode unchanged (still 1.30x — holes-as-columns is its documented
+    semantics; a subtractive/fusing mode remains an open idea). Fixture
+    registration still NOT done (Dustin's call). Remaining Funnel_Cake
+    questions for Dustin: z50–52 chamfer vs fillet confirmation; exact
+    top-edge (z100) feature size.
     UPDATE 2026-12-26: Dustin declared the staged out/ outputs
     half-finished and had them DELETED (out/ is gitignored — no git
     recovery; backup copy in /tmp/opencode/funnel_cake_staged_backup/,
