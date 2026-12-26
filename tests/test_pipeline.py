@@ -139,11 +139,13 @@ def test_exported_steps_in_out_are_valid_brep():
         assert shape.Volume() > 100.0, f"Exported STEP {path} volume implausibly small: {shape.Volume()}"
         bb = shape.BoundingBox()
         # Sanity check that reconstructed stock dimensions stay within plausible millimeter scale.
-        # Bounds carry a 1e-6 mm float tolerance: OCC's bounding-box computation can land
-        # ~2e-8 mm below an exactly-100 mm part's true dimension (Funnel_Cake's bbox is
-        # exactly 100 mm in Y; xlen came back exactly 100.0, ylen 99.99999998). The
-        # tolerance is 4+ orders below the smallest real feature -- scale regressions
-        # (order-of-magnitude errors) still fail loudly.
-        assert 10.0 - 1e-6 <= bb.xlen <= 100.0 + 1e-6
-        assert 100.0 - 1e-6 <= bb.ylen <= 350.0 + 1e-6
-        assert 50.0 - 1e-6 <= bb.zlen <= 200.0 + 1e-6
+        # Bounds are part-agnostic on purpose: out/ accumulates parts of very different
+        # scales (Funnel_Cake 100^3, 5-10_arc 15x10x20, plate_holes 60x40x10, ...), so
+        # per-axis floors must not encode any one part's dimensions (the old ylen>=100 /
+        # zlen>=50 floors were Funnel_Cake-specific and false-failed every smaller
+        # legitimate part). 1..1000 mm per axis still fails loudly on order-of-magnitude
+        # scale regressions. The 1e-6 mm float tolerance covers OCC's bbox landing
+        # ~2e-8 mm below an exactly-round part's true dimension.
+        assert 1.0 - 1e-6 <= bb.xlen <= 1000.0 + 1e-6
+        assert 1.0 - 1e-6 <= bb.ylen <= 1000.0 + 1e-6
+        assert 1.0 - 1e-6 <= bb.zlen <= 1000.0 + 1e-6

@@ -1,17 +1,14 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-26 AFTERNOON (this session: overnight batch mission
-COMPLETE — TS=20261226-1008, 58/58 records, deliverables
-work/OVERNIGHT_REPORT_20261226-1008.md + out/20261226-1008/; Dustin's
-port wave cae0b47→dca495c→42d9470→0d1f077→bcd2e2d pulled and smoke-tested
-in three rounds TS2/TS3/TS4 — ALL three smoke findings resolved by Dustin's
-commits (F1 route KeyError 'axis' → a80af39; F2 arc-fine sliver → 42d9470
-cleanup; F3 cone apex edge → 42d9470 degenerate-edge skip); TS4 final state:
-59/59 stages exit 0, every regression exact, mesh torus detector analytically
-EXACT on filleted_cyl (R7/r3/z27), pill --fuse = 1.000000x manifest. Dustin
-lifted the session "do not modify repo files" rule this afternoon (it existed
-only to avoid double changes while Grok worked) — normal AGENTS.md protocol
-resumes; this handoff is committed LOCALLY, NOT pushed (Dustin's call).)_
+_Last updated: 2026-12-26 EVENING (this session: gap-fill after Grok's quick
+smoke — full test_fixtures.py run against the committed tree (HEAD 410fb79 =
+handoff on top of bcd2e2d): GREEN 76 OK / 0 FAIL, "ALL FIXTURE TESTS
+PASSED", ~8 min wall TF_WORKERS=8. pytest tests/test_pipeline.py: found +
+fixed 1 PRE-EXISTING failure (out/-validity test's per-axis bounds were
+Funnel_Cake/MP5-scale-specific and false-failed on the small fixture parts
+staged in out/ at 13:27) — bounds now part-agnostic; pytest 14 passed.
+Local main now 2 commits ahead of origin/main (intentionally NOT pushed —
+Dustin's call).)_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -484,6 +481,28 @@ source to run deviation checks — JSONs are not valid across source edits.
   → additive). Reports: work/SMOKE_REPORT_20261226-1342.md,
   work/SMOKE_REPORT_42d9470_20261226-1445.md,
   work/SMOKE_REPORT_bcd2e2d_20261226-1541.md.
+- **2026-12-26 EVENING — full suite + pytest GREEN on the committed tree
+  (gap-fill after Grok's quick smoke):** Grok ran only py_compile + one
+  assemble per shape (--primitives JSON + hinge patches, filleted_cyl /
+  filleted_box_all); this session ran the FULL test_fixtures.py against
+  HEAD 410fb79: GREEN — 76 OK / 0 FAIL, "ALL FIXTURE TESTS PASSED", exit
+  0, ~8 min wall TF_WORKERS=8 (fine tasks: fba__fine 446 s, pill 426 s,
+  fcyl 419 s, football 364 s — same shape as prior GREEN runs). py_compile
+  clean on all 7 pipeline/test modules. pytest tests/test_pipeline.py
+  exposed 1 PRE-EXISTING failure — NOT a pipeline regression (reproduced
+  with the committed test via stash/pop; all 13 top-level out/*.step
+  verified VALID B-Rep with expected volumes: FC 367,921.94 = +0.99%,
+  box4 1570.7961 = 500π, 5-10_arc 2463.577): test_exported_steps_in_out_
+  are_valid_brep globs every out/*.step and its per-axis bounds (xlen≥10,
+  ylen≥100, zlen≥50, commit bd33495) were tuned for Funnel_Cake/MP5 scale,
+  so the small fixture parts staged in out/ at 13:27 (5-10_arc 15×10×20,
+  plate_holes zlen=10, cone, fbox4, twobody_cyl) false-failed it. Fix:
+  part-agnostic bounds (1–1000 mm/axis; isValid + volume>100 + the
+  order-of-magnitude tripwire intent unchanged) → pytest 14 passed.
+  TESTS/TEST_PIPELINE.PY IS DUSTIN'S FILE — bounds change flagged for his
+  review. Note: out/5-10_arc..._fine_detail.assembled.step (13:27) still
+  carries the 0.0816 mm³ arc-fine sliver = F2, i.e. it predates 42d9470's
+  cleanup — stale staging artifact, not current-tree behaviour.
 
 ## 7. Open items / next steps
 
@@ -678,6 +697,11 @@ source to run deviation checks — JSONs are not valid across source edits.
   Funnel_Cake's z=26..48 band initially.)
 - `out/` is git-ignored (.gitignore:10): the staging place for artifacts
   awaiting Dustin's verification — nothing in it ever gets committed.
+- **Tests that scan `out/` are staging-content sensitive:**
+  test_exported_steps_in_out_are_valid_brep globs top-level out/*.step and
+  asserts on EVERY file present. Keep its per-axis bounds part-agnostic
+  (now 1–1000 mm) — part-specific floors false-fail pytest as soon as a
+  smaller legitimate part is staged (the 2026-12-26 evening failure).
 
 ## 9. Overnight continuation protocol (2026-12-25)
 
