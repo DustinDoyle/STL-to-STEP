@@ -431,6 +431,109 @@ def build_tier_stack(tiers, bbox):
     return base
 
 
+def _sew_repair_solid(shape, sew_tol):
+    """Sew `shape` and rebuild a solid. -> cq.Shape or None."""
+    import cadquery as cq
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing, BRepBuilderAPI_MakeSolid
+    from OCP.ShapeFix import ShapeFix_Solid
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopAbs import TopAbs_ShapeEnum
+    from OCP.TopoDS import TopoDS
+
+    sew = BRepBuilderAPI_Sewing(sew_tol)
+    sew.Add(shape.wrapped)
+    sew.Perform()
+    sewn = sew.SewedShape()
+    mk = BRepBuilderAPI_MakeSolid()
+    exp = TopExp_Explorer(sewn, TopAbs_ShapeEnum.TopAbs_SHELL)
+    n_shells = 0
+    while exp.More():
+        mk.Add(TopoDS.Shell_s(exp.Current()))
+        n_shells += 1
+        exp.Next()
+    if n_shells == 0:
+        return None
+    mk.Build()
+    if not mk.IsDone():
+        return None
+    fixer = ShapeFix_Solid(mk.Solid())
+    fixer.Perform()
+    fixed = fixer.Solid()
+    if fixed.IsNull():
+        return None
+    return cq.Shape.cast(fixed)
+
+
+def _clean_fillet_cut_result(shape, min_abs_vol=0.1, min_rel_vol=1e-4):
+    """Drop tiny sliver solids left by a fillet cut, and sew only if the
+    survivor is still non-manifold.
+
+    Fast path: a single solid that is already manifold is returned
+    untouched, so clean fillet cuts keep their exact geometry.
+
+    Otherwise, when the cut produced several solids, fragments smaller
+    than max(min_abs_vol, min_rel_vol * main volume) are dropped (the
+    largest solid is always kept). If what remains is still non-manifold,
+    a sewing repair is accepted only when it is BRepCheck-valid, reduces
+    the bad-edge count, and keeps the volume within 0.5%.
+    """
+    import cadquery as cq
+    from reconstruct import check_manifold
+    from OCP.BRepCheck import BRepCheck_Analyzer
+
+    solids = list(shape.Solids())
+    if len(solids) <= 1:
+        target = solids[0] if solids else shape
+        if check_manifold(target) == 0:
+            return shape
+    else:
+        target = shape
+
+    dropped = 0
+    if len(solids) > 1:
+        vols = [abs(s.Volume()) for s in solids]
+        main_vol = max(vols)
+        thresh = max(min_abs_vol, min_rel_vol * main_vol)
+        largest = max(range(len(solids)), key=lambda i: vols[i])
+        kept = [s for i, s in enumerate(solids)
+                if vols[i] >= thresh or i == largest]
+        dropped = len(solids) - len(kept)
+        if dropped:
+            print(f"  fillet cleanup: dropped {dropped} sliver solid(s) "
+                  f"below {thresh:.4g} mm^3")
+            if len(kept) == 1:
+                shape = kept[0]
+            else:
+                shape = cq.Compound.makeCompound(kept)
+        target = shape
+
+    bad = check_manifold(target)
+    if bad == 0:
+        return shape
+
+    before_vol = abs(target.Volume())
+    for sew_tol in (1e-4, 1e-3):
+        try:
+            cand = _sew_repair_solid(target, sew_tol)
+        except Exception:
+            cand = None
+        if cand is None:
+            continue
+        try:
+            valid = BRepCheck_Analyzer(cand.wrapped).IsValid()
+            cand_bad = check_manifold(cand)
+            cand_vol = abs(cand.Volume())
+        except Exception:
+            continue
+        vol_ok = (before_vol == 0.0 or
+                  abs(cand_vol - before_vol) <= 0.005 * before_vol)
+        if valid and cand_bad < bad and vol_ok:
+            print(f"  fillet cleanup: sewed non-manifold seam "
+                  f"({bad} -> {cand_bad} bad edge(s), tol={sew_tol:g})")
+            return cand
+    return shape
+
+
 def assemble_component(pt_list, faces, bbox):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
@@ -477,6 +580,7 @@ def assemble_component(pt_list, faces, bbox):
         n_cut += 1
     for pt in classes.get("fillet", []):
         base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
+        base = _clean_fillet_cut_result(base)
         n_cut += 1
     triples = find_corner_triples(classes.get("fillet", []))
     for Q, trio in triples:
