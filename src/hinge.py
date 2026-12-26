@@ -1,0 +1,610 @@
+#!/usr/bin/env python3
+"""
+hinge.py -- adjacency-based curvature diagnostic for a faceted STEP or STL.
+
+  python hinge.py [path.step|.stl] [dec] [merge_deg] [out.json] [min_fam] [max_rel_resid] [band_tol] [min_axial_frac]
+
+STL input is read via stl_io (each triangle becomes a planar face); the
+min_fam threshold gates how few hinge rows a direction family needs to be
+fitted -- lower it for coarsely tessellated meshes. max_rel_resid gates the
+circle fit: patches whose relative fit residual exceeds it are dropped (true
+tessellated cylinders fit to ~1e-8; spurious bands on general curvature sit
+at ~1e-2, so the default 1e-4 sits ~4 orders of magnitude clear of both).
+band_tol selects band faces (|n.axis| < band_tol) per candidate axis; chord
+-strip facets are exactly perpendicular to their cylinder's axis, so the
+default 0.002 sits between the axis-quantisation error (~1e-3 from the
+dec=3 direction histogram) and the equatorial cell tilt of the tessellation:
+it keeps the whole chord-strip band while excluding cap facets near the
+equator. Too large a band_tol lets equatorial cap facets leak in on dense
+meshes (their vertices overshoot the true cylinder ends by ~2*R*band_tol
+per side, inflating the axial span); too small fragments the band (harmless:
+a ring missing a few facets still fits exactly). Under refinement past the
+point where cap-cell tilt drops below band_tol, the axial-span error is
+bounded by ~4*R*band_tol.
+min_axial_frac is the stubbiness prior / spherical-zone pancake guard: a
+patch must span at least this fraction of its radius along the axis (default
+0.5, raised to max(min_axial_frac, 8*band_tol) internally). Two degeneracies
+it rejects: (1) a band of sphere normals {|n.axis| < band_tol} projects to an
+almost-perfect circle of radius R too (residual ~band_tol^2/2 beats the
+residual gate) but spans only ~4*R*band_tol axially; (2) spheroid equatorial
+zones and polar slivers are locally cylinder-like but span <= ~0.2R axially.
+True mechanical cylinders/pills/tubes span >= ~2R; lower this knob for
+thin-walled parts.
+
+The all-pairs cross-product axis search fails when the normal set is dominated by
+a handful of axis-aligned directions: cross(n1,n2) of two such normals is junk, so
+the candidate-axis histogram fills with noise.  Hinges over *topologically
+adjacent* face pairs are far more discriminative -- on a tessellated cylinder every
+axial hinge n1 x n2 is parallel to that cylinder's axis -- and connected-component
+labelling then separates concentric / mixed surfaces that the global
+|n.a| < thr selection would merge.
+
+Hinge directions are quantised by coordinate rounding, which splits one real axis
+across neighbouring grid cells; merge_by_angle (angular clustering via cKDTree,
+port from the old hinge2.py) collapses those fragments before per-axis fitting.
+"""
+import json
+import os
+import sys
+import time
+from collections import defaultdict, Counter
+import numpy as np
+
+DEFAULT = "inbox/MP5_Stock_with_A3_v2.step"
+
+
+def load_faces(path, dec=6):
+    """(unit face normals, face centroids, per-face vertex ids, vertex coords).
+    Source may be STEP or STL (stl_io.load_faces dispatches on extension)."""
+    import stl_io
+    faces = stl_io.load_faces(path)
+    n_f = len(faces)
+    N = np.zeros((n_f, 3)); C = np.zeros((n_f, 3))
+    vids, seen, vlist = [], {}, []
+    for i, f in enumerate(faces):
+        n = f.normalAt(); N[i] = (n.x, n.y, n.z)
+        c = f.Center();   C[i] = (c.x, c.y, c.z)
+        ids = []
+        for v in f.Vertices():
+            p = v.Center()
+            k = (round(p.x, dec), round(p.y, dec), round(p.z, dec))
+            j = seen.get(k)
+            if j is None:
+                j = len(vlist); seen[k] = j; vlist.append((p.x, p.y, p.z))
+            ids.append(j)
+        vids.append(np.array(sorted(set(ids)), dtype=np.int64))
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    vxyz = np.asarray(vlist, float).reshape(-1, 3)
+    vc = Counter(len(a) for a in vids)
+    print(f"faces={n_f}  unique vertices={len(vxyz)}  (Euler V=8844 if closed manifold)")
+    print(f"faces-by-vertex-count: {dict(sorted(vc.items()))}")
+    return N, C, vids, vxyz
+
+
+def perp_basis(a):
+    a = np.asarray(a, float); a = a / np.linalg.norm(a)
+    t = np.array([1.0, 0.0, 0.0]) if abs(a[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    e1 = np.cross(a, t); e1 /= np.linalg.norm(e1)
+    e2 = np.cross(a, e1); e2 /= np.linalg.norm(e2)
+    return e1, e2
+
+
+def circle_fit(P):
+    """Kasa circle fit to Nx2 -> (cu, cv, R, resid_rms)."""
+    u = P[:, 0]; v = P[:, 1]
+    A = np.column_stack([u, v, np.ones_like(u)])
+    b = -(u * u + v * v)
+    sol, *_ = np.linalg.lstsq(A, b, rcond=None)
+    D, E, F = sol
+    cu, cv = -D / 2.0, -E / 2.0
+    R2 = cu * cu + cv * cv - F
+    if not np.isfinite(R2) or R2 <= 0:
+        return cu, cv, 0.0, np.inf
+    R = float(np.sqrt(R2))
+    r = np.hypot(u - cu, v - cv)
+    return cu, cv, R, float(np.sqrt(np.mean((r - R) ** 2)))
+
+
+# Cluster-acceptance corrections for the RANSAC-style search below.  A
+# SEARCHED fit is held to a different standard than the single least-squares
+# fit, for two measured reasons (2026-12-25 fixture sweep):
+#  (1) SELECTION BIAS.  RANSAC keeps the best of many candidate circles, so
+#      fragments on general-curvature components pile up right at the residual
+#      gate: measured 4.6e-6..1e-4 rel on filleted/freeform parts, vs
+#      1.75e-8..2.4e-7 for every true tessellated circle (float32 STL noise
+#      floor).  The ~19x gap between those populations puts the cluster gate
+#      at gate/SAFETY (~1e-6 for the 1e-4 default) log-balanced between them.
+#  (2) DEGENERACY.  A fit "better" than float64 precision (rel_resid < 1e-12;
+#      measured 2.3e-16 = machine eps) means the inlier set is algebraically
+#      degenerate -- exact concyclicity by part symmetry (plate_holes coarse:
+#      16 hole-wall verts of the 4-hole pattern lying on one R=13.444 circle),
+#      not a sampled circular feature.  Real circle data carries the float32
+#      noise floor (~1e-8..1e-7 rel) and never approaches machine eps.
+CLUSTER_RESID_SAFETY = 100.0
+CLUSTER_RESID_FLOOR = 1e-12
+
+
+def split_circle_clusters(P2, min_count=12, max_rel_resid=1e-4, seed=0,
+                          max_attempts=400):
+    """Iterative RANSAC-style circle extraction from 2D points.
+
+    A band component around axis `a` can hold SEVERAL cylindrical surfaces
+    (concentric or offset bores/fillets) plus flat side walls, all fused into
+    one connected component by shared edges; the single Kasa fit then fails
+    the residual gate and the whole component is lost.  This recovers the
+    individual circles: repeatedly sample 3 points -> circumcircle (Kasa on
+    the triple) -> count inliers (|dist - R| < tol) -> refit on inliers ->
+    accept when the count gate and the (corrected) relative-residual gate
+    both pass -- see CLUSTER_RESID_SAFETY / CLUSTER_RESID_FLOOR -- then
+    remove the inliers and repeat until fewer than min_count points remain.
+
+    P2: (N,2) projected points.  Returns list of (cu, cv, R, inlier_idx)
+    sorted by radius desc; caller applies the axial/extent gates and builds
+    patch dicts.  Deterministic for a given seed.
+    """
+    n = len(P2)
+    if n < 3 * min_count // 2 or min_count < 3:
+        return []
+    rng = np.random.default_rng(seed)
+    remaining = np.ones(n, dtype=bool)
+    out = []
+    fails = 0
+    for _ in range(max_attempts):
+        if remaining.sum() < min_count:
+            break
+        idx = np.flatnonzero(remaining)
+        pick = idx[rng.choice(len(idx), size=3, replace=False)]
+        cu, cv, R, _res = circle_fit(P2[pick])
+        if not np.isfinite(R) or R <= 0 or R > 1e6:
+            fails += 1
+            if fails > max_attempts // 4:
+                break
+            continue
+        # inlier tolerance: absolute floor for float32 STL noise, plus the
+        # configured relative gate width.  NOT a multiple of the gate: a
+        # 10x-wide band (tried first) reaches across the junction and sweeps
+        # up neighbouring-circle verts (fine fixture: R5-arc verts 2.7e-3
+        # inside the R10 circle landed in the R10 cluster, dragging its fit
+        # to R=9.9986 / resid 3.8e-4).  Band = gate keeps clusters pure.
+        tol = max(1e-3, max_rel_resid * R) if max_rel_resid else 1e-3
+        d = np.abs(np.hypot(P2[:, 0] - cu, P2[:, 1] - cv) - R)
+        inl = remaining & (d < tol)
+        if inl.sum() >= min_count:
+            cu2, cv2, R2, res2 = circle_fit(P2[inl])
+            rel2 = res2 / max(R2, 1e-12)
+            ok = (np.isfinite(R2) and R2 > 0
+                  and rel2 > CLUSTER_RESID_FLOOR
+                  and (max_rel_resid is None
+                       or rel2 < max_rel_resid / CLUSTER_RESID_SAFETY))
+            if ok:
+                out.append((float(cu2), float(cv2), float(R2),
+                            np.flatnonzero(inl)))
+                remaining[inl] = False
+                fails = 0
+                continue
+        fails += 1
+        if fails > max_attempts // 4:
+            break
+    out.sort(key=lambda t: -t[2])
+    return out
+
+
+def adjacency(vids):
+    """Face pairs sharing an edge, from hashed vertex coordinates."""
+    pf = defaultdict(list)
+    for i, ids in enumerate(vids):
+        k = len(ids)
+        if k <= 6:
+            for a in range(k):
+                for b in range(a + 1, k):
+                    pf[(int(ids[a]), int(ids[b]))].append(i)
+        else:
+            for a, b in zip(ids, np.roll(ids, -1)):
+                pf[(min(int(a), int(b)), max(int(a), int(b)))].append(i)
+    f1, f2 = [], []
+    for fl in pf.values():
+        fl = sorted(fl)
+        if len(fl) == 2:
+            f1.append(fl[0]); f2.append(fl[1])
+        elif len(fl) > 2:                      # non-manifold edge: chain
+            for a, b in zip(fl[:-1], fl[1:]):
+                f1.append(a); f2.append(b)
+    E = np.stack([np.asarray(f1, np.int64), np.asarray(f2, np.int64)], axis=1)
+    if len(E):
+        E = np.unique(np.sort(E, axis=1), axis=0)
+    return E
+
+
+def hinge_dirs(N, E, min_ang_deg=0.05):
+    """Unit hinge direction + dihedral angle per adjacent face pair."""
+    if len(E) == 0:
+        return np.zeros((0, 3)), np.zeros(0), np.zeros(0, np.int64), np.zeros(0, np.int64)
+    n1 = N[E[:, 0]]; n2 = N[E[:, 1]]
+    H = np.cross(n1, n2)
+    ln = np.linalg.norm(H, axis=1)
+    dot = np.clip(np.einsum('ij,ij->i', n1, n2), -1.0, 1.0)
+    ang = np.degrees(np.arccos(dot))
+    keep = ln > np.sin(np.radians(min_ang_deg))
+    return H[keep] / ln[keep, None], ang[keep], E[keep, 0], E[keep, 1]
+
+
+def dir_hist(UH, dec=3):
+    """Canonicalise sign, quantise, count -> (dirs sorted by count desc, counts, inv per row).
+
+    inv is remapped through the sort permutation so it indexes the returned
+    (count-sorted) U/cnt arrays, not the raw np.unique order.
+    """
+    if len(UH) == 0:
+        return np.zeros((0, 3)), np.zeros(0, np.int64), np.zeros(0, np.int64)
+    first = (np.abs(UH) > 1e-9).argmax(axis=1)
+    s = np.take_along_axis(UH, first[:, None], axis=1).ravel()
+    D = UH * np.where(s < 0, -1.0, 1.0)[:, None]
+    U0, inv0 = np.unique(np.round(D, dec), axis=0, return_inverse=True)
+    inv0 = np.asarray(inv0).ravel()
+    cnt0 = np.bincount(inv0)
+    o = np.argsort(-cnt0)
+    rank = np.empty(len(o), dtype=np.int64)
+    rank[o] = np.arange(len(o))
+    return U0[o], cnt0[o], rank[inv0]
+
+
+def merge_by_angle(dirs, counts, ang_tol_deg=0.5):
+    """Greedy merge of direction buckets whose centres lie within ang_tol_deg.
+
+    Coordinate-rounding quantisation splits one real axis across neighbouring
+    cells; this collapses those fragments back into single families.
+
+    -> (merged dirs, merged counts, inv_map) with merged arrays sorted by
+    count desc and inv_map[i] = post-merge bucket id of pre-merge bucket i
+    (identity when no merge happens, e.g. scipy missing).
+    """
+    if len(dirs) == 0:
+        return dirs, counts, np.zeros(0, np.int64)
+    try:
+        from scipy.spatial import cKDTree
+    except ImportError:
+        print("  (scipy missing: skipping angular merge)")
+        return dirs, counts, np.arange(len(dirs), dtype=np.int64)
+    tree = cKDTree(dirs)
+    thr = 2.0 * np.sin(np.radians(ang_tol_deg) / 2.0)
+    nbrs = tree.query_ball_tree(tree, thr)
+    order = np.argsort(-counts, kind="stable")
+    taken = np.zeros(len(dirs), bool)
+    reps, inv_map = [], np.empty(len(dirs), dtype=np.int64)
+    for i in order:
+        if taken[i]:
+            continue
+        grp = [j for j in nbrs[i] if not taken[j]]
+        taken[grp] = True
+        reps.append(int(i))
+        inv_map[grp] = len(reps) - 1
+    reps = np.asarray(reps, dtype=np.int64)
+    # post-merge count of each group = sum of its members' pre-merge counts;
+    # re-sort groups by that sum so the count-desc contract holds
+    cnt_post = np.bincount(inv_map, weights=counts, minlength=len(reps)).astype(np.int64)
+    o = np.argsort(-cnt_post, kind="stable")
+    rank = np.empty(len(o), dtype=np.int64)
+    rank[o] = np.arange(len(o))
+    return dirs[reps[o]], cnt_post[o], rank[inv_map]
+
+
+def components(n, edges):
+    """Connected-component labelling -> component id per node.
+
+    Uses scipy's C-backed graph routine when available (the pure-Python
+    union-find below is O(E) with big-constant overhead and becomes the
+    bottleneck when many direction families are probed on large meshes);
+    falls back to it when scipy is missing.
+    """
+    if len(edges):
+        try:
+            from scipy.sparse import csr_matrix
+            from scipy.sparse.csgraph import connected_components
+            e = np.asarray(edges, dtype=np.int64)
+            g = csr_matrix((np.ones(len(e), dtype=np.int8), (e[:, 0], e[:, 1])),
+                           shape=(n, n))
+            _, lab = connected_components(g, directed=False)
+            return np.asarray(lab, dtype=np.int64)
+        except ImportError:
+            pass
+    parent = np.arange(n, dtype=np.int64)
+
+    def find(x):
+        r = x
+        while parent[r] != r:
+            r = parent[r]
+        while parent[x] != r:
+            parent[x], x = r, parent[x]
+        return r
+
+    for u, v in edges:
+        ru, rv = find(int(u)), find(int(v))
+        if ru != rv:
+            parent[ru] = rv
+    lab = np.array([find(i) for i in range(n)], dtype=np.int64)
+    _, inv = np.unique(lab, return_inverse=True)
+    return np.asarray(inv).ravel()
+
+
+def angular_extent(th):
+    """(start_deg, span_deg, full_circle) from angles around a cylinder axis.
+
+    Full-circle vs genuine sector: a full cylinder's ring angles are
+    (near-)uniform, so the largest gap is just the chord spacing
+    (360/n_seg -- it shrinks the reported span below 360 for coarse
+    tessellations); a real sector has one dominant empty arc.  Test
+    on unique angles: duplicate ring angles would skew a median test.
+    """
+    th = np.sort(np.asarray(th, float))
+    if len(th) > 2:
+        gaps = np.diff(np.concatenate([th, [th[0] + 2 * np.pi]]))
+        ig = int(np.argmax(gaps))                   # largest empty arc
+        start = float(th[(ig + 1) % len(th)])
+        end = float(th[ig])
+        if end < start:
+            end += 2 * np.pi
+        start_deg = float(np.degrees(start))
+        span_deg = float(np.degrees(end - start))
+        uq = np.unique(th)
+        if len(uq) > 2:
+            g = np.diff(np.concatenate([uq, [uq[0] + 2 * np.pi]]))
+            full_circle = bool(g.max() <= 2.0 * np.median(g))
+        else:
+            full_circle = False
+    else:
+        start_deg, span_deg = 0.0, 360.0
+        full_circle = False
+    return start_deg, span_deg, full_circle
+
+
+def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
+                min_axial_frac=0.5, min_circle_verts=12, split_seed=0):
+    """Circle-fit each connected patch whose hinges run parallel to a.
+
+    -> list of patch dicts (see write_patches_json for the schema). face_ids
+    index the importStep face order, so a consumer can re-open the source STEP
+    and pull the same faces (assumes deterministic face ordering per file).
+
+    max_rel_resid: when set, patches whose circle fit is worse than this
+    relative residual are dropped (a true tessellated cylinder fits to ~1e-8;
+    spurious bands on general curvature sit at ~1e-2).
+
+    min_circle_verts: when a component's SINGLE circle fit fails the residual
+    gate, the component may still hold several cylindrical surfaces fused into
+    one connected component (e.g. two quarter-circle extrusions of different
+    radii sharing edges, or a bore plus its fillet).  split_circle_clusters
+    then recovers the individual circles RANSAC-style; a cluster needs at
+    least this many vertices to be accepted (and still passes the same
+    rel-resid / pancake gates).  Flat side walls project to line segments and
+    are never cluster-accepted -- planes.py owns those.  A further face-band
+    support check (len(fids2)*2 >= len(inl)) rejects RANSAC byproducts whose
+    "circle" has almost no face support -- genuine bands are tessellated
+    strips (open band faces ~= verts-2, closed ring faces = 2*verts), so the
+    check holds with margin for real features.
+
+    min_axial_frac: patches must span at least this fraction of their radius
+    along the axis. This is the fundamental guard against the spherical-zone
+    degeneracy: a band of surface normals {|n.a| < band_tol} on a sphere of
+    radius R projects to an almost-perfect circle of radius R in the plane
+    perpendicular to a (rel-resid ~ band_tol^2/2, so the residual gate cannot
+    catch it at small band_tol), but its axial extent is only ~4*R*band_tol --
+    a pancake, not a cylinder. True bands span >= ~2R axially on real parts.
+    """
+    e1, e2 = perp_basis(a)
+    out = []
+    a = np.asarray(a, float)
+
+    def emit(cu, cv, R, res, rows, fids_for, rows_extent=None):
+        """Assemble one cylinder patch dict from a fitted circle and the
+        projected-point rows (indices into the component's P) on it.
+        Shared by the single-fit and cluster-decomposition paths; the
+        pancake gate applies identically to both.
+
+        rows_extent: optional subset of rows whose ANGULAR extent defines
+        start/span.  The cluster path passes the tolerance band of the whole
+        component: junction vertices shared by two circles are consumed by
+        whichever cluster claims them first, so the inlier subset alone would
+        report a shrunken span for the loser (e.g. 84.7deg for a 90deg arc)."""
+        Pk = P[rows]
+        uk = (Pk - mu) @ e1; vk = (Pk - mu) @ e2
+        rr = np.hypot(uk - cu, vk - cv)
+        # world point on the axis: circle centre lifted back off the mean plane
+        point = mu + cu * e1 + cv * e2
+        t = (Pk - point) @ a                             # axial coordinate
+        if (t.max() - t.min()) < min_axial_frac * R:
+            return False                                    # spherical-zone pancake
+        ext = Pk if rows_extent is None else P[rows_extent]
+        eu = (ext - mu) @ e1; ev = (ext - mu) @ e2
+        start_deg, span_deg, full_circle = angular_extent(
+            np.arctan2(ev - cv, eu - cu))
+        out.append({
+            "type": "cylinder",
+            "axis": [float(x) for x in a],
+            "point": [float(x) for x in point],
+            "radius": float(R),
+            "resid": float(res),
+            "rel_resid": float(res / max(R, 1e-12)),
+            "n_faces": len(fids_for),
+            "n_verts": int(len(rr)),
+            "face_ids": sorted(int(i) for i in fids_for),
+            "angle_start_deg": start_deg,
+            "angle_span_deg": span_deg,
+            "full_circle": full_circle,
+            "axial_span": [float(t.min()), float(t.max())],
+            "r_min": float(rr.min()),
+            "r_max": float(rr.max()),
+        })
+        return True
+
+    # group face indices by component id via one stable argsort (a per-cid
+    # boolean mask would be O(n_components * n_faces) -- fatal when many
+    # families are probed and some band selections are mostly singletons)
+    order = np.argsort(lab, kind="stable")
+    srt = lab[order]
+    cuts = np.flatnonzero(np.diff(srt)) + 1
+    for fids in np.split(order, cuts):
+        nf = len(fids)
+        if nf < min_faces:
+            continue
+        vun = np.unique(np.concatenate([vids[i] for i in fids]))
+        P = vxyz[vun]
+        mu = P.mean(axis=0)
+        d = P - mu
+        u = d @ e1; v = d @ e2
+        cu, cv, R, res = circle_fit(np.column_stack([u, v]))
+        if R > 0 and (max_rel_resid is None
+                      or res < max_rel_resid * max(R, 1e-12)):
+            emit(cu, cv, R, res, np.arange(len(P)), fids)
+            continue
+        # Single circle fit failed the residual gate: the component may hold
+        # SEVERAL cylindrical surfaces (e.g. two quarter-circle extrusions of
+        # different radii, or a bore plus its fillet) fused into one connected
+        # component by shared edges -- one Kasa fit cannot describe the mix.
+        # Recover the individual circles via RANSAC-style clustering; flat
+        # side walls project to line segments and are never cluster-accepted
+        # (planes.py owns those).
+        clusters = split_circle_clusters(np.column_stack([u, v]),
+                                         min_count=min_circle_verts,
+                                         max_rel_resid=max_rel_resid,
+                                         seed=split_seed)
+        for cu2, cv2, R2, inl in clusters:
+            res2 = float(np.sqrt(np.mean(
+                (np.hypot(u[inl] - cu2, v[inl] - cv2) - R2) ** 2)))
+            # face assignment: a component face belongs to this circle only
+            # when ALL of its vertices are inliers (unanimity).  Majority vote
+            # leaks junction-adjacent wall faces: e.g. a y=0-wall triangle with
+            # two verts on the R10 circle passes 2/3 >= 0.5 and drags its
+            # off-circle vert into the patch (deviation report max=5.0).
+            # Tessellation verts lie on the surface by construction, so
+            # unanimity never drops a genuine arc face.
+            inl_mask = np.zeros(len(vun), dtype=bool)
+            inl_mask[inl] = True
+            fids2 = [int(i) for i in fids
+                     if inl_mask[np.searchsorted(vun, vids[i])].all()]
+            if not fids2:
+                continue
+            # Face-band support check: a GENUINE tessellated cylinder band is
+            # a face strip -- an open band has faces ~= verts-2, a closed ring
+            # has faces = 2*verts -- so len(fids2)*2 >= len(inl) holds with
+            # margin.  A RANSAC byproduct on a general-curvature component has
+            # almost no face support (filleted_cyl fine's second patch: 85
+            # scattered inliers -> 1 unanimous face -> 2 < 85, rejected here)
+            # and the residual gate alone cannot catch it: byproducts sit right
+            # at the gate by selection bias (CLUSTER_RESID_SAFETY comment).
+            if len(fids2) * 2 < len(inl):
+                continue
+            # angular extent from EVERY component vertex on this circle
+            # (same tolerance band split_circle_clusters used), not just the
+            # cluster's consumed inliers -- see emit(rows_extent)
+            tol = (max(1e-3, max_rel_resid * R2)
+                   if max_rel_resid else 1e-3)
+            on_c = np.abs(np.hypot(u - cu2, v - cv2) - R2) < tol
+            emit(cu2, cv2, R2, res2, inl, fids2,
+                 rows_extent=np.flatnonzero(on_c))
+    out.sort(key=lambda t: -t["radius"])
+    return out
+
+
+def write_patches_json(path_out, source, patches, stats=None):
+    """Envelope shared by the segmentation exporters (schema 1)."""
+    doc = {
+        "schema": 1,
+        "source": os.path.abspath(source),
+        "generator": os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else "?",
+        "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "stats": stats or {},
+        "patches": patches,
+    }
+    with open(path_out, "w") as fh:
+        json.dump(doc, fh, indent=1)
+    print(f"wrote {len(patches)} patches -> {path_out}")
+
+
+def main(path=DEFAULT, dec=6, min_ang=0.05, merge=0.5, top=12, nfit=400,
+         min_faces=40, min_fam=50, json_out=None, band_tol=0.002,
+         max_rel_resid=1e-4, min_axial_frac=0.5):
+    N, C, vids, vxyz = load_faces(path, dec)
+    E = adjacency(vids)
+    print(f"adjacent face pairs: {len(E)}")
+    UH, ang, g1, g2 = hinge_dirs(N, E, min_ang)
+    print(f"hinges with dihedral > {min_ang} deg: {len(UH)}")
+    if len(ang):
+        print("dihedral percentiles (1,5,25,50,75,95,99):",
+              np.round(np.percentile(ang, [1, 5, 25, 50, 75, 95, 99]), 3).tolist())
+    U, cnt, inv = dir_hist(UH)
+    print(f"unique hinge directions (pre-merge): {len(U)}   top support: {cnt[:12].tolist()}")
+    U, cnt, inv_map = merge_by_angle(U, cnt, merge)
+    inv = inv_map[inv]
+    print(f"unique hinge directions (post-merge {merge} deg): {len(U)}   top support: {cnt[:12].tolist()}")
+    for k in range(min(top, len(U))):
+        d = U[k]
+        print(f"  dir=({d[0]:+.4f},{d[1]:+.4f},{d[2]:+.4f})  hinges={cnt[k]}")
+
+    good = []
+    for k in range(min(nfit, len(U))):
+        if cnt[k] < min_fam:
+            break
+        # dir_hist quantises direction rows to dec=3 cells, so a row is NOT
+        # unit-norm (e.g. a (1,1,1)/sqrt(3) axis lands in the (0.577,0.577,
+        # 0.577) cell, |a| = 0.999393).  Downstream assumes unit axes:
+        # t = (P - point) @ a scales the reported axial span by |a| (measured
+        # on rotated_cyl: h = 39.9757 instead of the true 40).  Normalise so
+        # the documented "unit hinge direction" contract holds.  Direction is
+        # unchanged, so band masks / angle merges / full-circle tests are
+        # unaffected beyond a ~|a| rescale of the band_tol threshold.
+        a = np.asarray(U[k], float)
+        a = a / np.linalg.norm(a)
+        # Band connectivity: faces whose normals are perpendicular to the
+        # candidate axis, joined via FULL adjacency. Hinge-edge-only graphs
+        # fragment a tessellated cylinder into perfect-matching pairs (each
+        # side triangle shares exactly one hinge edge with its neighbour; the
+        # in-quad diagonal joins coplanar triangles -> filtered by min_ang),
+        # so band faces + full adjacency is the topologically correct
+        # "same surface" connectivity. fit_patches then gates on the circle
+        # fit residual to reject spurious bands on general curvature.
+        band = np.abs(N @ a) < band_tol
+        both = band[E[:, 0]] & band[E[:, 1]]
+        lab = components(len(N), E[both])
+        sizes = np.bincount(lab)
+        print(f"  axis=({a[0]:+.4f},{a[1]:+.4f},{a[2]:+.4f})  "
+              f"band faces={int(band.sum())}  "
+              f"comps>={min_faces} faces: {int((sizes >= min_faces).sum())}")
+        good.extend(fit_patches(a, lab, vids, vxyz, min_faces, max_rel_resid,
+                                min_axial_frac=max(min_axial_frac,
+                                                   8.0 * band_tol)))
+        for pt in good[-8:]:
+            print(f"     patch faces={pt['n_faces']:6d} verts={pt['n_verts']:6d}"
+                  f"  R={pt['radius']:10.4f}  resid={pt['resid']:.3e}"
+                  f"  r-range=[{pt['r_min']:.3f},{pt['r_max']:.3f}]"
+                  f"  span={pt['angle_span_deg']:.1f}deg"
+                  f"  full={pt['full_circle']}")
+
+    n_ok = sum(1 for pt in good if pt["rel_resid"] < max_rel_resid)
+    print(f"\npatch circle fits with rel-resid < {max_rel_resid:g}: "
+          f"{n_ok} / {len(good)}")
+    if good:
+        print("distinct fitted radii:", sorted({round(t["radius"], 3) for t in good})[:40])
+        if json_out:
+            write_patches_json(json_out, path, good,
+                               stats={"faces": len(N), "hinges": len(UH),
+                                      "unique_dirs_post_merge": len(U)})
+    else:
+        print("no cylindrical families -> curvature is general (blends/spheres), "
+              "per-axis fitting cannot work")
+        if json_out:
+            write_patches_json(json_out, path, [],
+                               stats={"faces": len(N), "hinges": len(UH),
+                                      "unique_dirs_post_merge": len(U)})
+
+
+if __name__ == "__main__":
+    p = sys.argv[1] if len(sys.argv) > 1 else DEFAULT
+    d = int(sys.argv[2]) if len(sys.argv) > 2 else 6
+    mg = float(sys.argv[3]) if len(sys.argv) > 3 else 0.5
+    jo = sys.argv[4] if len(sys.argv) > 4 else None
+    mf = int(sys.argv[5]) if len(sys.argv) > 5 else 50
+    rr = float(sys.argv[6]) if len(sys.argv) > 6 else 1e-4
+    bt = float(sys.argv[7]) if len(sys.argv) > 7 else 0.002
+    maf = float(sys.argv[8]) if len(sys.argv) > 8 else 0.5
+    main(p, d, merge=mg, json_out=jo, min_fam=mf, max_rel_resid=rr,
+         band_tol=bt, min_axial_frac=maf)

@@ -1,0 +1,15 @@
+file: inbox/MP5_Stock_with_A3_v2.step   faces: 17068
+face geomType histogram: {'PLANE': 17068}
+unique normal dirs: 11175  max multiplicity: 221  dirs with count>=2: 3630
+normal-direction multiplicity histogram {count: n_dirs}: {1: 7545, 2: 3359, 3: 9, 4: 63, 5: 16, 6: 38, 7: 7, 8: 39, 9: 5, 10: 25, 11: 3, 12: 13, 13: 5, 14: 22}
+candidate axes: 200   top support: [11005, 1726, 1277, 999, 811, 463, 335, 324, 297, 286, 238, 232]
+
+axes tested with >= 30 facets: 200   passing rel-resid < 0.0001: 0
+  --- worst 5 (planar families rejected) ---
+  axis=(+0.0000,+0.9298,-0.3679) facets=  2099 verts=  6399 R=   17.5965 rel-resid=5.37e-01
+  axis=(+0.0000,-0.9298,+0.3679) facets=  2099 verts=  6399 R=   17.5965 rel-resid=5.37e-01
+  axis=(+0.0000,+0.9265,-0.3762) facets=  2084 verts=  6353 R=   18.8556 rel-resid=5.73e-01
+  axis=(+0.0000,-0.9262,+0.3771) facets=  2086 verts=  6359 R=   19.0441 rel-resid=5.75e-01
+  axis=(+0.0000,+0.9226,-0.3858) facets=  2121 verts=  6464 R=   19.9381 rel-resid=5.80e-01
+
+VERDICT: analytic curved faces = 0 (CYLINDER = 0) -> PURELY FACETED MESH (radii below are fits, not geometry)

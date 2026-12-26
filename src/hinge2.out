@@ -1,0 +1,21 @@
+faces=17068  unique vertices=8844  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 16889, 4: 176, 76: 1, 164: 1, 209: 1}
+adjacent pairs=25904  hinges>0.05deg=18925
+dihedral pctiles: [0.063, 0.138, 0.799, 3.013, 5.747, 13.712, 96.45]
+unique dirs (pre-merge)=12944  top=[614, 346, 264, 98, 82, 70, 68, 53, 53, 51, 51, 51]
+unique dirs (post-merge 0.5deg)=8050  top=[614, 346, 264, 98, 82, 70, 68, 53, 53, 51, 51, 51]
+hinge-direction histogram {count: n_dirs}: {1: 7595, 2: 262, 3: 15, 4: 34, 5: 17, 6: 40, 7: 3, 8: 6, 10: 3}
+  axis=(+0.0000,+1.0000,+0.0000) hinges=614  comps>=40: 0  max_comp=3
+  axis=(-0.0000,+0.9760,-0.2170) hinges=346  comps>=40: 0  max_comp=6
+  axis=(+0.0000,+0.9730,-0.2320) hinges=264  comps>=40: 0  max_comp=6
+  axis=(+1.0000,-0.0000,-0.0000) hinges=98  comps>=40: 0  max_comp=8
+  axis=(-0.0000,-0.0000,+1.0000) hinges=82  comps>=40: 0  max_comp=15
+  axis=(+0.0000,+0.9990,-0.0340) hinges=70  comps>=40: 0  max_comp=2
+  axis=(-0.0000,+0.9990,-0.0470) hinges=68  comps>=40: 0  max_comp=2
+  axis=(+0.0000,+0.9920,-0.1250) hinges=53  comps>=40: 0  max_comp=2
+  axis=(+0.0000,+0.9960,-0.0890) hinges=53  comps>=40: 0  max_comp=2
+  axis=(+0.0000,+0.9950,-0.1040) hinges=51  comps>=40: 0  max_comp=2
+  axis=(-0.0000,+0.9970,-0.0750) hinges=51  comps>=40: 0  max_comp=2
+  axis=(+0.0000,+0.9810,-0.1930) hinges=51  comps>=40: 0  max_comp=2
+
+(see cylfit-style patch below for per-axis radius recovery)
