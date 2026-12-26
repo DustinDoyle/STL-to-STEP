@@ -62,9 +62,63 @@ def load_faces(path):
     return cq.importers.importStep(path).faces().vals()
 
 
+_OCP = None
+
+
+def _ocp():
+    """Lazily import OCP symbols once to avoid per-face import overhead."""
+    global _OCP
+    if _OCP is None:
+        from OCP.TopExp import TopExp
+        from OCP.TopAbs import TopAbs_VERTEX
+        from OCP.TopoDS import TopoDS
+        from OCP.BRep import BRep_Tool
+        from OCP.TopTools import TopTools_IndexedMapOfShape
+        from OCP.BRepGProp import BRepGProp, BRepGProp_Face
+        from OCP.BRepTools import BRepTools
+        from OCP.GProp import GProp_GProps
+        from OCP.gp import gp_Pnt, gp_Vec
+        _OCP = (TopExp, TopAbs_VERTEX, TopoDS, BRep_Tool,
+                TopTools_IndexedMapOfShape, BRepGProp, BRepGProp_Face,
+                BRepTools, GProp_GProps, gp_Pnt, gp_Vec)
+    return _OCP
+
+
 def _face_verts(f):
-    """Vertex centres of a face as (x, y, z) tuples (any order)."""
-    return [(v.Center().x, v.Center().y, v.Center().z) for v in f.Vertices()]
+    """Vertex centres of a face as (x, y, z) tuples (any order).
+
+    Same TopExp indexed-map order and BRep_Tool.Pnt coordinates as
+    cq Face.Vertices() / Vertex.Center(), without the CadQuery wrappers.
+    """
+    TopExp, TopAbs_VERTEX, TopoDS, BRep_Tool, IndexedMap = _ocp()[:5]
+    m = IndexedMap()
+    TopExp.MapShapes_s(f.wrapped, TopAbs_VERTEX, m)
+    pts = []
+    for k in range(1, m.Extent() + 1):
+        p = BRep_Tool.Pnt_s(TopoDS.Vertex_s(m.FindKey(k)))
+        pts.append((p.X(), p.Y(), p.Z()))
+    return pts
+
+
+def _face_normal_xyz(f):
+    """Face normal at the UV centre, identical to cq Face.normalAt()."""
+    BRepGProp_Face, BRepTools, _GProps, gp_Pnt, gp_Vec = _ocp()[6:]
+    w = f.wrapped
+    umin, umax, vmin, vmax = BRepTools.UVBounds_s(w)
+    p = gp_Pnt()
+    vn = gp_Vec()
+    BRepGProp_Face(w).Normal(0.5 * (umin + umax), 0.5 * (vmin + vmax), p, vn)
+    nn = vn.Normalized()
+    return nn.X(), nn.Y(), nn.Z()
+
+
+def _face_area_center(f):
+    """(area, centroid xyz) identical to cq Face.Area() and Face.Center()."""
+    BRepGProp, _Face, _BRepTools, GProp_GProps = _ocp()[5:9]
+    props = GProp_GProps()
+    BRepGProp.SurfaceProperties_s(f.wrapped, props)
+    c = props.CentreOfMass()
+    return props.Mass(), (c.X(), c.Y(), c.Z())
 
 
 def _weld(faces, dec):
@@ -95,14 +149,13 @@ def mesh_volume(faces):
     tot = 0.0
     for f in faces:
         try:
-            a = f.Area() if callable(f.Area) else f.Area
+            a, cxyz = _face_area_center(f)
         except Exception:
             continue
         if a <= 0.0:
             continue
-        n = f.normalAt()
-        c = f.Center()
-        tot += (c.x * n.x + c.y * n.y + c.z * n.z) * float(a)
+        nx, ny, nz = _face_normal_xyz(f)
+        tot += (cxyz[0] * nx + cxyz[1] * ny + cxyz[2] * nz) * float(a)
     return tot / 3.0
 
 
@@ -131,8 +184,7 @@ def orient_faces(faces, dec=6):
     normals = []
     for f in faces:
         try:
-            n = f.normalAt()
-            normals.append(np.array([n.x, n.y, n.z]))
+            normals.append(np.array(_face_normal_xyz(f)))
         except Exception:
             normals.append(None)
     # per-face signed triple product per undirected edge: s_of[i][(u,v)]
@@ -143,6 +195,8 @@ def orient_faces(faces, dec=6):
         if len(ids) != 3 or len(set(ids)) != 3 or normals[i] is None:
             continue  # degenerate / unnormalable: drop from topology
         a, b, c = ids
+        nrm = normals[i]
+        nx, ny, nz = float(nrm[0]), float(nrm[1]), float(nrm[2])
         si = {}
         for u, v, w in ((a, b, c), (b, c, a), (c, a, b)):
             if u == v:
@@ -151,8 +205,12 @@ def orient_faces(faces, dec=6):
             # canonical edge direction: sorted vertex ids.  Using the TopExp
             # cyclic order instead would give each face an arbitrary edge
             # direction and corrupt the s_i*s_j sign comparison.
-            eq = vxyz[e[1]] - vxyz[e[0]]
-            si[e] = float(np.cross(eq, vxyz[w] - vxyz[e[0]]) @ normals[i])
+            p0 = vxyz[e[0]]; p1 = vxyz[e[1]]; pw = vxyz[w]
+            ex = float(p1[0] - p0[0]); ey = float(p1[1] - p0[1]); ez = float(p1[2] - p0[2])
+            dx = float(pw[0] - p0[0]); dy = float(pw[1] - p0[1]); dz = float(pw[2] - p0[2])
+            si[e] = ((ey * dz - ez * dy) * nx
+                     + (ez * dx - ex * dz) * ny
+                     + (ex * dy - ey * dx) * nz)
         s_of[i] = si
         for e in si:
             edge_faces.setdefault(e, []).append(i)

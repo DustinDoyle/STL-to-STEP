@@ -62,15 +62,15 @@ def load_faces(path, dec=6):
     N = np.zeros((n_f, 3)); C = np.zeros((n_f, 3))
     vids, seen, vlist = [], {}, []
     for i, f in enumerate(faces):
-        n = f.normalAt(); N[i] = (n.x, n.y, n.z)
-        c = f.Center();   C[i] = (c.x, c.y, c.z)
+        N[i] = stl_io._face_normal_xyz(f)
+        _area, cxyz = stl_io._face_area_center(f)
+        C[i] = cxyz
         ids = []
-        for v in f.Vertices():
-            p = v.Center()
-            k = (round(p.x, dec), round(p.y, dec), round(p.z, dec))
+        for px, py, pz in stl_io._face_verts(f):
+            k = (round(px, dec), round(py, dec), round(pz, dec))
             j = seen.get(k)
             if j is None:
-                j = len(vlist); seen[k] = j; vlist.append((p.x, p.y, p.z))
+                j = len(vlist); seen[k] = j; vlist.append((px, py, pz))
             ids.append(j)
         vids.append(np.array(sorted(set(ids)), dtype=np.int64))
     N /= np.linalg.norm(N, axis=1, keepdims=True)
@@ -220,7 +220,12 @@ def hinge_dirs(N, E, min_ang_deg=0.05):
     if len(E) == 0:
         return np.zeros((0, 3)), np.zeros(0), np.zeros(0, np.int64), np.zeros(0, np.int64)
     n1 = N[E[:, 0]]; n2 = N[E[:, 1]]
-    H = np.cross(n1, n2)
+    # Component form of the cross product: identical values, without
+    # np.cross's swapaxes/moveaxis overhead.
+    H = np.empty_like(n1)
+    H[:, 0] = n1[:, 1] * n2[:, 2] - n1[:, 2] * n2[:, 1]
+    H[:, 1] = n1[:, 2] * n2[:, 0] - n1[:, 0] * n2[:, 2]
+    H[:, 2] = n1[:, 0] * n2[:, 1] - n1[:, 1] * n2[:, 0]
     ln = np.linalg.norm(H, axis=1)
     dot = np.clip(np.einsum('ij,ij->i', n1, n2), -1.0, 1.0)
     ang = np.degrees(np.arccos(dot))
@@ -442,10 +447,17 @@ def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
     order = np.argsort(lab, kind="stable")
     srt = lab[order]
     cuts = np.flatnonzero(np.diff(srt)) + 1
-    for fids in np.split(order, cuts):
-        nf = len(fids)
-        if nf < min_faces:
-            continue
+    # np.split delegates to np.array_split, which swapaxes-es every
+    # component.  On fine meshes most components are tiny, so that
+    # per-component overhead dominates.  Slice the same contiguous runs.
+    bounds = np.empty(len(cuts) + 2, dtype=np.int64)
+    bounds[0] = 0
+    bounds[-1] = len(order)
+    if len(cuts):
+        bounds[1:-1] = cuts
+    counts = np.diff(bounds)
+    for ci in np.flatnonzero(counts >= min_faces):
+        fids = order[bounds[ci]:bounds[ci + 1]]
         vun = np.unique(np.concatenate([vids[i] for i in fids]))
         P = vxyz[vun]
         mu = P.mean(axis=0)
