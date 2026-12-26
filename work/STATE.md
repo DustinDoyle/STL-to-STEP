@@ -182,8 +182,16 @@ source to run deviation checks — JSONs are not valid across source edits.
   var, default 8): wall 564 s (9.4 min) vs ~30 min serial, GREEN — 76 OK /
   0 FAIL, log line order diff-identical to the serial run. Clean serial
   baseline on an idle host (TF_WORKERS=1): 1760 s (29.3 min) -> 3.1×.
-  Measured
-  breakdown + rationale: §7 #11. TF_WORKERS=1 reproduces the serial shape.
+  Measured breakdown + rationale: §7 #11. TF_WORKERS=1 reproduces the
+  serial shape.
+- 2026-12-26: Dustin's planes.py update (strict-axis fast path + 2°
+  relaxed normal clustering + additive draft_angle key) verified: fixture
+  suite GREEN (76 OK / 0 FAIL, order identical to baseline, 664 s). His 4
+  new optional tools (cone_fit, feature_classify, feature_tree, hybrid)
+  committed at repo root (de08910) — they import siblings by bare name,
+  so the flat layout is load-bearing. pytest: 13 passed / 1 skipped (the
+  out/ validity test skips — Funnel_Cake staged outputs deleted per
+  Dustin's call, see §7 #12).
 - `tests/test_pipeline.py` (pytest, user-authored draft): **repaired 2026-12-24,
   12 passed / 1 skipped.** Fixes: syntax error line 38 (missing RHS on the
   descending-counts assert), cwd-fragile relative paths (now anchored to project
@@ -502,6 +510,14 @@ source to run deviation checks — JSONs are not valid across source edits.
    has no chamfers/fillets, so it's unclear which artifact he viewed. If
    he later wants a volume-exact path, the backend gap is a stepped/tiered
    solid of revolution (stacked coaxial tier cylinders − holes).
+    UPDATE 2026-12-26: Dustin declared the staged out/ outputs
+    half-finished and had them DELETED (out/ is gitignored — no git
+    recovery; backup copy in /tmp/opencode/funnel_cake_staged_backup/,
+    ephemeral, gone on reboot). pytest is back to 13 passed / 1 skipped
+    (the out/ validity test skips on empty out/). If Funnel_Cake resumes,
+    regenerate from inbox/Funnel_Cake_Medium_Difficulty.stl — regenerated
+    outputs will NOT be byte-identical to the deleted pair, because
+    planes.py gained draft-angle/relaxed clustering on 2026-12-25.
 13. **Human workflow / driver design (proposed 2026-12-25 evening, no
    commitment):** see §6 bullet — 3-step plan (harness topology
    assertions → per-run fidelity report JSON → `cadrev file.stl` driver
