@@ -43,7 +43,24 @@ Scope limits (documented, not silently wrong):
   * concave partial-span fillets (inner-corner blends) are reported and
     skipped -- no fixture exercises them yet;
   * toroidal blends (filleted_cyl's rim fillet) are invisible to hinge.py,
-    so filleted_cyl assembles as a plain boss cylinder (h=27 truncated);
+    so hinge-only filleted_cyl assembles as a plain boss cylinder (h=27
+    truncated); passing the primitives.py JSON alongside the hinge JSON
+    supplies the torus, and the rim is cut exactly (see below);
+  * optional primitives.py spheres/tori (only when that JSON is passed
+    next to the hinge JSON; hinge-only runs are unchanged):
+      sphere corner  convex partial sphere whose centre is one radius
+                     inside all three faces of a bbox corner -> cut the
+                     (octant box - sphere) tool, unless a corner-triple
+                     tool already cut that corner (centre within 1e-2 of Q)
+      torus rim      convex full-major / partial-minor torus coaxial with a
+                     single boss cylinder of radius R+r -> extend the boss
+                     to the component bbox on the rim side and cut the
+                     (annular ring - torus) tool
+      sphere cap     convex partial sphere of the boss radius centred on a
+                     boss cylinder end and bulging past it (pill) -> fuse
+                     the hemisphere
+    A primitives.py JSON on its own has no base solid and still reports
+    NOTHING TO ASSEMBLE;
   * tiered solids of revolution (>=2 coaxial boss patches) approximate any
     transition surface between tiers (chamfer cones, cove fillets, shelves)
     with straight cone frusta -- Funnel_Cake assembles to +0.99% volume;
@@ -52,6 +69,7 @@ Scope limits (documented, not silently wrong):
 
 Usage:
   python assemble.py <hinge.json> [...] [-o out.step]
+  python assemble.py <hinge.json> <primitives.json> [-o out.step]
 """
 import json
 import os
@@ -534,11 +552,316 @@ def _clean_fillet_cut_result(shape, min_abs_vol=0.1, min_rel_vol=1e-4):
     return shape
 
 
-def assemble_component(pt_list, faces, bbox):
+# ---------------------------------------------------------------------------
+# Optional primitives.py spheres / tori (sphere corner blends, torus rim
+# fillets, hemisphere caps).  Only active when a primitives.py JSON is passed
+# alongside the hinge JSON; hinge-only assembly never reaches this code.
+# ---------------------------------------------------------------------------
+# outward extension (mm) of a primitive cut tool past the exterior faces
+PRIM_EPS = 1e-2
+# tangency / coincidence tolerance (mm) for matching primitives to the base
+PRIM_MATCH_TOL = 1e-2
+# sphere centre vs corner-triple point Q dedup distance (mm)
+CORNER_DEDUP_TOL = 1e-2
+
+
+def _bbox_corners(bb):
+    return np.array([[x, y, z] for x in (bb[0], bb[3])
+                     for y in (bb[1], bb[4]) for z in (bb[2], bb[5])])
+
+
+def _prim_component(rec, lab):
+    ids = rec.get("face_ids") or []
+    if not ids or lab is None or len(lab) == 0:
+        return -1
+    return patch_component({"face_ids": ids}, lab)
+
+
+def sphere_corner_signs(sph, bbox, tol=PRIM_MATCH_TOL):
+    """-> octant signs (one per axis) if a convex partial sphere is a box
+    corner blend: its centre sits exactly one radius inside each of the
+    three bbox faces of that corner, and the patch bbox lies on the corner
+    side of the centre on every axis.  None otherwise (e.g. pill caps)."""
+    if bbox is None:
+        return None
+    if sph.get("orientation", "convex") != "convex" or sph.get("full_sphere"):
+        return None
+    c = np.asarray(sph["center"], float)
+    r = float(sph["radius"])
+    sb = sph.get("bbox")
+    if r <= 0 or sb is None:
+        return None
+    signs = []
+    for j in range(3):
+        d_lo = c[j] - bbox[j]
+        d_hi = bbox[3 + j] - c[j]
+        lo_ok = abs(d_lo - r) <= tol
+        hi_ok = abs(d_hi - r) <= tol
+        if lo_ok and hi_ok:
+            # box only 2r thick on this axis: use the patch extent
+            if sb[j] < c[j] - 0.25 * r and sb[3 + j] <= c[j] + tol:
+                signs.append(-1.0)
+            elif sb[3 + j] > c[j] + 0.25 * r and sb[j] >= c[j] - tol:
+                signs.append(1.0)
+            else:
+                return None
+        elif lo_ok:
+            signs.append(-1.0)
+        elif hi_ok:
+            signs.append(1.0)
+        else:
+            return None
+        s = signs[-1]
+        # patch must lie on the corner side of the centre
+        if s < 0 and sb[3 + j] > c[j] + tol:
+            return None
+        if s > 0 and sb[j] < c[j] - tol:
+            return None
+    return tuple(signs)
+
+
+def build_sphere_corner_tool(sph, signs, eps=PRIM_EPS):
+    """(octant box - sphere) at a spherical box corner.
+
+    The octant box spans [centre .. corner] on each axis, extended by eps
+    past the three exterior faces so the boolean overlaps cleanly."""
+    import cadquery as cq
+    c = np.asarray(sph["center"], float)
+    r = float(sph["radius"])
+    s = np.asarray(signs, float)
+    lo = c + np.minimum(0.0, (r + eps) * s)
+    hi = c + np.maximum(0.0, (r + eps) * s)
+    box = cq.Solid.makeBox(*(hi - lo), cq.Vector(*lo))
+    sph_solid = cq.Solid.makeSphere(r, cq.Vector(*c), angleDegrees1=-90,
+                                    angleDegrees2=90, angleDegrees3=360)
+    return box.cut(sph_solid)
+
+
+def _torus_is_rim(t):
+    if t.get("orientation", "convex") != "convex":
+        return False
+    maj = t.get("major_span_deg", t.get("u_span_deg"))
+    mnr = t.get("minor_span_deg", t.get("v_span_deg"))
+    full_major = t.get("full_major", maj is not None and float(maj) >= 330.0)
+    full_minor = t.get("full_minor", mnr is not None and float(mnr) >= 330.0)
+    return bool(full_major) and not bool(full_minor)
+
+
+def match_rim_torus(t, boss, bbox, tol=PRIM_MATCH_TOL):
+    """-> rim side (+1/-1 along the boss axis) if torus t is a convex rim
+    fillet of the single boss cylinder, else None.
+
+    Requires: full-major / partial-minor convex torus, axis parallel to and
+    coincident with the boss axis, boss radius == R + r (outer tangency),
+    and the torus patch lying between its centre plane and one bbox end."""
+    if bbox is None or not _torus_is_rim(t) or t.get("bbox") is None:
+        return None
+    a = unit(boss["axis"])
+    ta = unit(t["axis"])
+    if abs(abs(float(np.dot(a, ta))) - 1.0) > 1e-6:
+        return None
+    if line_closest_dist(t["center"], ta, boss["point"], a) > tol:
+        return None
+    R, r = float(t["major_radius"]), float(t["minor_radius"])
+    if abs(float(boss["radius"]) - (R + r)) > tol:
+        return None
+    c = np.asarray(t["center"], float)
+    rel = (_bbox_corners(t["bbox"]) - c) @ a
+    lo, hi = float(rel.min()), float(rel.max())
+    if hi > 0.25 * r and lo >= -tol:
+        side = 1.0
+    elif -lo > 0.25 * r and hi <= tol:
+        side = -1.0
+    else:
+        return None
+    proj = (_bbox_corners(bbox) - c) @ a
+    end = float(proj.max()) if side > 0 else float(proj.min())
+    if side * end < 0.5 * r:
+        return None
+    return side
+
+
+def build_torus_rim_tool(t, boss_axis, side, end_axial, eps=PRIM_EPS):
+    """Annular ring [R .. R+r+eps] over the axial span from the torus centre
+    plane to the rim end cap (+eps), minus the torus: the material a convex
+    rim fillet removes from the full-height cylinder."""
+    import cadquery as cq
+    a = unit(boss_axis)
+    c = np.asarray(t["center"], float)
+    R, r = float(t["major_radius"]), float(t["minor_radius"])
+    s_c = float(np.dot(c, a))
+    length = side * (end_axial - s_c) + eps
+    if length <= eps:
+        raise ValueError("torus rim tool: non-positive axial length")
+    start = c if side > 0 else c + a * (end_axial - eps)
+    direction = a if side > 0 else -a
+    outer = cq.Solid.makeCylinder(R + r + eps, length, cq.Vector(*start),
+                                  cq.Vector(*direction), 360.0)
+    inner = cq.Solid.makeCylinder(R, length + 2.0 * eps,
+                                  cq.Vector(*(start - direction * eps)),
+                                  cq.Vector(*direction), 360.0)
+    ring = outer.cut(inner)
+    torus = cq.Solid.makeTorus(R, r, cq.Vector(*c), cq.Vector(*a))
+    return ring.cut(torus)
+
+
+def match_cap_sphere(sph, boss, tol=PRIM_MATCH_TOL):
+    """-> cap side (+1/-1) if a convex partial sphere is a hemisphere cap on
+    the boss cylinder end (pill_R5_L20): same radius, centre on the axis at
+    a cylinder end, patch extending beyond that end."""
+    if sph.get("orientation", "convex") != "convex" or sph.get("full_sphere"):
+        return None
+    if sph.get("bbox") is None:
+        return None
+    r = float(sph["radius"])
+    if abs(float(boss["radius"]) - r) > tol:
+        return None
+    a = unit(boss["axis"])
+    c = np.asarray(sph["center"], float)
+    p0 = np.asarray(boss["point"], float)
+    d = c - p0
+    if np.linalg.norm(d - np.dot(d, a) * a) > tol:
+        return None
+    s_c = float(np.dot(d, a))
+    t0, t1 = (float(x) for x in boss["axial_span"])
+    rel = (_bbox_corners(sph["bbox"]) - c) @ a
+    lo, hi = float(rel.min()), float(rel.max())
+    if abs(s_c - max(t0, t1)) <= tol and hi > 0.5 * r and lo >= -tol:
+        return 1.0
+    if abs(s_c - min(t0, t1)) <= tol and -lo > 0.5 * r and hi <= tol:
+        return -1.0
+    return None
+
+
+def build_hemisphere_cap(sph, boss_axis, side):
+    """Half sphere on the cap side of the plane through the centre."""
+    import cadquery as cq
+    a = unit(boss_axis)
+    c = np.asarray(sph["center"], float)
+    r = float(sph["radius"])
+    sph_solid = cq.Solid.makeSphere(r, cq.Vector(*c), angleDegrees1=-90,
+                                    angleDegrees2=90, angleDegrees3=360)
+    L = 4.0 * r
+    # box covering the half-space on the cylinder side of the centre plane
+    o = c - L * (np.abs(perp_basis(a)[0]) + np.abs(perp_basis(a)[1]))
+    o = o - a * L if side > 0 else o
+    box = cq.Solid.makeBox(2 * L, 2 * L, L, cq.Vector(*o), cq.Vector(*a))
+    return sph_solid.cut(box)
+
+
+def _apply_primitives(base, bosses, bbox, triples, spheres, tori, report):
+    """Apply optional primitives.py spheres/tori to an assembled component.
+
+    * torus rim fillets: a single boss cylinder is extended to the component
+      bbox on the rim side, then the annular (ring - torus) tool is cut;
+    * spherical box corners: (octant box - sphere) is cut, unless a
+      corner-triple tool already cut that corner (centre within
+      CORNER_DEDUP_TOL of the triple point Q);
+    * hemisphere caps on a boss cylinder end (pill) are fused on.
+
+    -> (base, number of boolean operations applied)."""
+    import cadquery as cq
+    n_ops = 0
+    n_rim = n_corner = n_cap = n_dup = 0
+
+    # --- torus rim fillets on a single boss cylinder ---
+    if len(bosses) == 1 and bbox is not None:
+        boss = bosses[0]
+        a = unit(boss["axis"])
+        p0 = np.asarray(boss["point"], float)
+        Rb = float(boss["radius"])
+        t0, t1 = (float(x) for x in boss["axial_span"])
+        s_lo, s_hi = min(t0, t1), max(t0, t1)
+        proj = (_bbox_corners(bbox) - p0) @ a
+        b_lo, b_hi = float(proj.min()), float(proj.max())
+        rims = [(t, match_rim_torus(t, boss, bbox)) for t in tori]
+        rims = [(t, sd) for t, sd in rims if sd is not None]
+        # Extend the boss to the component bbox on each rim side.  The
+        # extension is REBUILT as one cylinder over the full span rather
+        # than fused on: a fused extension leaves a seam edge around the
+        # cylinder, and cutting the rim tool across that seam splits the
+        # removed spandrel off as a separate solid instead of deleting it.
+        # Only done while the base is still the untouched boss cylinder.
+        if rims and not report.get("hole") and not report.get("fillet") \
+                and not report.get("concave_fillet"):
+            n_lo, n_hi = s_lo, s_hi
+            for _, sd in rims:
+                if sd > 0:
+                    n_hi = max(n_hi, b_hi)
+                else:
+                    n_lo = min(n_lo, b_lo)
+            if n_hi > s_hi + 1e-9 or n_lo < s_lo - 1e-9:
+                base = cq.Solid.makeCylinder(
+                    Rb, n_hi - n_lo, cq.Vector(*(p0 + a * n_lo)),
+                    cq.Vector(*a), 360.0)
+        for t, side in rims:
+            end_axial = float(np.dot(p0, a)) + (b_hi if side > 0 else b_lo)
+            try:
+                tool = build_torus_rim_tool(t, a, side, end_axial)
+                base = base.cut(tool, tol=FUZZ_TOL)
+                base = _clean_fillet_cut_result(base)
+                n_ops += 1
+                n_rim += 1
+            except Exception as exc:
+                print(f"  torus rim tool skipped: {exc}")
+
+    # --- spherical box corners ---
+    caps = []
+    triple_pts = [np.asarray(Q, float) for Q, _ in triples]
+    done_centres = []
+    for sph in spheres:
+        signs = sphere_corner_signs(sph, bbox)
+        if signs is None:
+            caps.append(sph)
+            continue
+        c = np.asarray(sph["center"], float)
+        if any(np.linalg.norm(c - Q) < CORNER_DEDUP_TOL for Q in triple_pts) or \
+                any(np.linalg.norm(c - d) < CORNER_DEDUP_TOL for d in done_centres):
+            n_dup += 1
+            continue
+        try:
+            base = base.cut(build_sphere_corner_tool(sph, signs), tol=FUZZ_TOL)
+            base = _clean_fillet_cut_result(base)
+            done_centres.append(c)
+            n_ops += 1
+            n_corner += 1
+        except Exception as exc:
+            print(f"  sphere corner tool skipped: {exc}")
+
+    # --- hemisphere caps on a boss cylinder (pill) ---
+    if len(bosses) == 1:
+        for sph in caps:
+            side = match_cap_sphere(sph, bosses[0])
+            if side is None:
+                continue
+            try:
+                cap = build_hemisphere_cap(sph, bosses[0]["axis"], side)
+                base = base.fuse(cap, tol=FUZZ_TOL)
+                sols = base.Solids() if isinstance(base, cq.Compound) else [base]
+                if len(sols) == 1:
+                    base = sols[0]
+                n_ops += 1
+                n_cap += 1
+            except Exception as exc:
+                print(f"  hemisphere cap skipped: {exc}")
+
+    report["torus_rims"] = n_rim
+    report["sphere_corners"] = n_corner
+    report["sphere_corners_dedup"] = n_dup
+    report["sphere_caps"] = n_cap
+    if n_rim or n_corner or n_dup or n_cap:
+        print(f"  primitives: torus_rims={n_rim} sphere_corners={n_corner} "
+              f"dedup_corners={n_dup} sphere_caps={n_cap}")
+    return base, n_ops
+
+
+def assemble_component(pt_list, faces, bbox, spheres=None, tori=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
     pt_list: cylinder patches whose face_ids fall in this component.
     bbox: (xmin,ymin,zmin,xmax,ymax,zmax) of the component's source faces.
+    spheres, tori: optional primitives.py records of this component.  When
+    both are empty/None the behaviour is exactly the hinge-only path.
     """
     import cadquery as cq
     from reconstruct import check_manifold
@@ -587,6 +910,12 @@ def assemble_component(pt_list, faces, bbox):
         R = max(float(t["radius"]) for t in trio)
         base = base.cut(build_corner_tool(Q, octant_signs(trio), R), tol=FUZZ_TOL)
         n_cut += 1
+    spheres = list(spheres or [])
+    tori = list(tori or [])
+    if spheres or tori:
+        base, n_prim = _apply_primitives(base, bosses, bbox, triples,
+                                         spheres, tori, report)
+        n_cut += n_prim
     report["cuts"] = n_cut
     report["corner_triples"] = len(triples)
     report["volume"] = base.Volume()
@@ -614,6 +943,7 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
     import cadquery as cq
 
     patches = []
+    prims = defaultdict(lambda: {"spheres": [], "tori": []})
     for p in json_paths:
         with open(p) as fh:
             doc = json.load(fh)
@@ -622,8 +952,15 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
         # cone_fit.py documents carry "cones", not hinge "patches".
         # Assembly does not build cones; ignore those files so a mixed
         # input list does not crash. Hinge/planes docs still require patches.
+        # primitives.py documents carry optional "spheres"/"tori"; they are
+        # collected per source and applied only to components that hinge
+        # patches already gave a base solid.
         if "patches" not in doc:
             if "cones" in doc or "spheres" in doc or "tori" in doc:
+                if "source" in doc and ("spheres" in doc or "tori" in doc):
+                    key = os.path.abspath(str(doc["source"]))
+                    prims[key]["spheres"].extend(doc.get("spheres") or [])
+                    prims[key]["tori"].extend(doc.get("tori") or [])
                 continue
             raise KeyError(f"{p}: missing 'patches'")
         for pt in doc["patches"]:
@@ -654,8 +991,19 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
             print(f"source {os.path.basename(str(src))}: {len(faces)} faces, "
                   f"{len(groups)} patch-bearing component(s)"
                   + (f", {n_orphan} orphan/multi-component patch(es)" if n_orphan else ""))
+        src_prims = prims.get(os.path.abspath(str(src)), {"spheres": [], "tori": []})
+        sph_groups, tor_groups = defaultdict(list), defaultdict(list)
+        for rec in src_prims["spheres"]:
+            sph_groups[_prim_component(rec, lab)].append(rec)
+        for rec in src_prims["tori"]:
+            tor_groups[_prim_component(rec, lab)].append(rec)
         for c in sorted(groups):
-            sol, rep = assemble_component(groups[c], faces, bboxes.get(c))
+            if sph_groups.get(c) or tor_groups.get(c):
+                sol, rep = assemble_component(
+                    groups[c], faces, bboxes.get(c),
+                    spheres=sph_groups.get(c), tori=tor_groups.get(c))
+            else:
+                sol, rep = assemble_component(groups[c], faces, bboxes.get(c))
             if sol is None:
                 print(f"  component {c}: NO BASE ({rep}) -- skipped")
                 continue
