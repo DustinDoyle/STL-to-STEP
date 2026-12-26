@@ -361,7 +361,10 @@ def choose_route(json_paths):
     if isinstance(json_paths, (str, os.PathLike)):
         json_paths = [json_paths]
     patches = load_patches(list(json_paths))
-    cyls = [p for p in patches if p.get("type", "cylinder") == "cylinder"]
+    # Only cylinder patches can be holes. Plane patches (planes.py) have
+    # type "plane" and no "axis"; never hand those to classify_patch.
+    cyls = [p for p in patches
+            if p.get("type", "cylinder") == "cylinder" and "axis" in p]
     cache = {}
     holes = sum(1 for p in cyls if _hole_label(p, cache))
     if holes:

@@ -102,6 +102,10 @@ def classify_patch(pt, faces):
     fillet). Span >= BOSS_MIN_SPAN_DEG (or the full_circle flag) makes it
     a full-circumference class.
     """
+    # Plane patches (planes.py) have no axis. They are not cylinder
+    # features, so return None instead of raising KeyError: 'axis'.
+    if pt.get("type") == "plane" or "axis" not in pt:
+        return None
     a = unit(pt["axis"])
     p0 = np.asarray(pt["point"], float)
     span = float(pt["angle_span_deg"])
@@ -438,6 +442,10 @@ def assemble_component(pt_list, faces, bbox):
 
     classes = defaultdict(list)
     for pt in pt_list:
+        # Plane patches carry no cylinder axis; assemble builds from
+        # cylinders only, so skip them rather than classifying them.
+        if pt.get("type") == "plane" or "axis" not in pt:
+            continue
         classes[classify_patch(pt, faces)].append(pt)
     report = {k: len(v) for k, v in classes.items()}
 
