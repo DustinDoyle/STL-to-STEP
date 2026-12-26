@@ -11,11 +11,16 @@ Covers both input paths:
     hinge segmentation matrix, and end-to-end reconstruction volumes.
 
 Usage: .venv/bin/python test_fixtures.py
+
+The 45 STL (shape, level) tasks are independent and run in a
+pool of forked worker processes (TF_WORKERS env var, default 8;
+TF_WORKERS=1 reproduces the serial shape).
 """
 import contextlib
 import io
 import json
 import math
+import multiprocessing
 import os
 import sys
 import time
@@ -207,146 +212,173 @@ EXPECT_ASSEMBLE_VOL = {
 STL_BOX_FAMILIES = ("cube_20",)
 
 
-def stl_section(stl_exports, manifest_shapes, failures):
-    """STL mesh path: mesh sanity + winding normalisation + the hinge
-    segmentation matrix + end-to-end reconstruction, per fixture/level."""
+def stl_task(args):
+    """One (shape, level) STL task -> (tag, ok, det).
+
+    Formerly the inline loop body of stl_section; runs inside a forked
+    worker process.  The header's BLAS=1 pinning is inherited via fork,
+    so every worker is single-threaded -- the safe parallel shape
+    (STATE.md #7 #11: N worker PROCESSES x 1 BLAS thread each, never
+    threads).  Every check/assertion is unchanged from the serial run.
+    """
+    name, level, stl_exports, manifest_shapes = args
     import stl_io
     import cadquery as cq
     import assemble
 
-    for name in sorted(stl_exports):
-        exp_euler = manifest_shapes[name].get("expected_euler", 2)
-        for level in STL_LEVELS:
-            m = stl_exports[name][level]
-            path = os.path.join(STL_DIR, m["file"])
-            tag = f"{name}__{level}"
-            # --- mesh sanity: watertight, euler as expected, volume vs manifest ---
-            faces = stl_io.read_faces(path)
-            st = stl_io.mesh_stats(faces)
-            _, n_flipped = stl_io.orient_faces(faces)
-            exp_vol = m["volume"]
-            ok = (st["watertight"] and st["euler"] == exp_euler
-                  and n_flipped == 0
-                  and abs(st["volume"] - exp_vol)
-                  <= 1e-9 * max(abs(exp_vol), 1.0))
-            # --- hinge segmentation matrix ---
-            jpath = f"/tmp/tf_stl_{name}_{level}.json"
-            t0 = time.time()
-            with contextlib.redirect_stdout(io.StringIO()):
-                hinge.main(path, json_out=jpath,
-                           min_fam=STL_MIN_FAM[level])
-            dt = time.time() - t0
-            with open(jpath) as fh:
-                patches = json.load(fh)["patches"]
-            want = EXPECT_STL_CYLS[name]
-            want = want[level] if isinstance(want, dict) else want
-            det = f"{dt:.1f}s"
-            if len(patches) != want:
+    exp_euler = manifest_shapes[name].get("expected_euler", 2)
+    m = stl_exports[name][level]
+    path = os.path.join(STL_DIR, m["file"])
+    tag = f"{name}__{level}"
+    # --- mesh sanity: watertight, euler as expected, volume vs manifest ---
+    faces = stl_io.read_faces(path)
+    st = stl_io.mesh_stats(faces)
+    _, n_flipped = stl_io.orient_faces(faces)
+    exp_vol = m["volume"]
+    ok = (st["watertight"] and st["euler"] == exp_euler
+          and n_flipped == 0
+          and abs(st["volume"] - exp_vol)
+          <= 1e-9 * max(abs(exp_vol), 1.0))
+    # --- hinge segmentation matrix ---
+    jpath = f"/tmp/tf_stl_{name}_{level}.json"
+    t0 = time.time()
+    with contextlib.redirect_stdout(io.StringIO()):
+        hinge.main(path, json_out=jpath,
+                   min_fam=STL_MIN_FAM[level])
+    dt = time.time() - t0
+    with open(jpath) as fh:
+        patches = json.load(fh)["patches"]
+    want = EXPECT_STL_CYLS[name]
+    want = want[level] if isinstance(want, dict) else want
+    det = f"{dt:.1f}s"
+    if len(patches) != want:
+        ok = False
+        det = f"patches={len(patches)} want {want}  ({dt:.1f}s)"
+    elif want:
+        pt = patches[0]
+        R = pt["radius"]
+        h = abs(pt["axial_span"][1] - pt["axial_span"][0])
+        wf = EXPECT_STL_FULL.get(name, True)
+        wf = wf[level] if isinstance(wf, dict) else wf
+        # h tolerance 1e-5 (not 1e-6): load_faces rounds vertex
+        # coords to dec=6, and for a DIAGONAL axis the projection
+        # t=(x+y+z)/sqrt(3) mixes three rounded coords -> span
+        # noise ~2e-6 (rotated_cyl measures h=40.000002). Axis
+        # aligned shapes project onto exact coords -> h exact.
+        # R tolerance likewise 1e-5: circle_fit on dec=6-rounded
+        # verts wobbles ~1e-6 the same way (filleted-box medium
+        # tessellations measure 1.05e-6 off R=5).
+        if not (pt["full_circle"] == wf
+                and abs(R - EXPECT_STL_CYL_R[name]) < 1e-5
+                and abs(h - EXPECT_STL_CYL_H[name]) < 1e-5):
+            ok = False
+            det = (f"R={R:.6f} h={h:.6f} "
+                   f"full={pt['full_circle']}  ({dt:.1f}s)")
+    # --- end-to-end reconstruction ---
+    rpath = f"/tmp/tf_stl_{name}_{level}.recon.step"
+    if os.path.exists(rpath):
+        os.remove(rpath)
+    if name in STL_BOX_FAMILIES or name in EXPECT_RECON_EMPTY:
+        ppath = f"/tmp/tf_stl_{name}_{level}.planes.json"
+        with contextlib.redirect_stdout(io.StringIO()):
+            planes.main(path, json_out=ppath)
+        src = ppath
+    else:
+        src = jpath
+    empty = level in EXPECT_RECON_EMPTY.get(name, ())
+    rbuf = io.StringIO()
+    with contextlib.redirect_stdout(rbuf):
+        reconstruct.main([src], out_path=rpath)
+    out = rbuf.getvalue()
+    if empty:
+        # reconstruct.py prints the sentinel in CAPS
+        # ("NOTHING TO RECONSTRUCT, no output written"); match
+        # case-insensitively so either casing passes.
+        if not ("nothing to reconstruct" in out.lower()
+                and not os.path.exists(rpath)):
+            ok = False
+            det += "  [recon: expected empty]"
+    else:
+        if "WATERTIGHT/MANIFOLD" not in out:
+            ok = False
+            det += "  [recon: NOT MANIFOLD]"
+        if os.path.exists(rpath):
+            vol = sum(s.Volume()
+                      for s in cq.importers.importStep(rpath)
+                      .solids().vals())
+            exp = EXPECT_RECON_VOL[name]
+            if isinstance(exp, dict):      # per-level override
+                exp = exp[level]
+            if abs(vol - exp) > 1e-6 * exp:
                 ok = False
-                det = f"patches={len(patches)} want {want}  ({dt:.1f}s)"
-            elif want:
-                pt = patches[0]
-                R = pt["radius"]
-                h = abs(pt["axial_span"][1] - pt["axial_span"][0])
-                wf = EXPECT_STL_FULL.get(name, True)
-                wf = wf[level] if isinstance(wf, dict) else wf
-                # h tolerance 1e-5 (not 1e-6): load_faces rounds vertex
-                # coords to dec=6, and for a DIAGONAL axis the projection
-                # t=(x+y+z)/sqrt(3) mixes three rounded coords -> span
-                # noise ~2e-6 (rotated_cyl measures h=40.000002). Axis
-                # aligned shapes project onto exact coords -> h exact.
-                # R tolerance likewise 1e-5: circle_fit on dec=6-rounded
-                # verts wobbles ~1e-6 the same way (filleted-box medium
-                # tessellations measure 1.05e-6 off R=5).
-                if not (pt["full_circle"] == wf
-                        and abs(R - EXPECT_STL_CYL_R[name]) < 1e-5
-                        and abs(h - EXPECT_STL_CYL_H[name]) < 1e-5):
+                det += f"  [recon vol={vol:.4f} want {exp:.4f}]"
+        else:
+            ok = False
+            det += "  [recon: no output]"
+    # --- option B (assemble.py): subtractive reconstruction ---
+    # opt-in per family via EXPECT_ASSEMBLE_VOL; families whose
+    # hinge JSON carries NO cylinder patches must trip the empty
+    # sentinel and write no file (data-driven, no table needed).
+    if name in EXPECT_ASSEMBLE_VOL or not patches:
+        apath = f"/tmp/tf_stl_{name}_{level}.assembled.step"
+        if os.path.exists(apath):
+            os.remove(apath)
+        abuf = io.StringIO()
+        with contextlib.redirect_stdout(abuf):
+            assemble.assemble_main([jpath], out_path=apath)
+        aout = abuf.getvalue()
+        if not patches:
+            # assemble.py's sentinel is CAPS ("NOTHING TO ASSEMBLE")
+            if not ("nothing to assemble" in aout.lower()
+                    and not os.path.exists(apath)):
+                ok = False
+                det += "  [assemble: expected empty]"
+        else:
+            entry = EXPECT_ASSEMBLE_VOL[name]
+            # per-level dict: absent level = intentionally unchecked
+            # (filleted_box_all medium/fine hit the Q5 tessellation
+            # leak -> incomplete solid by design, not a contract)
+            exp = entry.get(level) if isinstance(entry, dict) else entry
+            if exp is None:
+                pass  # unchecked level (documented partial run)
+            elif os.path.exists(apath):
+                # validate the EXPORTED artifact, not the in-memory
+                # shape (AGENTS.md): re-import and sum solid volumes
+                avol = sum(s.Volume()
+                           for s in cq.importers.importStep(apath)
+                           .solids().vals())
+                if abs(avol - exp) > 1e-6 * exp:
                     ok = False
-                    det = (f"R={R:.6f} h={h:.6f} "
-                           f"full={pt['full_circle']}  ({dt:.1f}s)")
-            # --- end-to-end reconstruction ---
-            rpath = f"/tmp/tf_stl_{name}_{level}.recon.step"
-            if os.path.exists(rpath):
-                os.remove(rpath)
-            if name in STL_BOX_FAMILIES or name in EXPECT_RECON_EMPTY:
-                ppath = f"/tmp/tf_stl_{name}_{level}.planes.json"
-                with contextlib.redirect_stdout(io.StringIO()):
-                    planes.main(path, json_out=ppath)
-                src = ppath
+                    det += (f"  [assemble vol={avol:.4f} "
+                            f"want {exp:.4f}]")
             else:
-                src = jpath
-            empty = level in EXPECT_RECON_EMPTY.get(name, ())
-            rbuf = io.StringIO()
-            with contextlib.redirect_stdout(rbuf):
-                reconstruct.main([src], out_path=rpath)
-            out = rbuf.getvalue()
-            if empty:
-                # reconstruct.py prints the sentinel in CAPS
-                # ("NOTHING TO RECONSTRUCT, no output written"); match
-                # case-insensitively so either casing passes.
-                if not ("nothing to reconstruct" in out.lower()
-                        and not os.path.exists(rpath)):
-                    ok = False
-                    det += "  [recon: expected empty]"
-            else:
-                if "WATERTIGHT/MANIFOLD" not in out:
-                    ok = False
-                    det += "  [recon: NOT MANIFOLD]"
-                if os.path.exists(rpath):
-                    vol = sum(s.Volume()
-                              for s in cq.importers.importStep(rpath)
-                              .solids().vals())
-                    exp = EXPECT_RECON_VOL[name]
-                    if isinstance(exp, dict):      # per-level override
-                        exp = exp[level]
-                    if abs(vol - exp) > 1e-6 * exp:
-                        ok = False
-                        det += f"  [recon vol={vol:.4f} want {exp:.4f}]"
-                else:
-                    ok = False
-                    det += "  [recon: no output]"
-            # --- option B (assemble.py): subtractive reconstruction ---
-            # opt-in per family via EXPECT_ASSEMBLE_VOL; families whose
-            # hinge JSON carries NO cylinder patches must trip the empty
-            # sentinel and write no file (data-driven, no table needed).
-            if name in EXPECT_ASSEMBLE_VOL or not patches:
-                apath = f"/tmp/tf_stl_{name}_{level}.assembled.step"
-                if os.path.exists(apath):
-                    os.remove(apath)
-                abuf = io.StringIO()
-                with contextlib.redirect_stdout(abuf):
-                    assemble.assemble_main([jpath], out_path=apath)
-                aout = abuf.getvalue()
-                if not patches:
-                    # assemble.py's sentinel is CAPS ("NOTHING TO ASSEMBLE")
-                    if not ("nothing to assemble" in aout.lower()
-                            and not os.path.exists(apath)):
-                        ok = False
-                        det += "  [assemble: expected empty]"
-                else:
-                    entry = EXPECT_ASSEMBLE_VOL[name]
-                    # per-level dict: absent level = intentionally unchecked
-                    # (filleted_box_all medium/fine hit the Q5 tessellation
-                    # leak -> incomplete solid by design, not a contract)
-                    exp = entry.get(level) if isinstance(entry, dict) else entry
-                    if exp is None:
-                        pass  # unchecked level (documented partial run)
-                    elif os.path.exists(apath):
-                        # validate the EXPORTED artifact, not the in-memory
-                        # shape (AGENTS.md): re-import and sum solid volumes
-                        avol = sum(s.Volume()
-                                   for s in cq.importers.importStep(apath)
-                                   .solids().vals())
-                        if abs(avol - exp) > 1e-6 * exp:
-                            ok = False
-                            det += (f"  [assemble vol={avol:.4f} "
-                                    f"want {exp:.4f}]")
-                    else:
-                        ok = False
-                        det += "  [assemble: no output]"
-            print(f"{tag:34s} {'OK' if ok else 'FAIL'}  {det}")
-            if not ok:
-                failures.append(tag)
+                ok = False
+                det += "  [assemble: no output]"
+    return tag, ok, det
+
+
+def stl_section(stl_exports, manifest_shapes, failures):
+    """STL mesh path: mesh sanity + winding normalisation + the hinge
+    segmentation matrix + end-to-end reconstruction + option-B assembly,
+    per fixture/level.
+
+    The 45 (shape, level) tasks are independent, so they run in a pool of
+    forked worker processes (TF_WORKERS env var, default 8).  Results are
+    printed in submission order, so the log matches the serial run.  Wall
+    time is floored by the slowest single task (filleted_box_all__fine,
+    ~600 s measured 2026-12-25); TF_WORKERS=1 gives the serial shape.
+    """
+    import stl_io
+    tasks = [(name, level, stl_exports, manifest_shapes)
+             for name in sorted(stl_exports) for level in STL_LEVELS]
+    n_workers = min(len(tasks), int(os.environ.get("TF_WORKERS", "8")))
+    ctx = multiprocessing.get_context("fork")
+    with ctx.Pool(n_workers) as pool:
+        results = pool.map(stl_task, tasks)
+    for tag, ok, det in results:
+        print(f"{tag:34s} {'OK' if ok else 'FAIL'}  {det}")
+        if not ok:
+            failures.append(tag)
 
     # s-rule orientation must recover a consistently-outward mesh even when
     # the input winding is deliberately corrupted (alternate triangles flipped)

@@ -177,6 +177,11 @@ source to run deviation checks — JSONs are not valid across source edits.
   degenerate exact-concyclic phantoms rejected (resid floor). pytest
   tests/test_pipeline.py: 12 passed / 1 skipped (re-verified with the
   support gate).
+- Suite runtime (2026-12-25 night): test_fixtures.py's STL section now runs
+  the 45 (shape, level) tasks on a forked process pool (TF_WORKERS env
+  var, default 8): wall 564 s (9.4 min) vs ~30 min serial, GREEN — 76 OK /
+  0 FAIL, log line order diff-identical to the serial run. Measured
+  breakdown + rationale: §7 #11. TF_WORKERS=1 reproduces the serial shape.
 - `tests/test_pipeline.py` (pytest, user-authored draft): **repaired 2026-12-24,
   12 passed / 1 skipped.** Fixes: syntax error line 38 (missing RHS on the
   descending-counts assert), cwd-fragile relative paths (now anchored to project
@@ -459,25 +464,31 @@ source to run deviation checks — JSONs are not valid across source edits.
     §7 #10 QUEUE COMPLETE — remaining open items all need Dustin (#1 user
     shapes, #4 fillet policy incl. Q5, #7 flat-block fill design, #8
     analytic-STEP path).
-11. **Fixture-suite runtime (Dustin asked 2026-12-25 evening — OPEN):**
-   full suite ~28 min, fully serial loop; host has 32 cores / 93 GB RAM.
-   Findings so far: (a) the STL section is 45 independent (shape, level)
-   tasks + the STEP section 15 — embarrassingly parallel; (b) BLAS is
-   deliberately pinned to 1 thread per process (test_fixtures.py header:
-   64-thread OpenBLAS on this host oversubscribes → 5–48× slowdowns, once
-   a full deadlock), so the safe parallel shape is N worker PROCESSES ×
-   1 BLAS thread each — never threads; (c) hinge/planes/reconstruct/
-   assemble/stl_io carry no lru_cache or mutable module state →
-   process-pool safe; (d) per-task cost suspects, likely order:
-   assemble.assemble_main (OCC fuzzy booleans), cq.importers.importStep
-   ×2/task (OCC STEP import is slow), hinge.main, reconstruct.main. Next
-   steps: (1) measure the per-stage breakdown (probe script in
-   /tmp/opencode — don't guess); (2) evaluate a process pool (workers
-   ~12–16; deterministic printed order; failures collected via return
-   values; per-task /tmp paths already unique); (3) implement ONLY if the
-   suite stays GREEN ("ALL FIXTURE TESTS PASSED") and wall time drops
-   materially; report before/after in the commit. Do NOT weaken assertions
-   or skip levels to go faster.
+11. **Fixture-suite runtime — RESOLVED 2026-12-25 (Dustin chose the
+     process pool; ~3.3×):** measured first (probe
+     /tmp/opencode/probe_stages.py → stage_times.jsonl): the 45 STL tasks
+     are the whole story (1837 s of stage work); per-stage shares:
+     hinge.main 39.4%, reconstruct.main 22.3%, orient_faces+mesh_stats
+     22.3%, assemble 8.4%, planes 6.5%, read_faces 1.1%; the two
+     importStep checks per task cost 0.5 s TOTAL — suspicion (d) ("OCC
+     STEP import is slow") is DISPROVEN. The 4 fine tasks are 88% of all
+     work (filleted_box_all__fine 608 s under contention, pill 383,
+     filleted_cyl 371, football 259). Implemented in test_fixtures.py
+     ONLY: the inner per-(shape,level) loop body moved VERBATIM into
+     module-level stl_task() (127 lines byte-identical, programmatically
+     verified); stl_section now runs a fork-context Pool (TF_WORKERS env
+     var, default 8; TF_WORKERS=1 reproduces the serial shape) and prints
+     results in submission order (log order diff-verified IDENTICAL to the
+     serial run). Workers inherit the BLAS=1 pin via fork → N single-
+     threaded processes, the safe shape from finding (b). No pipeline
+     module touched, no assertion weakened, no fixture skipped. Result:
+     TF_WORKERS=8 wall 564 s (9.4 min), GREEN (76 OK / 0 FAIL) vs ~30 min
+     serial baseline (measured while the probe ran concurrently — clean
+     TF_WORKERS=1 run pending; append to §6 when done). Wall is floored by
+     the slowest single task (filleted_box_all__fine); beating that floor
+     needs intra-task stage parallelism or pipeline dedup (each fine STL
+     is parsed/oriented 3–4× per task: sanity, hinge, reconstruct,
+     assemble) — deferred by Dustin's choice.
 12. **Funnel_Cake — PAUSED pending Dustin/Grok (2026-12-25 evening):**
    outputs staged in out/ (§6 bullet above); Dustin verifying himself;
    external fixes (Grok) in flight; he DECLINED the manifest pin +
