@@ -536,17 +536,35 @@ source to run deviation checks — JSONs are not valid across source edits.
      needs intra-task stage parallelism or pipeline dedup (each fine STL
      is parsed/oriented 3–4× per task: sanity, hinge, reconstruct,
      assemble) — deferred by Dustin's choice.
-12. **Funnel_Cake — PAUSED pending Dustin/Grok (2026-12-25 evening):**
-   outputs staged in out/ (§6 bullet above); Dustin verifying himself;
-   external fixes (Grok) in flight; he DECLINED the manifest pin +
-   pipeline extension "for the moment." Do not modify reconstruct/assemble
-   or register a Funnel_Cake fixture until Dustin says so. Unresolved
-   details if resumed: the z=26..48 [35,37.5] section band (centroid
-   offset (+0.7,−3.2)) was never explained; and clarify Dustin's "chamfers
-   and fillets caused blank spaces between layers" remark — Funnel_Cake
-   has no chamfers/fillets, so it's unclear which artifact he viewed. If
-   he later wants a volume-exact path, the backend gap is a stepped/tiered
-   solid of revolution (stacked coaxial tier cylinders − holes).
+12. **Funnel_Cake — DIAGNOSED 2026-12-26; pipeline fix pending Dustin's
+    go-ahead.** Do not modify reconstruct/assemble or register a fixture
+    until he says so. Ground truth (verified via trimesh section/parity
+    scripts + Dustin's confirmation that ALL R2.5 cylinders are holes
+    through everything they cross): watertight, 1 component, genus 6,
+    vol 364,317.19, bbox 100³. Shape: base slab R50 z0–25 with 5 vertical
+    R2.5 holes — (45,0),(0,−45) pierce base only (z0–25); (0,±37.5),
+    (8.1,−36.6) sit ON the R37.5 wall and pierce base+mid (z0–50, edge
+    notches); mid band z25–50 = SOLID disc R37.5 (the old "z=26..48
+    [35,37.5] band" mystery is explained: r=35 verts are the notch holes'
+    innermost points, 37.5−2.5=35; ASCII parity map shows a solid disc);
+    tower R25 z52–73 w/ 45°-ish chamfer z50–52 (r 27→25), step at z75 to
+    R12.5 z80–98 w/ concave fillet R≈5 at the z75 inner corner, top edge
+    ~1 mm chamfer/fillet (r 12.5→11.81 at z99.5); 1 horizontal R2.5 hole
+    along y at z62.5 (y ±25, through tower). Genus 6 = 5 vertical + 1
+    horizontal ✓. Pipeline run 2026-12-26 02:35 (out/): hinge.py found
+    all 10 cylinders PERFECTLY (rel_resid ≤3.2e-7; horizontal hole
+    9.3e-5; R50/R37.5/R25/R12.5 + 6×R2.5) but ZERO plane patches (z0/25/
+    50/75/100 faces unpatched) and no fillet surfaces; face coverage
+    3092/9692 = 31.9%. reconstruct(additive): 10 UNFUSED watertight
+    solids, vol sum 472,220.51 = 1.296× source (holes inverted to proud
+    columns; solid1 R37.5 z0–50 overlaps solid0 R50 z0–25, double-
+    counted). assemble(optionB): 1 watertight solid, vol 219,441.45 =
+    0.60× source, bbox only R37.5×z0–50 — dropped the R50 skirt and the
+    entire tower z50–100 ("base=boss cylinder holes=6 fillets=0").
+    VERDICT: segmentation is right; the gaps are reconstruct semantics
+    (additive can't represent holes; no fuse/union) and assemble's base
+    classification for this topology. Volume-exact path = tiered solid of
+    revolution − holes (needs code changes → Dustin's call).
     UPDATE 2026-12-26: Dustin declared the staged out/ outputs
     half-finished and had them DELETED (out/ is gitignored — no git
     recovery; backup copy in /tmp/opencode/funnel_cake_staged_backup/,
