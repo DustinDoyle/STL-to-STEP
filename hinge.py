@@ -57,6 +57,13 @@ def load_faces(path, dec=6):
     """(unit face normals, face centroids, per-face vertex ids, vertex coords).
     Source may be STEP or STL (stl_io.load_faces dispatches on extension)."""
     import stl_io
+    fast = stl_io.try_load_binary_stl_arrays(path, dec)
+    if fast is not None:
+        N, C, vids, vxyz = fast
+        vc = Counter(len(a) for a in vids)
+        print(f"faces={len(N)}  unique vertices={len(vxyz)}  (Euler V=8844 if closed manifold)")
+        print(f"faces-by-vertex-count: {dict(sorted(vc.items()))}")
+        return N, C, vids, vxyz
     faces = stl_io.load_faces(path)
     n_f = len(faces)
     N = np.zeros((n_f, 3)); C = np.zeros((n_f, 3))

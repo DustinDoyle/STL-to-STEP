@@ -29,6 +29,7 @@ Contracts:
 Usage: python stl_io.py file.stl [dec]
 """
 import os
+import struct
 import sys
 from collections import Counter, deque
 
@@ -258,6 +259,205 @@ def orient_faces(faces, dec=6):
                 out[i] = cq_face_reversed(out[i])
                 n_flipped += 1
     return [f for f in out if f is not None], n_flipped
+
+
+def _cross3(a, b):
+    out = np.empty_like(a, dtype=np.float64)
+    out[..., 0] = a[..., 1] * b[..., 2] - a[..., 2] * b[..., 1]
+    out[..., 1] = a[..., 2] * b[..., 0] - a[..., 0] * b[..., 2]
+    out[..., 2] = a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+    return out
+
+
+def _unique_first(keys):
+    """Unique rows in first-seen order, and the index of each input row."""
+    keys = np.array(keys, copy=True, order="C")
+    keys[keys == 0] = 0.0  # +0 and -0 are the same Python dictionary key
+    packed = keys.view(np.dtype((np.void, keys.dtype.itemsize * keys.shape[1]))).ravel()
+    _, first, inv = np.unique(packed, return_index=True, return_inverse=True)
+    order = np.argsort(first, kind="stable")
+    rank = np.empty(len(order), dtype=np.int64)
+    rank[order] = np.arange(len(order), dtype=np.int64)
+    return first[order], rank[inv.reshape(-1)]
+
+
+def _weld_arrays(tris, dec):
+    """Vectorised _weld, using Python's round() for identical welding keys."""
+    pts = tris.reshape(-1, 3)
+    first, inv = _unique_first(pts.astype("<f4"))
+    unique = pts[first]
+    flat = unique.ravel().tolist()
+    rounded = np.fromiter((round(x, dec) for x in flat),
+                          dtype=np.float64, count=len(flat)).reshape(-1, 3)
+    keep, welded = _unique_first(rounded)
+    return unique[keep].copy(), welded[inv].reshape(-1, 3).astype(np.int64, copy=False)
+
+
+def try_load_binary_stl_arrays(path, dec=6):
+    """Read a binary STL directly into (N, C, vids, vxyz), as hinge.load_faces.
+
+    Returns None when the existing OCCT reader should handle the input
+    (STEP, ASCII STL, malformed or numerically delicate input).
+    """
+    if not is_stl(path):
+        return None
+    try:
+        with open(path, "rb") as fh:
+            buf = fh.read()
+    except OSError:
+        return None
+    if len(buf) < 84:
+        return None
+    n_tri = struct.unpack_from("<I", buf, 80)[0]
+    if n_tri == 0 or 84 + 50 * n_tri != len(buf):
+        return None
+    # Match RWStl_Reader::IsAscii: OCCT reads files whose first 134 bytes
+    # contain no byte above '~' as ASCII. A binary header may itself start
+    # with "solid", so the header text alone does not decide the format.
+    if not any(b > 126 for b in buf[:134]):
+        return None
+
+    dtype = np.dtype([("normal", "<f4", (3,)), ("vertices", "<f4", (3, 3)),
+                      ("attr", "<u2")])
+    records = np.frombuffer(buf, dtype=dtype, count=n_tri, offset=84)
+    tris = records["vertices"].astype(np.float64)
+    if not np.isfinite(tris).all():
+        return None
+
+    v0, v1, v2 = tris[:, 0], tris[:, 1], tris[:, 2]
+    e1, e2, e3 = v1 - v0, v2 - v0, v2 - v1
+    cross = _cross3(e1, e2)
+    norms = np.linalg.norm(cross, axis=1)
+    repeated = (np.all(v0 == v1, axis=1) | np.all(v1 == v2, axis=1)
+                | np.all(v2 == v0, axis=1))
+    valid = ~repeated & (norms > 0.0)
+
+    # OCCT can raise on very short edges or nearly collinear triangles.
+    # Leave those rare inputs to the original reader.
+    l1 = np.einsum("ij,ij->i", e1, e1)
+    l2 = np.einsum("ij,ij->i", e2, e2)
+    l3 = np.einsum("ij,ij->i", e3, e3)
+    delicate = valid & ((np.minimum(np.minimum(l1, l2), l3) <= 1.21e-14)
+                        | (norms * norms <= 1.21e-14 * l1 * l2))
+    if np.any(delicate):
+        return None
+
+    tris = tris[valid]
+    cross = cross[valid]
+    norms = norms[valid]
+    if len(tris) == 0:
+        return None
+
+    N = cross / norms[:, None]
+    C = (tris[:, 0] + tris[:, 1] + tris[:, 2]) / 3.0
+    areas = 0.5 * norms
+
+    # stl_io.load_faces always orients STL topology at six decimals; the
+    # caller's dec only controls the vertices returned by hinge.load_faces.
+    topo_xyz, ids = _weld_arrays(tris, 6)
+    distinct = ((ids[:, 0] != ids[:, 1]) & (ids[:, 1] != ids[:, 2])
+                & (ids[:, 2] != ids[:, 0]) & (areas > 0.0))
+    if not np.all(distinct):
+        tris, N, C, areas = tris[distinct], N[distinct], C[distinct], areas[distinct]
+        if len(tris) == 0:
+            return None
+        topo_xyz, ids = _weld_arrays(tris, 6)
+
+    n_f = len(tris)
+    if len(topo_xyz) >= 2 ** 32:
+        return None
+
+    # Same canonical edge directions and triple products as orient_faces.
+    u = ids[:, [0, 1, 2]]
+    v = ids[:, [1, 2, 0]]
+    w = ids[:, [2, 0, 1]]
+    lo, hi = np.minimum(u, v), np.maximum(u, v)
+    p0 = topo_xyz[lo]
+    e = topo_xyz[hi] - p0
+    d = topo_xyz[w] - p0
+    cr = _cross3(e, d)
+    nn = N[:, None, :]
+    signs = (cr[..., 0] * nn[..., 0] + cr[..., 1] * nn[..., 1]
+             + cr[..., 2] * nn[..., 2])
+
+    keys = ((lo.astype(np.uint64) << np.uint64(32)) | hi.astype(np.uint64)).ravel()
+    # Group half-edges by undirected edge, preserving ascending face order.
+    order = np.argsort(keys, kind="stable")
+    sorted_keys = keys[order]
+    starts = np.concatenate(([0], np.flatnonzero(sorted_keys[1:] != sorted_keys[:-1]) + 1))
+    ends = np.concatenate((starts[1:], [len(order)]))
+    group_of_sorted = np.zeros(len(order), dtype=np.int64)
+    group_of_sorted[starts[1:]] = 1
+    np.cumsum(group_of_sorted, out=group_of_sorted)
+    half_group = np.empty(len(order), dtype=np.int64)
+    half_group[order] = group_of_sorted
+
+    grouped = order.tolist()
+    start_l = starts.tolist()
+    end_l = ends.tolist()
+    hg = half_group.tolist()
+    sg = signs.ravel().tolist()
+
+    flip = [False] * n_f
+    seen = bytearray(n_f)
+    comps = []
+    for start in range(n_f):
+        if seen[start]:
+            continue
+        q = deque([start])
+        seen[start] = 1
+        comp = []
+        while q:
+            i = q.popleft()
+            comp.append(i)
+            fi = flip[i]
+            base = 3 * i
+            for h in range(base, base + 3):
+                g = hg[h]
+                s = start_l[g]
+                end = end_l[g]
+                if end - s == 1:
+                    continue
+                si = sg[h]
+                for k in range(s, end):
+                    hj = grouped[k]
+                    j = hj // 3
+                    if seen[j]:
+                        continue
+                    flip[j] = fi ^ (si * sg[hj] > 0)
+                    seen[j] = 1
+                    q.append(j)
+        comps.append(comp)
+
+    flipped = np.asarray(flip, dtype=bool)
+    N[flipped] *= -1.0
+    contrib = (C[:, 0] * N[:, 0] + C[:, 1] * N[:, 1] + C[:, 2] * N[:, 2]) * areas
+
+    if len(comps) == 1:
+        # Sequential accumulation matches mesh_volume.
+        volume = float(np.cumsum(contrib)[-1]) / 3.0
+        if volume < 0.0:
+            N *= -1.0
+    else:
+        values = contrib.tolist()
+        for comp in comps:
+            tot = 0.0
+            for i in comp:
+                tot += values[i]
+            if tot / 3.0 < 0.0:
+                N[comp] *= -1.0
+
+    if dec == 6:
+        vxyz, out_ids = topo_xyz, ids
+    else:
+        vxyz, out_ids = _weld_arrays(tris, dec)
+    sorted_ids = np.sort(out_ids, axis=1)
+    if dec == 6:
+        vids = [row.copy() for row in sorted_ids]
+    else:
+        vids = [np.array(sorted(set(row)), dtype=np.int64) for row in out_ids.tolist()]
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    return N, C, vids, vxyz
 
 
 def cq_face_reversed(f):
