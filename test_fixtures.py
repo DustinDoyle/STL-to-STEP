@@ -185,6 +185,24 @@ EXPECT_RECON_EMPTY = {
     "tetris_L": STL_LEVELS, "tetris_T": STL_LEVELS,
     "chamfered_box": STL_LEVELS,
 }
+# option B (assemble.py, FILLETS.md section 3): subtractive reconstruction.
+# The assembled solid must reach the TRUE CAD volume (== the manifest's
+# expected_volume) within 1e-6 relative.  Only the families the design
+# targets are pinned here; other patch-bearing families (cyl/pill/prism96/
+# filleted_cyl) reconstruct additively via EXPECT_RECON_VOL instead, so
+# option-B volume is intentionally unchecked for them.
+# filleted_box_all is coarse-only: medium/fine STL tessellations leak
+# sphere-corner verts into the X/Y fillet families (FILLETS.md section 4
+# Q5), hinge finds only the 2 Z-band patches there, and the assembled
+# solid is correspondingly incomplete -- a partial-run characterization,
+# not a handoff contract.
+EXPECT_ASSEMBLE_VOL = {
+    "plate_holes": 21989.380701702532,
+    "twobody_cyl": 31414.158662471913,
+    "rotated_cyl": 8042.47719318987,
+    "filleted_box4": 47570.796326794894,
+    "filleted_box_all": {"coarse": 45592.18224617533},
+}
 # families whose STL end-to-end recovers one box via the planes path
 STL_BOX_FAMILIES = ("cube_20",)
 
@@ -194,6 +212,7 @@ def stl_section(stl_exports, manifest_shapes, failures):
     segmentation matrix + end-to-end reconstruction, per fixture/level."""
     import stl_io
     import cadquery as cq
+    import assemble
 
     for name in sorted(stl_exports):
         exp_euler = manifest_shapes[name].get("expected_euler", 2)
@@ -262,7 +281,10 @@ def stl_section(stl_exports, manifest_shapes, failures):
                 reconstruct.main([src], out_path=rpath)
             out = rbuf.getvalue()
             if empty:
-                if not ("nothing to reconstruct" in out
+                # reconstruct.py prints the sentinel in CAPS
+                # ("NOTHING TO RECONSTRUCT, no output written"); match
+                # case-insensitively so either casing passes.
+                if not ("nothing to reconstruct" in out.lower()
                         and not os.path.exists(rpath)):
                     ok = False
                     det += "  [recon: expected empty]"
@@ -283,6 +305,40 @@ def stl_section(stl_exports, manifest_shapes, failures):
                 else:
                     ok = False
                     det += "  [recon: no output]"
+            # --- option B (assemble.py): subtractive reconstruction ---
+            # opt-in per family via EXPECT_ASSEMBLE_VOL; families whose
+            # hinge JSON carries NO cylinder patches must trip the empty
+            # sentinel and write no file (data-driven, no table needed).
+            if name in EXPECT_ASSEMBLE_VOL or not patches:
+                apath = f"/tmp/tf_stl_{name}_{level}.assembled.step"
+                if os.path.exists(apath):
+                    os.remove(apath)
+                abuf = io.StringIO()
+                with contextlib.redirect_stdout(abuf):
+                    assemble.assemble_main([jpath], out_path=apath)
+                aout = abuf.getvalue()
+                if not patches:
+                    # assemble.py's sentinel is CAPS ("NOTHING TO ASSEMBLE")
+                    if not ("nothing to assemble" in aout.lower()
+                            and not os.path.exists(apath)):
+                        ok = False
+                        det += "  [assemble: expected empty]"
+                else:
+                    exp = EXPECT_ASSEMBLE_VOL[name]
+                    exp = exp[level] if isinstance(exp, dict) else exp
+                    if os.path.exists(apath):
+                        # validate the EXPORTED artifact, not the in-memory
+                        # shape (AGENTS.md): re-import and sum solid volumes
+                        avol = sum(s.Volume()
+                                   for s in cq.importers.importStep(apath)
+                                   .solids().vals())
+                        if abs(avol - exp) > 1e-6 * exp:
+                            ok = False
+                            det += (f"  [assemble vol={avol:.4f} "
+                                    f"want {exp:.4f}]")
+                    else:
+                        ok = False
+                        det += "  [assemble: no output]"
             print(f"{tag:34s} {'OK' if ok else 'FAIL'}  {det}")
             if not ok:
                 failures.append(tag)

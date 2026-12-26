@@ -110,6 +110,37 @@ Recommendation: A now (cheap, informative, unblocks real-shape triage),
 B as the follow-on project once real STLs confirm the tessellation densities
 and fillet-on-curved-edge (torus) cases we must support.
 
+### 3-B IMPLEMENTED (2026-12-25): assemble.py
+
+`assemble.py` implements option B as a SEPARATE module (reconstruct.py's
+additive contract is unchanged and still smoke-tested): one solid per
+connected mesh component, base = component bbox box (or the boss cylinder
+when a full-circumference convex patch exists), then subtract hole
+cylinders / 90-deg spandrel fillet prisms / corner (cube - sphere octant)
+tools. Corner-blend sphere centres Q come from a least-squares intersection
+of the three fillet axis lines (measured: the fba STEP SPHERE centres sit
+exactly there).
+
+**OCC fuzzy boolean is load-bearing (FUZZ_TOL = 1e-5 mm).** The filleted-box
+geometry is intrinsically degenerate for BRepAlgoAPI: spandrel side faces and
+corner-tool cube faces are exactly coplanar with the base's face planes, and
+fillet cylinders are tangent along the tangent lines. Without fuzzy mode the
+sequential cut chain accumulates non-manifold edges (4- and 6-ancestor) and
+can null a cut entirely (measured: fba coarse corner 0 removed the WHOLE
+60x40x20 box). With `cut(..., tol=1e-5)` every fixture assembles to its
+expected volume, BRepCheck-valid. Geometric tool overshoot was tried first
+and made things WORSE (it perturbs the tangency structure); fuzzy-only is
+the minimal fix. Residual: fba assembles with 8 one-ancestor edges -- these
+are the sphere-face SEAM/degenerate-pole edges and are present in the real
+fixture STEP too (identical count), i.e. intrinsic to the geometry, not a
+defect. `check_manifold` will report NOT MANIFOLD for fba; that is the
+expected characterization, not a regression.
+
+Harness wiring: test_fixtures.py pins option-B volumes per family in
+EXPECT_ASSEMBLE_VOL (true CAD volume, 1e-6 relative; fba is coarse-only --
+medium/fine hit the Q5 tessellation leak) and requires the
+"NOTHING TO ASSEMBLE" sentinel + no output file for zero-patch families.
+
 ## 4. Open questions for Dustin
 
 1. Which option(s)? (A/B/C above; B is the only one that produces correct
