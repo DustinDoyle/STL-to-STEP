@@ -10,12 +10,16 @@ Covers both input paths:
     (watertight / euler / volume vs manifest), winding normalisation, the
     hinge segmentation matrix, and end-to-end reconstruction volumes.
 
-Usage: .venv/bin/python test_fixtures.py
+Usage: .venv/bin/python test_fixtures.py [--workers N]
+       [--levels coarse,medium,fine] [--filter SUBSTR]
 
 The 45 STL (shape, level) tasks are independent and run in a
-pool of forked worker processes (TF_WORKERS env var, default 8;
-TF_WORKERS=1 reproduces the serial shape).
+pool of forked worker processes (--workers N, or TF_WORKERS env
+var, default min(8, cpu_count); --workers 1 runs them in-process).
+--levels and --filter restrict which STL tasks (and, for --filter,
+which STEP fixtures) run; with no arguments the full suite runs.
 """
+import argparse
 import contextlib
 import io
 import json
@@ -23,7 +27,9 @@ import math
 import multiprocessing
 import os
 import sys
+import tempfile
 import time
+import traceback
 
 # This venv's numpy links scipy-openblas built with MAX_THREADS=64; on a
 # 32-core host that is 2x thread oversubscription, and the worker threads
@@ -216,31 +222,52 @@ def stl_task(args):
     """One (shape, level) STL task -> (tag, ok, det).
 
     Formerly the inline loop body of stl_section; runs inside a forked
-    worker process.  The header's BLAS=1 pinning is inherited via fork,
-    so every worker is single-threaded -- the safe parallel shape
-    (STATE.md #7 #11: N worker PROCESSES x 1 BLAS thread each, never
-    threads).  Every check/assertion is unchanged from the serial run.
+    worker process (or in-process when workers == 1).  The header's
+    BLAS=1 pinning is inherited via fork, so every worker is
+    single-threaded -- the safe parallel shape (STATE.md #7 #11: N
+    worker PROCESSES x 1 BLAS thread each, never threads).  Every
+    check/assertion is unchanged from the serial run.
+
+    args is the per-task payload (name, level, m, exp_euler, tmp_dir);
+    tmp_dir is the run's TemporaryDirectory.
     """
-    name, level, stl_exports, manifest_shapes = args
+    name, level, m, exp_euler, tmp_dir = args
+    tag = f"{name}__{level}"
+    t_task = time.time()
+    try:
+        return _stl_task_body(name, level, m, exp_euler, tmp_dir, tag, t_task)
+    except Exception as exc:
+        frames = traceback.extract_tb(exc.__traceback__)
+        short_tb = " <- ".join(
+            f"{os.path.basename(fr.filename)}:{fr.lineno} in {fr.name}"
+            for fr in reversed(frames[-4:]))
+        total_dt = time.time() - t_task
+        return tag, False, f"{total_dt:.1f}s  ERROR: {exc!r} | {short_tb}"
+
+
+def _stl_task_body(name, level, m, exp_euler, tmp_dir, tag, t_task):
     import stl_io
     import cadquery as cq
     import assemble
 
-    exp_euler = manifest_shapes[name].get("expected_euler", 2)
-    m = stl_exports[name][level]
     path = os.path.join(STL_DIR, m["file"])
-    tag = f"{name}__{level}"
     # --- mesh sanity: watertight, euler as expected, volume vs manifest ---
     faces = stl_io.read_faces(path)
     st = stl_io.mesh_stats(faces)
     _, n_flipped = stl_io.orient_faces(faces)
     exp_vol = m["volume"]
-    ok = (st["watertight"] and st["euler"] == exp_euler
-          and n_flipped == 0
-          and abs(st["volume"] - exp_vol)
-          <= 1e-9 * max(abs(exp_vol), 1.0))
+    mesh_bad = []
+    if not st["watertight"]:
+        mesh_bad.append("not watertight")
+    if st["euler"] != exp_euler:
+        mesh_bad.append(f"euler={st['euler']} want {exp_euler}")
+    if n_flipped != 0:
+        mesh_bad.append(f"flipped={n_flipped}")
+    if abs(st["volume"] - exp_vol) > 1e-9 * max(abs(exp_vol), 1.0):
+        mesh_bad.append(f"volume={st['volume']:.6f} want {exp_vol:.6f}")
+    ok = not mesh_bad
     # --- hinge segmentation matrix ---
-    jpath = f"/tmp/tf_stl_{name}_{level}.json"
+    jpath = os.path.join(tmp_dir, f"tf_stl_{name}_{level}.json")
     t0 = time.time()
     with contextlib.redirect_stdout(io.StringIO()):
         hinge.main(path, json_out=jpath,
@@ -250,10 +277,10 @@ def stl_task(args):
         patches = json.load(fh)["patches"]
     want = EXPECT_STL_CYLS[name]
     want = want[level] if isinstance(want, dict) else want
-    det = f"{dt:.1f}s"
+    det = ""
     if len(patches) != want:
         ok = False
-        det = f"patches={len(patches)} want {want}  ({dt:.1f}s)"
+        det = f"patches={len(patches)} want {want}"
     elif want:
         pt = patches[0]
         R = pt["radius"]
@@ -273,13 +300,13 @@ def stl_task(args):
                 and abs(h - EXPECT_STL_CYL_H[name]) < 1e-5):
             ok = False
             det = (f"R={R:.6f} h={h:.6f} "
-                   f"full={pt['full_circle']}  ({dt:.1f}s)")
+                   f"full={pt['full_circle']}")
     # --- end-to-end reconstruction ---
-    rpath = f"/tmp/tf_stl_{name}_{level}.recon.step"
+    rpath = os.path.join(tmp_dir, f"tf_stl_{name}_{level}.recon.step")
     if os.path.exists(rpath):
         os.remove(rpath)
     if name in STL_BOX_FAMILIES or name in EXPECT_RECON_EMPTY:
-        ppath = f"/tmp/tf_stl_{name}_{level}.planes.json"
+        ppath = os.path.join(tmp_dir, f"tf_stl_{name}_{level}.planes.json")
         with contextlib.redirect_stdout(io.StringIO()):
             planes.main(path, json_out=ppath)
         src = ppath
@@ -319,8 +346,25 @@ def stl_task(args):
     # opt-in per family via EXPECT_ASSEMBLE_VOL; families whose
     # hinge JSON carries NO cylinder patches must trip the empty
     # sentinel and write no file (data-driven, no table needed).
-    if name in EXPECT_ASSEMBLE_VOL or not patches:
-        apath = f"/tmp/tf_stl_{name}_{level}.assembled.step"
+    # Skip the call only when patches exist AND this level has no
+    # expected assembled volume (name absent, or a per-level dict
+    # that omits the level).  Empty-patch cases still run so the
+    # "nothing to assemble" sentinel is checked.
+    if not patches:
+        run_assemble = True
+        exp = None
+    elif name in EXPECT_ASSEMBLE_VOL:
+        entry = EXPECT_ASSEMBLE_VOL[name]
+        # per-level dict: absent level = intentionally unchecked
+        # (filleted_box_all medium/fine hit the Q5 tessellation
+        # leak -> incomplete solid by design, not a contract)
+        exp = entry.get(level) if isinstance(entry, dict) else entry
+        run_assemble = exp is not None
+    else:
+        run_assemble = False
+        exp = None
+    if run_assemble:
+        apath = os.path.join(tmp_dir, f"tf_stl_{name}_{level}.assembled.step")
         if os.path.exists(apath):
             os.remove(apath)
         abuf = io.StringIO()
@@ -333,118 +377,198 @@ def stl_task(args):
                     and not os.path.exists(apath)):
                 ok = False
                 det += "  [assemble: expected empty]"
-        else:
-            entry = EXPECT_ASSEMBLE_VOL[name]
-            # per-level dict: absent level = intentionally unchecked
-            # (filleted_box_all medium/fine hit the Q5 tessellation
-            # leak -> incomplete solid by design, not a contract)
-            exp = entry.get(level) if isinstance(entry, dict) else entry
-            if exp is None:
-                pass  # unchecked level (documented partial run)
-            elif os.path.exists(apath):
-                # validate the EXPORTED artifact, not the in-memory
-                # shape (AGENTS.md): re-import and sum solid volumes
-                avol = sum(s.Volume()
-                           for s in cq.importers.importStep(apath)
-                           .solids().vals())
-                if abs(avol - exp) > 1e-6 * exp:
-                    ok = False
-                    det += (f"  [assemble vol={avol:.4f} "
-                            f"want {exp:.4f}]")
-            else:
+        elif os.path.exists(apath):
+            # validate the EXPORTED artifact, not the in-memory
+            # shape (AGENTS.md): re-import and sum solid volumes
+            avol = sum(s.Volume()
+                       for s in cq.importers.importStep(apath)
+                       .solids().vals())
+            if abs(avol - exp) > 1e-6 * exp:
                 ok = False
-                det += "  [assemble: no output]"
+                det += (f"  [assemble vol={avol:.4f} "
+                        f"want {exp:.4f}]")
+        else:
+            ok = False
+            det += "  [assemble: no output]"
+    if mesh_bad:
+        ok = False
+        det = (f"[mesh: {', '.join(mesh_bad)}]"
+               + (f"  {det.strip()}" if det.strip() else ""))
+    total_dt = time.time() - t_task
+    timing = f"{total_dt:.1f}s (hinge {dt:.1f}s)"
+    det = f"{timing}  {det.strip()}" if det.strip() else timing
     return tag, ok, det
 
 
-def stl_section(stl_exports, manifest_shapes, failures):
+def stl_section(stl_exports, manifest_shapes, failures, tmp_dir,
+                levels=STL_LEVELS, name_filter=None, n_workers=None):
     """STL mesh path: mesh sanity + winding normalisation + the hinge
     segmentation matrix + end-to-end reconstruction + option-B assembly,
     per fixture/level.
 
-    The 45 (shape, level) tasks are independent, so they run in a pool of
-    forked worker processes (TF_WORKERS env var, default 8).  Results are
-    printed in submission order, so the log matches the serial run.  Wall
-    time is floored by the slowest single task (filleted_box_all__fine,
-    ~600 s measured 2026-12-25); TF_WORKERS=1 gives the serial shape.
+    The (shape, level) tasks are independent, so they run in a pool of
+    forked worker processes (--workers / TF_WORKERS, default
+    min(8, cpu_count)).  Tasks are submitted largest-STL-first so the
+    slowest straggler starts at t=0, and results stream as they finish
+    (completion order).  workers == 1 runs stl_task in-process.
+    Wall time is floored by the slowest single task (filleted_box_all__fine,
+    ~600 s measured 2026-12-25).
     """
     import stl_io
-    tasks = [(name, level, stl_exports, manifest_shapes)
-             for name in sorted(stl_exports) for level in STL_LEVELS]
-    n_workers = min(len(tasks), int(os.environ.get("TF_WORKERS", "8")))
-    ctx = multiprocessing.get_context("fork")
-    with ctx.Pool(n_workers) as pool:
-        results = pool.map(stl_task, tasks)
-    for tag, ok, det in results:
-        print(f"{tag:34s} {'OK' if ok else 'FAIL'}  {det}")
+    tasks = []
+    for name in stl_exports:
+        if name_filter is not None and name_filter not in name:
+            continue
+        exp_euler = manifest_shapes[name].get("expected_euler", 2)
+        for level in levels:
+            m = stl_exports[name][level]
+            size = os.path.getsize(os.path.join(STL_DIR, m["file"]))
+            tasks.append((size, name, level, m, exp_euler))
+    # largest meshes first; name/level break ties deterministically
+    tasks.sort(key=lambda t: (-t[0], t[1], t[2]))
+    work = [(name, level, m, exp_euler, tmp_dir)
+            for _size, name, level, m, exp_euler in tasks]
+
+    if n_workers is None:
+        n_workers = max(1, min(8, os.cpu_count() or 1))
+    n_workers = max(1, n_workers)
+
+    def _report(tag, ok, det):
+        print(f"{tag:34s} {'OK' if ok else 'FAIL'}  {det}", flush=True)
         if not ok:
             failures.append(tag)
 
+    if not work:
+        pass
+    elif n_workers == 1:
+        for item in work:
+            _report(*stl_task(item))
+    else:
+        ctx = multiprocessing.get_context("fork")
+        with ctx.Pool(min(n_workers, len(work))) as pool:
+            for tag, ok, det in pool.imap_unordered(
+                    stl_task, work, chunksize=1):
+                _report(tag, ok, det)
+
     # s-rule orientation must recover a consistently-outward mesh even when
     # the input winding is deliberately corrupted (alternate triangles flipped)
-    faces = stl_io.read_faces(os.path.join(STL_DIR, "cyl_R10_H30__medium.stl"))
-    bad = [f if i % 2 == 0 else stl_io.cq_face_reversed(f)
-           for i, f in enumerate(faces)]
-    oriented, _ = stl_io.orient_faces(bad)
-    vol = stl_io.mesh_volume(oriented)
-    exp = stl_exports["cyl_R10_H30"]["medium"]["volume"]
-    ok = abs(vol - exp) <= 1e-9 * exp
-    print(f"mixed-winding recovery: volume={vol:.6f} (want {exp:.6f})  "
-          f"{'OK' if ok else 'FAIL'}")
-    if not ok:
-        failures.append("mixed_winding")
+    # Skipped when --filter excludes cyl_R10_H30, or when medium is not among
+    # the selected levels.  Default (no filter, all levels) still runs it.
+    run_mixed = "medium" in levels and (
+        name_filter is None or name_filter in "cyl_R10_H30")
+    if run_mixed:
+        faces = stl_io.read_faces(os.path.join(STL_DIR, "cyl_R10_H30__medium.stl"))
+        bad = [f if i % 2 == 0 else stl_io.cq_face_reversed(f)
+               for i, f in enumerate(faces)]
+        oriented, _ = stl_io.orient_faces(bad)
+        vol = stl_io.mesh_volume(oriented)
+        exp = stl_exports["cyl_R10_H30"]["medium"]["volume"]
+        ok = abs(vol - exp) <= 1e-9 * exp
+        print(f"mixed-winding recovery: volume={vol:.6f} (want {exp:.6f})  "
+              f"{'OK' if ok else 'FAIL'}")
+        if not ok:
+            failures.append("mixed_winding")
 
 
-def main():
+def _parse_args(argv=None):
+    p = argparse.ArgumentParser(
+        description="Ground-truth pipeline fixture tests")
+    p.add_argument("--workers", type=int, default=None,
+                   help="worker processes (default: TF_WORKERS, else "
+                        "min(8, cpu_count); 1 runs STL tasks in-process)")
+    p.add_argument("--levels", default=",".join(STL_LEVELS),
+                   help="comma-separated STL levels (default: "
+                        + ",".join(STL_LEVELS) + ")")
+    p.add_argument("--filter", default=None, metavar="SUBSTR",
+                   help="only run shapes whose name contains SUBSTR")
+    args = p.parse_args(argv)
+    if args.workers is None:
+        env = os.environ.get("TF_WORKERS")
+        if env is not None and env != "":
+            n = int(env)
+        else:
+            n = min(8, os.cpu_count() or 1)
+    else:
+        n = args.workers
+    args.workers = max(1, n)
+    levels = [s.strip() for s in args.levels.split(",") if s.strip()]
+    bad = [lv for lv in levels if lv not in STL_LEVELS]
+    if not levels or bad:
+        p.error("invalid --levels %r; each level must be one of %s"
+                % (args.levels, ",".join(STL_LEVELS)))
+    # preserve caller order but drop duplicates
+    seen = []
+    for lv in levels:
+        if lv not in seen:
+            seen.append(lv)
+    args.levels = tuple(seen)
+    return args
+
+
+def main(argv=None):
+    args = _parse_args(argv)
     with open(MANIFEST) as fh:
         doc = json.load(fh)
     manifest = doc["shapes"]
     failures = []
-    for name, m in manifest.items():
-        path = os.path.join(FIX, name + ".step")
-        pln, _ = planes.plane_patches(path)
-        # pass measured solid volumes so the box volume guard is exercised
-        boxes, infos = reconstruct.build_boxes(
-            pln, solid_volumes={(None, 0): m["measured_volume"]})
-        got = len(boxes)
-        want = EXPECT_BOXES[name]
-        ok = got == want
-        detail = ""
-        if name == "cube_20" and ok:
-            _key, x0, x1, y0, y1, z0, z1 = boxes[0]
-            dims = (x1 - x0, y1 - y0, z1 - z0)
-            detail = f"box dims={dims}"
-            ok = dims == (20.0, 20.0, 20.0) and (x0, y0, z0) == (0.0, 0.0, 0.0)
-        levels = {k[1]: [len(i["levels"][a]) for a in (0, 1, 2)]
-                  for k, i in infos.items()}
-        print(f"{name:20s} boxes={got} (want {want})  levels/axis={levels}  "
-              f"{'OK' if ok else 'FAIL'} {detail}")
-        if not ok:
-            failures.append(name)
+    name_filter = args.filter
 
-    # analytic STEP fixtures must yield zero tessellated-cylinder patches,
-    # except prism96 (a faceted cylinder: hinge.py's >=40-face family rule
-    # must fit it as one true cylinder of R=5)
-    for name in manifest:
-        path = os.path.join(FIX, name + ".step")
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            hinge.main(path, json_out=os.path.join("/tmp", f"tf_{name}.json"))
-        with open(os.path.join("/tmp", f"tf_{name}.json")) as fh:
-            patches = json.load(fh)["patches"]
-        want = EXPECT_CYLS.get(name, 0)
-        ok = len(patches) == want
-        detail = ""
-        if ok and want and name in EXPECT_CYL_R:
-            R = max(p["radius"] for p in patches)
-            detail = f"R={R:.6f}"
-            ok = abs(R - EXPECT_CYL_R[name]) < 1e-6
-        print(f"{name:20s} cyl patches={len(patches)} (want {want})  "
-              f"{'OK' if ok else 'FAIL'} {detail}")
-        if not ok:
-            failures.append(name + ":cyl")
+    def _selected(name):
+        return name_filter is None or name_filter in name
 
-    stl_section(doc["stl_exports"], doc["shapes"], failures)
+    with tempfile.TemporaryDirectory(prefix="tf_") as tmp_dir:
+        for name, m in manifest.items():
+            if not _selected(name):
+                continue
+            path = os.path.join(FIX, name + ".step")
+            pln, _ = planes.plane_patches(path)
+            # pass measured solid volumes so the box volume guard is exercised
+            boxes, infos = reconstruct.build_boxes(
+                pln, solid_volumes={(None, 0): m["measured_volume"]})
+            got = len(boxes)
+            want = EXPECT_BOXES[name]
+            ok = got == want
+            detail = ""
+            if name == "cube_20" and ok:
+                _key, x0, x1, y0, y1, z0, z1 = boxes[0]
+                dims = (x1 - x0, y1 - y0, z1 - z0)
+                detail = f"box dims={dims}"
+                ok = dims == (20.0, 20.0, 20.0) and (x0, y0, z0) == (0.0, 0.0, 0.0)
+            levels = {k[1]: [len(i["levels"][a]) for a in (0, 1, 2)]
+                      for k, i in infos.items()}
+            print(f"{name:20s} boxes={got} (want {want})  levels/axis={levels}  "
+                  f"{'OK' if ok else 'FAIL'} {detail}")
+            if not ok:
+                failures.append(name)
+
+        # analytic STEP fixtures must yield zero tessellated-cylinder patches,
+        # except prism96 (a faceted cylinder: hinge.py's >=40-face family rule
+        # must fit it as one true cylinder of R=5)
+        for name in manifest:
+            if not _selected(name):
+                continue
+            path = os.path.join(FIX, name + ".step")
+            jpath = os.path.join(tmp_dir, f"tf_{name}.json")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                hinge.main(path, json_out=jpath)
+            with open(jpath) as fh:
+                patches = json.load(fh)["patches"]
+            want = EXPECT_CYLS.get(name, 0)
+            ok = len(patches) == want
+            detail = ""
+            if ok and want and name in EXPECT_CYL_R:
+                R = max(p["radius"] for p in patches)
+                detail = f"R={R:.6f}"
+                ok = abs(R - EXPECT_CYL_R[name]) < 1e-6
+            print(f"{name:20s} cyl patches={len(patches)} (want {want})  "
+                  f"{'OK' if ok else 'FAIL'} {detail}")
+            if not ok:
+                failures.append(name + ":cyl")
+
+        stl_section(doc["stl_exports"], doc["shapes"], failures, tmp_dir,
+                    levels=args.levels, name_filter=name_filter,
+                    n_workers=args.workers)
 
     print(f"\n{'ALL FIXTURE TESTS PASSED' if not failures else 'FAILURES: ' + ', '.join(failures)}")
     return 1 if failures else 0

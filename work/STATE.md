@@ -192,6 +192,17 @@ source to run deviation checks — JSONs are not valid across source edits.
   so the flat layout is load-bearing. pytest: 13 passed / 1 skipped (the
   out/ validity test skips — Funnel_Cake staged outputs deleted per
   Dustin's call, see §7 #12).
+- 2026-12-26 (github remote): origin set to git@github.com:DustinDoyle/
+  STL-to-STEP.git (SSH; Dustin registered the local ed25519 key). Remote
+  main had UNRELATED history (12+ web-UI commits, sources under src/,
+  MIT LICENSE). Dustin's call: local main is canonical — remote history
+  preserved on branch archive/web-ui-history, LICENSE adopted into the
+  flat tree, and the remote's newer test_fixtures.py (b67c63f "Speed up
+  and harden the parallel fixture test runner": --workers/--levels/
+  --filter CLI, crash-safe stl_task wrapper, largest-first scheduling,
+  imap_unordered streaming, per-run tempdir) ADOPTED byte-identical as
+  the local test_fixtures.py. First push = archive branch + force-
+  with-lease main.
 - `tests/test_pipeline.py` (pytest, user-authored draft): **repaired 2026-12-24,
   12 passed / 1 skipped.** Fixes: syntax error line 38 (missing RHS on the
   descending-counts assert), cwd-fragile relative paths (now anchored to project
