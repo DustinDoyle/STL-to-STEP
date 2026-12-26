@@ -1,17 +1,17 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-26 NIGHT (this session: Dustin go-ahead received for
-pipeline fixes → assemble.py tiered-solid-of-revolution path implemented +
-verified (Funnel_Cake option B: 0.60x → +0.99% vol, watertight, full
-silhouette); tests/test_pipeline.py out/-validity bound tolerance fix
-(pytest 13 passed/1 skipped → 14 passed/0 skipped when out/ populated);
-full fixture suite re-run GREEN 76 OK / 0 FAIL; overnight batch-run agent
-spawned per §9 protocol with work/OVERNIGHT_BRIEF.md — inbox + all
-fixtures/stl STLs through the full current toolchain, outputs to
-out/<TS>/, chart log + ideas-only brainstorm — overnight session
-ses_d4e368b6bffeyBtibSmQVckg9X, brief work/OVERNIGHT_BRIEF.md, its report
-will land as work/OVERNIGHT_REPORT_<TS>.md). All prior committed work
-intact.)_
+_Last updated: 2026-12-26 AFTERNOON (this session: overnight batch mission
+COMPLETE — TS=20261226-1008, 58/58 records, deliverables
+work/OVERNIGHT_REPORT_20261226-1008.md + out/20261226-1008/; Dustin's
+port wave cae0b47→dca495c→42d9470→0d1f077→bcd2e2d pulled and smoke-tested
+in three rounds TS2/TS3/TS4 — ALL three smoke findings resolved by Dustin's
+commits (F1 route KeyError 'axis' → a80af39; F2 arc-fine sliver → 42d9470
+cleanup; F3 cone apex edge → 42d9470 degenerate-edge skip); TS4 final state:
+59/59 stages exit 0, every regression exact, mesh torus detector analytically
+EXACT on filleted_cyl (R7/r3/z27), pill --fuse = 1.000000x manifest. Dustin
+lifted the session "do not modify repo files" rule this afternoon (it existed
+only to avoid double changes while Grok worked) — normal AGENTS.md protocol
+resumes; this handoff is committed LOCALLY, NOT pushed (Dustin's call).)_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -461,6 +461,30 @@ source to run deviation checks — JSONs are not valid across source edits.
   asked whether the ~28-min suite can be faster. Investigation facts so
   far + plan: §7 #11. test_fixtures.py untouched; nothing implemented.
 
+- **2026-12-26 AFTERNOON — Dustin's port wave smoke-tested, all green.**
+  Pulled cae0b47→dca495c→42d9470→0d1f077→bcd2e2d. Smoke rounds:
+  TS2=20261226-1342 (dca495c: 29/34 exit 0, 5 crashes → findings
+  F1/F2/F3), TS3=20261226-1445 (42d9470: 59/59 exit 0),
+  TS4=20261226-1541 (bcd2e2d: 59/59 exit 0, regressions identical
+  to TS3). Dustin's commits resolved all three findings: F1 route
+  KeyError 'axis' (a80af39: classify_patch returns None for plane
+  patches); F2 arc-fine 0.0816 mm³ sliver (42d9470 sliver cleanup,
+  threshold 1e-4×main — arcfine.assemble now WATERTIGHT/MANIFOLD exit 0);
+  F3 cone apex edge (42d9470: check_manifold skips BRep_Tool.Degenerated
+  edges — note: a face bounded ONLY by degenerate edges would now pass
+  silently). New capabilities verified: sphere detection (pill 2 caps;
+  filleted_box_all 8 corner spheres R=5 rms≈4e-7; football spheroid
+  correctly 0 — no false positive, but ellipsoid coverage gap = §7 #14);
+  mesh torus detector EXACT on filleted_cyl (R7/r3/z27 = analytic rim-
+  fillet geometry; recon additive 1.0445× manifest / fuse 0.9777×);
+  reconstruct --fuse (opt-in; FC Medium 472,220.51→357,613.47 = 0.9816×
+  source, 10→3 solids, all manifold; pill fuse = 2094.3951 = 1.000000×
+  manifest EXACT); --route hole routing decisions all correct (fcmed 6
+  holes, plate 4, twobody 4 → subtractive assemble; cube 0, fbox4 fillets
+  → additive). Reports: work/SMOKE_REPORT_20261226-1342.md,
+  work/SMOKE_REPORT_42d9470_20261226-1445.md,
+  work/SMOKE_REPORT_bcd2e2d_20261226-1541.md.
+
 ## 7. Open items / next steps
 
 1. **User test shapes — first batch received 2026-12-25** (5-10_arc fixture,
@@ -598,11 +622,32 @@ source to run deviation checks — JSONs are not valid across source edits.
     regenerate from inbox/Funnel_Cake_Medium_Difficulty.stl — regenerated
     outputs will NOT be byte-identical to the deleted pair, because
     planes.py gained draft-angle/relaxed clustering on 2026-12-25.
+    SMOKE-VERIFIED 2026-12-26 afternoon (TS2/TS3/TS4): FC Medium assemble
+    = route = 367,921.9403 (+0.99% vs source 364,317.19) identical across
+    all three rounds; reconstruct --fuse variant 357,613.465 = 0.9816×
+    source now available (opt-in). Fixture registration still Dustin's call.
+
 13. **Human workflow / driver design (proposed 2026-12-25 evening, no
    commitment):** see §6 bullet — 3-step plan (harness topology
    assertions → per-run fidelity report JSON → `cadrev file.stl` driver
    with SUCCESS/PARTIAL/DECLINED semantics). Awaiting Dustin's go-ahead;
    do not start without it.
+14. **Spheroid/ellipsoid coverage gap (2026-12-26 afternoon smoke):** the
+    football_b10_a30 fixture is a spheroid ((4/3)π·30·10² = manifest
+    12566.37). primitives.py's mesh sphere detector correctly rejects it
+    (0 false positives), but nothing downstream can build one: planes.py
+    classifies its 3619 triangles as non-axis-aligned plane patches →
+    reconstruct yields 0 solids → no output (same as overnight). An
+    ellipsoid primitive (or general-quadric fitting) would close the
+    family. Dustin's call whether it matters.
+15. **bcd2e2d assemble sphere/torus tools not harness-pinned:** the new
+    assemble_component(spheres=, tori=) paths (sphere_corner_signs /
+    build_sphere_corner_tool, match_rim_torus / build_torus_rim_tool,
+    match_cap_sphere / build_hemisphere_cap) were exercised only via the
+    route/regression cases (all exit 0, volumes exact); direct assemble
+    runs feeding *.spheres.json on fbox_all/filleted_cyl/pill were not
+    pinned in /tmp/opencode/smoke_new.py. Extend the harness if those
+    paths need regression coverage.
 
 ## 8. Gotchas
 
