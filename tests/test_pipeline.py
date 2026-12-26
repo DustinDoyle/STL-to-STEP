@@ -23,12 +23,20 @@ PY = sys.executable
 
 STOCK_V1 = os.path.join(ROOT, "inbox", "MP5_Stock_with_A3.step")
 STOCK_V2 = os.path.join(ROOT, "inbox", "MP5_Stock_with_A3_v2.step")
+# inbox/ is a gitignored drop zone (policy 2026-12-26, Dustin: same
+# treatment as out/). The MP5 ground-truth stocks live outside git; on a
+# fresh clone without them the inbox-dependent tests below skip rather
+# than fail. File inventory + characterizations for re-acquisition are
+# in work/STATE.md.
 INBOX_STEPS = [p for p in (STOCK_V1, STOCK_V2) if os.path.exists(p)]
 
 
 def test_inbox_stock_files_present():
-    assert os.path.exists(STOCK_V1), f"Missing {STOCK_V1}"
-    assert os.path.exists(STOCK_V2), f"Missing {STOCK_V2}"
+    missing = [p for p in (STOCK_V1, STOCK_V2) if not os.path.exists(p)]
+    if missing:
+        pytest.skip("inbox/ ground-truth stocks not present (inbox/ is "
+                    "gitignored by policy): "
+                    + ", ".join(os.path.basename(p) for p in missing))
 
 
 # Required pipeline modules. The old os.path.exists guard meant a deleted or
@@ -63,6 +71,10 @@ def test_solids_static_contract():
     import make_fixtures
     assert make_fixtures.face_hist is solids.face_hist, \
         "make_fixtures.py no longer binds solids.face_hist"
+    if not os.path.exists(STOCK_V2):
+        pytest.skip("inbox/ ground truth not present (inbox/ is gitignored "
+                    "by policy): skipping the end-to-end STEP exercise; the "
+                    "import/binding contract above was still verified")
     # exercise the helpers end-to-end on a real STEP (contract is useful, not
     # just importable). face_hist/get_bbox take raw TopoDS_Shape (the
     # convention make_fixtures.py follows: face_hist(comp.wrapped)).
@@ -105,6 +117,9 @@ def test_cli_scripts_run_cleanly_on_mp5_stocks(script, step_path):
 
 
 def test_hinge_recovers_cylinders_on_mp5_stock_v2():
+    if not os.path.exists(STOCK_V2):
+        pytest.skip("inbox/MP5_Stock_with_A3_v2.step not present "
+                    "(inbox/ is gitignored by policy)")
     res = subprocess.run([PY, os.path.join(ROOT, "hinge.py"), STOCK_V2],
                          capture_output=True, text=True, timeout=300, cwd=ROOT)
     assert res.returncode == 0, res.stderr

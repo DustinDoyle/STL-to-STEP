@@ -11,6 +11,11 @@ out/
 *.out
 .pytest_cache/
 
+# Incoming user parts (drop zone, same policy as out/ — ground truth
+# lives outside git; inventory in work/STATE.md). Untracked 2026-12-26
+# per Dustin.
+inbox/
+
 # Editor / OS cruft
 .DS_Store
 *.swp

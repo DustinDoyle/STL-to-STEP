@@ -56,7 +56,7 @@ accepted intermediate step.
 | `test_fixtures.py` | standalone test script (STEP + STL sections) |
 | `hinge2_reference.py`, `cylfit.py`, `faces.py`, `solids.py` | legacy / reference only |
 | `fixtures/` | 15 STEP + 45 STL ground truth + `manifest.json` (exact dims + expected volumes + expected_euler + surface_types). All 15 shapes ok=True |
-| `inbox/` | real user parts: MP5_Stock_with_A3.step (2 solids), _v2.step (1 solid) |
+| `inbox/` | GITIGNORED drop zone (policy 2026-12-26, Dustin: same as out/). Real user parts live here but are never committed; inventory below |
 | `work/FILLETS.md` | fillet handling memo: topology facts, design options A/B/C, open questions for Dustin |
 | `work/characterize.py` | scratch tool: pipeline behaviour matrix for the adversarial fixtures |
 
@@ -206,6 +206,27 @@ source to run deviation checks — JSONs are not valid across source edits.
   canonical, upstream tracking set), archive/web-ui-history = b67c63f
   (all 13 web-UI commits preserved). Suite GREEN against the adopted
   runner: 76 OK / 0 FAIL, 457 s.
+- 2026-12-26 (inbox policy — Dustin): inbox/ is now GITIGNORED (same
+  policy as out/): drop-zone material is never committed; ground truth
+  lives outside git. The 3 previously tracked inbox files were
+  git-rm --cached (disk copies kept). tests/test_pipeline.py inbox
+  checks now SKIP gracefully instead of failing on a clone without
+  them. GROUND-TRUTH INVENTORY (verify re-acquired copies by size +
+  these characterizations; source: Dustin's inbox):
+  * MP5_Stock_with_A3.step — 18,868,652 B; 2 solids; levels [9,7,7] /
+    [421,4,54].
+  * MP5_Stock_with_A3_v2.step — 18,702,182 B; 1 solid; hinge finds
+    R10/R5 cyl families (test_hinge_recovers_cylinders_on_mp5_stock_v2).
+  * MP5_Stock_A3_Simple.step — 4,495,234 B; 4009 faces; vol 71684.85;
+    bbox 25 × 105.5 × 82.49.
+  * MP5_Stock_A3_Very_Simple.step — 1,480,870 B; 1 solid; 1116 faces
+    (all PLANE); 1275 verts; Euler 2; vol 15979.29; bbox 25 × 30.5 ×
+    64.63.
+  * Funnel_Cake_Medium_Difficulty.stl — 484,684 B; §7 #12 source.
+  OPEN: the two 18 MB MP5 stocks are in PUBLIC GitHub main history via
+  the 2026-12-26 force-push. Whether to scrub public history
+  (filter-repo + force-push + GitHub support purge) is Dustin's call —
+  exposure window is small (first push today, no forks known).
 - `tests/test_pipeline.py` (pytest, user-authored draft): **repaired 2026-12-24,
   12 passed / 1 skipped.** Fixes: syntax error line 38 (missing RHS on the
   descending-counts assert), cwd-fragile relative paths (now anchored to project
