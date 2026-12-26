@@ -180,7 +180,9 @@ source to run deviation checks — JSONs are not valid across source edits.
 - Suite runtime (2026-12-25 night): test_fixtures.py's STL section now runs
   the 45 (shape, level) tasks on a forked process pool (TF_WORKERS env
   var, default 8): wall 564 s (9.4 min) vs ~30 min serial, GREEN — 76 OK /
-  0 FAIL, log line order diff-identical to the serial run. Measured
+  0 FAIL, log line order diff-identical to the serial run. Clean serial
+  baseline on an idle host (TF_WORKERS=1): 1760 s (29.3 min) -> 3.1×.
+  Measured
   breakdown + rationale: §7 #11. TF_WORKERS=1 reproduces the serial shape.
 - `tests/test_pipeline.py` (pytest, user-authored draft): **repaired 2026-12-24,
   12 passed / 1 skipped.** Fixes: syntax error line 38 (missing RHS on the
@@ -482,9 +484,9 @@ source to run deviation checks — JSONs are not valid across source edits.
      serial run). Workers inherit the BLAS=1 pin via fork → N single-
      threaded processes, the safe shape from finding (b). No pipeline
      module touched, no assertion weakened, no fixture skipped. Result:
-     TF_WORKERS=8 wall 564 s (9.4 min), GREEN (76 OK / 0 FAIL) vs ~30 min
-     serial baseline (measured while the probe ran concurrently — clean
-     TF_WORKERS=1 run pending; append to §6 when done). Wall is floored by
+     TF_WORKERS=8 wall 564 s (9.4 min), GREEN (76 OK / 0 FAIL) vs a clean
+     TF_WORKERS=1 serial baseline of 1760 s (29.3 min, idle host) -> 3.1×.
+     Wall is floored by
      the slowest single task (filleted_box_all__fine); beating that floor
      needs intra-task stage parallelism or pipeline dedup (each fine STL
      is parsed/oriented 3–4× per task: sanity, hinge, reconstruct,
