@@ -1,11 +1,13 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-25 LATE NIGHT (option B / FILLETS.md §3 subtractive
-reconstruction IMPLEMENTED + COMMITTED: assemble.py, OCC fuzzy-boolean
-FUZZ_TOL=1e-5 is load-bearing, harness EXPECT_ASSEMBLE_VOL wiring; probe-
-verified all 5 fillet/hole families at manifest volumes; FULL FIXTURE SUITE
-GREEN "ALL FIXTURE TESTS PASSED" with the new option-B checks; pytest
-13/1. §7 #10 queue COMPLETE — see §6/§7.)_
+_Last updated: 2026-12-25 EVENING (generation boundary / handoff. This
+session: Funnel_Cake decoded + both pipeline outputs staged in out/ for
+Dustin's own verification — he declined the manifest pin + pipeline
+extension for now and is trying external fixes (Grok); workflow/driver
+design discussed (§7 #13); Dustin asked whether the fixture suite can run
+faster → efficiency investigation OPENED (§7 #11, findings + plan recorded
+there, nothing implemented yet). All prior committed work intact: full
+fixture suite GREEN, pytest tests/ 13 passed / 1 skipped.)_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -352,6 +354,43 @@ source to run deviation checks — JSONs are not valid across source edits.
 - work/FILLETS.md: fillet design memo (option A report-only / B subtractive
   reconstruction / C mesh-only) + §4 open questions for Dustin (fillets are a
   MAJOR use case per Dustin 2026-12-24).
+- **Funnel_Cake_Medium_Difficulty.stl — decoded, outputs staged, WORK
+  PAUSED pending Dustin/Grok (2026-12-25 evening):** user's new inbox input
+  (484 KB, 9692 tris, watertight, single body, Euler −10 → genus 6, volume
+  364317.1949061108, bbox ~100×100×100, z 0..100). Decoded via section
+  probes: 4-tier stepped solid of revolution about Z (R 50→37.5→25→12.5,
+  ~25/tier) minus 6 holes → genus 6 = five vertical R=2.5 holes (three
+  centred ON the R=37.5 wall → semicircular flutes) + one horizontal
+  Y-axis R=2.5 hole at z≈62.5. Detection is perfect (hinge: 10 cylinder
+  patches, radii 2.5/12.5/25/37.5/50, resid ~1e-7; command: `hinge.py
+  inbox/Funnel_Cake_Medium_Difficulty.stl 6 0.5 /tmp/opencode/funnel_patches.json 50`)
+  — the gap is the ASSEMBLY vocabulary, not detection: reconstruct.py
+  (additive) cannot subtract, so holes return as bosses (vol 472220.5116,
+  +29.6%); assemble.py (option B) builds ONE base body per component, so
+  the 4-tier envelope is inexpressible (vol 219441.4468, −39.8%). Both
+  outputs are valid manifold STEP (BRepCheck 0 invalid) but neither is
+  volume-faithful. Staged in out/ (git-ignored) as
+  Funnel_Cake_Medium_Difficulty.{recon_additive,assemble_optionB}.step for
+  Dustin's verification. Dustin's verdict: "All of the holes were marked,
+  but each is filled, the chamfers and fillets caused blank spaces between
+  layers" — first clause matches the additive output exactly; Funnel_Cake
+  has NO chamfers/fillets, so clarify which artifact he viewed before
+  acting. He is having Grok try fixes; explicit instruction: no pipeline
+  adjustments for now (§7 #12).
+- **Workflow / driver design discussion (2026-12-25 evening, proposal
+  only — no code):** Dustin asked whether the setup is "test components
+  until proven, then one easy program: file in → proper STEP out." Answer
+  given: it is a compiler — hinge/planes = frontend, patch JSON schema 1 =
+  stable IR contract, reconstruct/assemble = backends, fixture harness =
+  test suite, and the "easy program" = a thin `cadrev file.stl` router +
+  fidelity reporter whose governing rule is "never silently emit a wrong
+  answer" (SUCCESS / PARTIAL / DECLINED + per-feature report). Proposed
+  order: (1) harness topology assertions (genus/Euler/voids — would have
+  auto-caught both Funnel_Cake findings), (2) per-run fidelity report
+  JSON, (3) driver CLI. No commitment yet (§7 #13).
+- **Fixture-suite runtime question OPENED (2026-12-25 evening):** Dustin
+  asked whether the ~28-min suite can be faster. Investigation facts so
+  far + plan: §7 #11. test_fixtures.py untouched; nothing implemented.
 
 ## 7. Open items / next steps
 
@@ -420,6 +459,41 @@ source to run deviation checks — JSONs are not valid across source edits.
     §7 #10 QUEUE COMPLETE — remaining open items all need Dustin (#1 user
     shapes, #4 fillet policy incl. Q5, #7 flat-block fill design, #8
     analytic-STEP path).
+11. **Fixture-suite runtime (Dustin asked 2026-12-25 evening — OPEN):**
+   full suite ~28 min, fully serial loop; host has 32 cores / 93 GB RAM.
+   Findings so far: (a) the STL section is 45 independent (shape, level)
+   tasks + the STEP section 15 — embarrassingly parallel; (b) BLAS is
+   deliberately pinned to 1 thread per process (test_fixtures.py header:
+   64-thread OpenBLAS on this host oversubscribes → 5–48× slowdowns, once
+   a full deadlock), so the safe parallel shape is N worker PROCESSES ×
+   1 BLAS thread each — never threads; (c) hinge/planes/reconstruct/
+   assemble/stl_io carry no lru_cache or mutable module state →
+   process-pool safe; (d) per-task cost suspects, likely order:
+   assemble.assemble_main (OCC fuzzy booleans), cq.importers.importStep
+   ×2/task (OCC STEP import is slow), hinge.main, reconstruct.main. Next
+   steps: (1) measure the per-stage breakdown (probe script in
+   /tmp/opencode — don't guess); (2) evaluate a process pool (workers
+   ~12–16; deterministic printed order; failures collected via return
+   values; per-task /tmp paths already unique); (3) implement ONLY if the
+   suite stays GREEN ("ALL FIXTURE TESTS PASSED") and wall time drops
+   materially; report before/after in the commit. Do NOT weaken assertions
+   or skip levels to go faster.
+12. **Funnel_Cake — PAUSED pending Dustin/Grok (2026-12-25 evening):**
+   outputs staged in out/ (§6 bullet above); Dustin verifying himself;
+   external fixes (Grok) in flight; he DECLINED the manifest pin +
+   pipeline extension "for the moment." Do not modify reconstruct/assemble
+   or register a Funnel_Cake fixture until Dustin says so. Unresolved
+   details if resumed: the z=26..48 [35,37.5] section band (centroid
+   offset (+0.7,−3.2)) was never explained; and clarify Dustin's "chamfers
+   and fillets caused blank spaces between layers" remark — Funnel_Cake
+   has no chamfers/fillets, so it's unclear which artifact he viewed. If
+   he later wants a volume-exact path, the backend gap is a stepped/tiered
+   solid of revolution (stacked coaxial tier cylinders − holes).
+13. **Human workflow / driver design (proposed 2026-12-25 evening, no
+   commitment):** see §6 bullet — 3-step plan (harness topology
+   assertions → per-run fidelity report JSON → `cadrev file.stl` driver
+   with SUCCESS/PARTIAL/DECLINED semantics). Awaiting Dustin's go-ahead;
+   do not start without it.
 
 ## 8. Gotchas
 
@@ -444,6 +518,12 @@ source to run deviation checks — JSONs are not valid across source edits.
   prefix space; exact-match edits must use the file's actual indent (this
   cost an hour on 2026-12-25; verify with `od`/`cmp` if an edit mysteriously
   fails).
+- trimesh `m.section()` returns boundary LOOPS only (no filled area): one
+  entity with r_min==r_max = a single centred circle (solid disc there);
+  two radii or an off-centre centroid = off-axis features. (This misread
+  Funnel_Cake's z=26..48 band initially.)
+- `out/` is git-ignored (.gitignore:10): the staging place for artifacts
+  awaiting Dustin's verification — nothing in it ever gets committed.
 
 ## 9. Overnight continuation protocol (2026-12-25)
 
