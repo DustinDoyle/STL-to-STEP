@@ -26,7 +26,29 @@ geomType histogram: faceted/mesh-in-STEP inputs are flagged, because their
 "analytic" rebuilds are fits to a mesh approximation, not exact geometry.
 
 Usage:
-  python reconstruct.py cyl.json [plane.json ...] [-o out.step] [--full-span 350]
+  python reconstruct.py cyl.json [plane.json ...] [cones.json ...] [-o out.step] [--full-span 350]
+  python reconstruct.py --route cyl.json [plane.json ...] [-o out.step]
+
+Routing (choose_route / route_main, opt-in):
+  This additive rebuild compounds disjoint primitives, so a hole is rebuilt
+  as the hole-wall cylinder instead of being cut out of the body.  Parts
+  with holes are accurate on assemble.py's subtractive path (base box or
+  boss cylinder minus the hole/fillet tools).  The routing rule is:
+    * "assemble"    when any cylinder patch is a hole
+    * "reconstruct" when no hole is detected (additive primitives)
+  A cylinder patch is a hole when it already carries feature_class "hole"
+  (feature_classify.py), otherwise when assemble.classify_patch labels it
+  "hole" (full-circle cylinder whose source normals point toward the axis).
+  If the source cannot be re-opened and the patch has no feature_class,
+  it is not counted as a hole.
+  main() stays additive unless auto_route=True, so existing callers
+  (test_fixtures.py calls reconstruct.main on plate_holes and twobody_cyl
+  and checks the additive cylinder-sum volume) are unchanged.  CLI --route
+  and route_main(json_paths, out_path=...) apply the rule.
+
+cone_fit.py JSON (a "cones" list) may be passed alongside or instead of the
+hinge/planes patch JSON. Each cone is rebuilt as a cone or frustum solid
+along its fitted axis and axial span.
 
 face_ids in the JSON index the source STEP's importStep face order; the
 deviation check re-opens the source and relies on that order being stable
@@ -51,9 +73,19 @@ def load_patches(paths):
             doc = json.load(fh)
         if doc.get("schema") != 1:
             raise ValueError(f"unexpected schema in {p}: {doc.get('schema')}")
-        for pt in doc["patches"]:
-            pt["_source"] = doc["source"]
-            patches.append(pt)
+        # hinge.py / planes.py write "patches"; cone_fit.py writes "cones".
+        if "patches" in doc:
+            for pt in doc["patches"]:
+                pt["_source"] = doc["source"]
+                patches.append(pt)
+        if "cones" in doc:
+            for c in doc["cones"]:
+                c = dict(c)
+                c["_source"] = doc["source"]
+                c.setdefault("type", "cone")
+                patches.append(c)
+        if "patches" not in doc and "cones" not in doc:
+            raise KeyError(f"{p}: missing 'patches' (and no 'cones')")
     return patches
 
 
@@ -86,6 +118,44 @@ def build_cylinder(pt, full_span=350.0):
     if isinstance(solid, cq.Compound):
         solid = solid.Solids()[0]
     return solid, "sector"
+
+
+# ---------- cone patches ----------
+
+_CONE_R_EPS = 1e-7
+
+
+def build_cone(pt):
+    """One cone_fit dict -> cq.Solid cone or frustum.
+
+    axial_span is measured from the on-axis ``point`` along ``axis``.
+    radius_start belongs to axial_span[0], radius_end to axial_span[1].
+    Radii smaller than 1e-7 (including a fitted apex slightly below zero)
+    are clamped to 0 so OCCT can build a full cone. Equal positive radii
+    fall back to a cylinder; OCCT MakeCone requires R1 != R2.
+    """
+    import cadquery as cq
+    a = np.asarray(pt["axis"], float)
+    a = a / np.linalg.norm(a)
+    t0, t1 = (float(x) for x in pt["axial_span"])
+    r0 = abs(float(pt["radius_start"]))
+    r1 = abs(float(pt["radius_end"]))
+    if t1 < t0:
+        t0, t1 = t1, t0
+        r0, r1 = r1, r0
+    h = t1 - t0
+    if h <= 1e-9:
+        raise ValueError(f"cone axial span is degenerate: {pt['axial_span']}")
+    if r0 < _CONE_R_EPS:
+        r0 = 0.0
+    if r1 < _CONE_R_EPS:
+        r1 = 0.0
+    if r0 == 0.0 and r1 == 0.0:
+        raise ValueError("cone has zero radius at both ends")
+    base = np.asarray(pt["point"], float) + a * t0
+    if abs(r0 - r1) <= _CONE_R_EPS:
+        return cq.Solid.makeCylinder(max(r0, r1), h, cq.Vector(*base), cq.Vector(*a), 360.0)
+    return cq.Solid.makeCone(r0, r1, h, cq.Vector(*base), cq.Vector(*a), 360.0)
 
 
 # ---------- plane patches -> axis-aligned boxes ----------
@@ -220,7 +290,21 @@ def deviation_report(patches, source_cache):
         if not pts:
             continue
         P = np.asarray(pts, float)
-        if p["type"] == "cylinder":
+        if p["type"] == "cone":
+            a = np.asarray(p["axis"], float); a /= np.linalg.norm(a)
+            d = P - np.asarray(p["point"], float)
+            tt = d @ a
+            radial = np.linalg.norm(d - np.outer(tt, a), axis=1)
+            t0, t1 = (float(x) for x in p["axial_span"])
+            rs, re = float(p["radius_start"]), float(p["radius_end"])
+            if abs(t1 - t0) > 1e-12:
+                r_exp = rs + (re - rs) * (tt - t0) / (t1 - t0)
+            else:
+                r_exp = np.full_like(tt, rs)
+            dev = np.abs(radial - np.abs(r_exp))
+            cyl_dev.append((float(dev.max()), float(np.sqrt((dev ** 2).mean())),
+                            len(fids), float(max(abs(rs), abs(re)))))
+        elif p["type"] == "cylinder":
             a = np.asarray(p["axis"], float); a /= np.linalg.norm(a)
             d = P - np.asarray(p["point"], float)
             radial = np.linalg.norm(d - np.outer(d @ a, a), axis=1)
@@ -234,17 +318,101 @@ def deviation_report(patches, source_cache):
     return cyl_dev, pln_dev, covered
 
 
+
+# ---------- routing: holes -> assemble, primitives -> reconstruct ----------
+
+def _hole_label(pt, faces_cache):
+    """-> True when cylinder patch pt is a hole.
+
+    Prefers an existing feature_class tag.  Otherwise uses
+    assemble.classify_patch, which reads the patch's source faces.
+    """
+    fc = pt.get("feature_class")
+    if fc is not None:
+        return fc == "hole"
+    src = pt.get("_source")
+    if not src:
+        return False
+    if src not in faces_cache:
+        try:
+            import stl_io
+            faces_cache[src] = stl_io.load_faces(src)
+        except Exception:
+            faces_cache[src] = None
+    faces = faces_cache[src]
+    if faces is None:
+        return False
+    import assemble
+    try:
+        return assemble.classify_patch(pt, faces) == "hole"
+    except Exception:
+        return False
+
+
+def choose_route(json_paths):
+    """Decide the reconstruction route for segmentation JSON files.
+
+    Rule: "assemble" (subtractive base body minus features) when any
+    cylinder patch is a hole; "reconstruct" (additive primitives)
+    otherwise.  See the module docstring for how a hole is recognized.
+
+    Returns {"route", "reason", "holes", "cylinders", "patches"}.
+    """
+    if isinstance(json_paths, (str, os.PathLike)):
+        json_paths = [json_paths]
+    patches = load_patches(list(json_paths))
+    cyls = [p for p in patches if p.get("type", "cylinder") == "cylinder"]
+    cache = {}
+    holes = sum(1 for p in cyls if _hole_label(p, cache))
+    if holes:
+        route = "assemble"
+        reason = f"{holes} hole cylinder patch(es) -> subtractive assemble"
+    else:
+        route = "reconstruct"
+        reason = "no hole features -> additive reconstruct"
+    return {
+        "route": route,
+        "reason": reason,
+        "holes": holes,
+        "cylinders": len(cyls),
+        "patches": len(patches),
+    }
+
+
+def route_main(json_paths, out_path="reconstructed.step", full_span=350.0,
+               axis_tol=0.999):
+    """Apply choose_route, then assemble.assemble_main or main.
+
+    Prints the chosen route.  Returns the decision dict.
+    """
+    decision = choose_route(json_paths)
+    print(f"route: {decision['route']} ({decision['reason']})")
+    if decision["route"] == "assemble":
+        import assemble
+        assemble.assemble_main(json_paths, out_path=out_path)
+    else:
+        main(json_paths, out_path, full_span, axis_tol, auto_route=False)
+    return decision
+
+
 # ---------- main ----------
 
-def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.999):
+def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.999,
+         auto_route=False):
     import cadquery as cq
     from OCP.GProp import GProp_GProps
     from OCP.BRepGProp import BRepGProp
 
+    # Default False: callers that check the additive result stay additive.
+    if auto_route:
+        return route_main(json_paths, out_path, full_span, axis_tol)
+
     patches = load_patches(json_paths)
     cyl = [p for p in patches if p["type"] == "cylinder"]
     pln = [p for p in patches if p["type"] == "plane"]
-    print(f"loaded {len(patches)} patches: {len(cyl)} cylinder, {len(pln)} plane")
+    cones = [p for p in patches if p["type"] == "cone"]
+    extra = f", {len(cones)} cone" if cones else ""
+    print(f"loaded {len(patches)} patches: {len(cyl)} cylinder, {len(pln)} plane{extra}")
 
     solids = []
     for pt in cyl:
@@ -252,6 +420,12 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
         solids.append(sol)
         print(f"  cylinder R={pt['radius']:.4f} span={pt['angle_span_deg']:.1f}deg "
               f"h={abs(pt['axial_span'][1]-pt['axial_span'][0]):.3f} -> {kind} solid "
+              f"(vol={sol.Volume():.4f})")
+    for pt in cones:
+        sol = build_cone(pt)
+        solids.append(sol)
+        print(f"  cone r=[{float(pt['radius_start']):.4f},{float(pt['radius_end']):.4f}] "
+              f"h={abs(pt['axial_span'][1]-pt['axial_span'][0]):.3f} -> cone solid "
               f"(vol={sol.Volume():.4f})")
     # per-source solid volumes for the box volume cross-check (same
     # file+OCP-version determinism contract as the face_ids order).
@@ -328,14 +502,20 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
 if __name__ == "__main__":
     args = sys.argv[1:]
     out_path, full_span, json_paths = "reconstructed.step", 350.0, []
+    auto_route = False
     i = 0
     while i < len(args):
         if args[i] == "-o":
             out_path = args[i + 1]; i += 2
         elif args[i] == "--full-span":
             full_span = float(args[i + 1]); i += 2
+        elif args[i] == "--route":
+            auto_route = True; i += 1
         else:
             json_paths.append(args[i]); i += 1
     if not json_paths:
         sys.exit(__doc__)
-    main(json_paths, out_path, full_span)
+    if auto_route:
+        route_main(json_paths, out_path, full_span)
+    else:
+        main(json_paths, out_path, full_span)

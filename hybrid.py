@@ -31,9 +31,13 @@ Simplification
 --------------
 trimesh quadric decimation goes through fast_simplification, which is
 called directly so the open boundary of an island can be preserved
-(preserve_border=True).  Tiny islands, and islands whose simplification
-fails or collapses, are kept at their original triangulation and the
-report says so.
+(preserve_border=True).  When fast_simplification is not installed, or
+its call fails or does not reduce the island, a pure-numpy vertex-
+clustering fallback (grid clustering, open-boundary vertices pinned)
+is tried instead.  Each island report records the backend that produced
+its triangulation: "fast_simplification", "numpy_fallback", or "kept".
+Tiny islands, and islands that neither backend reduces acceptably, are
+kept at their original triangulation and the report says so.
 
 Usage:
   python hybrid.py source.stl [-o out_dir] [--ratio 0.3] [--min-fam 20]
@@ -280,11 +284,135 @@ def _mesh_area(points, faces):
     return float(0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1).sum())
 
 
+def _boundary_vertices(faces):
+    """Vertex indices that lie on an open boundary edge."""
+    counts = defaultdict(int)
+    for f in np.asarray(faces, np.int64).reshape(-1, 3):
+        a, b, c = int(f[0]), int(f[1]), int(f[2])
+        for u, v in ((a, b), (b, c), (c, a)):
+            counts[(u, v) if u < v else (v, u)] += 1
+    out = set()
+    for (u, v), k in counts.items():
+        if k == 1:
+            out.add(u)
+            out.add(v)
+    return out
+
+
+def _cluster_vertices(points, faces, cell, pinned):
+    """One grid vertex-clustering pass.
+
+    Interior vertices that fall in the same cubic cell of side cell
+    are replaced by their average.  Vertices in pinned (open-boundary
+    vertices) are never merged, so boundary edges keep their endpoints.
+    Degenerate and duplicate triangles are dropped, and unused vertices
+    are removed.  Triangle winding follows the input.
+    """
+    pts = np.asarray(points, float)
+    origin = pts.min(axis=0)
+    keys = np.floor((pts - origin) / cell + 1e-9).astype(np.int64)
+    clusters = {}
+    members = []
+    remap = np.empty(len(pts), dtype=np.int64)
+    for i in range(len(pts)):
+        if i in pinned:
+            remap[i] = len(members)
+            members.append([i])
+            continue
+        k = (int(keys[i, 0]), int(keys[i, 1]), int(keys[i, 2]))
+        idx = clusters.get(k)
+        if idx is None:
+            idx = len(members)
+            clusters[k] = idx
+            members.append([])
+        members[idx].append(i)
+        remap[i] = idx
+    new_pts = np.asarray([pts[m].mean(axis=0) for m in members], float).reshape(-1, 3)
+
+    out_faces = []
+    seen = set()
+    for f in np.asarray(faces, np.int64).reshape(-1, 3):
+        a, b, c = int(remap[int(f[0])]), int(remap[int(f[1])]), int(remap[int(f[2])])
+        if a == b or b == c or c == a:
+            continue
+        key = tuple(sorted((a, b, c)))
+        if key in seen:
+            continue
+        seen.add(key)
+        out_faces.append((a, b, c))
+    if not out_faces:
+        return new_pts[:0], np.zeros((0, 3), dtype=np.int64)
+    sf = np.asarray(out_faces, dtype=np.int64)
+    used = np.unique(sf)
+    if len(used) != len(new_pts):
+        inv = np.full(len(new_pts), -1, dtype=np.int64)
+        inv[used] = np.arange(len(used))
+        new_pts = new_pts[used]
+        sf = inv[sf]
+    return new_pts, sf
+
+
+def numpy_fallback_decimate(points, faces, target):
+    """Pure-numpy decimator used when fast_simplification is unavailable
+    or fails.
+
+    Grid vertex clustering over a range of cell sizes.  Open-boundary
+    vertices are pinned first; if that cannot reduce the triangle count
+    (an island that is almost all boundary), clustering is retried with
+    no pins.  Among passes that strictly reduce the count, stay non-empty
+    and keep at least half the original area, the pass whose triangle
+    count is closest to target is returned as (points, faces).
+    Returns None when no pass qualifies.
+    """
+    pts = np.asarray(points, float)
+    fcs = np.asarray(faces, np.int64).reshape(-1, 3)
+    n = int(len(fcs))
+    if n == 0 or len(pts) == 0:
+        return None
+    diag = float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0)))
+    if not np.isfinite(diag) or diag <= 0:
+        return None
+    area0 = _mesh_area(pts, fcs)
+    pinned = _boundary_vertices(fcs)
+
+    def search(pin):
+        best = None
+        best_score = None
+        for frac in np.geomspace(1e-3, 0.75, 32):
+            sp, sf = _cluster_vertices(pts, fcs, diag * float(frac), pin)
+            m = int(len(sf))
+            if m == 0 or m >= n:
+                continue
+            area1 = _mesh_area(sp, sf)
+            if area0 > 0 and area1 < 0.5 * area0:
+                continue
+            score = abs(m - int(target))
+            if best is None or score < best_score:
+                best = (sp, sf)
+                best_score = score
+        return best
+
+    best = search(pinned)
+    if best is None and pinned:
+        best = search(set())
+    return best
+
+
+def _acceptable(points, faces, sp, sf):
+    area0 = _mesh_area(points, faces)
+    area1 = _mesh_area(sp, sf)
+    ok = not (len(sf) == 0 or len(sf) >= len(faces) or (area0 > 0 and area1 < 0.5 * area0))
+    return ok, area0, area1
+
+
 def simplify_island(points, faces, ratio=DEFAULT_RATIO):
     """Simplify one island toward ratio * face count, keeping its boundary.
 
-    Returns (points, faces, info).  Falls back to the original island when
-    the island is tiny or simplification fails or collapses it.
+    Returns (points, faces, info).  Uses fast_simplification when it is
+    importable and reduces the island; otherwise falls back to
+    numpy_fallback_decimate.  Falls back to the original island when the
+    island is tiny or neither backend reduces it acceptably.
+    info["backend"] is "fast_simplification", "numpy_fallback", or "kept".
     """
     n = int(len(faces))
     info = {
@@ -293,6 +421,7 @@ def simplify_island(points, faces, ratio=DEFAULT_RATIO):
         "simplified": False,
         "kept_original_reason": None,
         "method": None,
+        "backend": "kept",
     }
     if n <= MIN_SIMPLIFY_FACES:
         info["kept_original_reason"] = f"tiny island ({n} triangles)"
@@ -307,34 +436,66 @@ def simplify_island(points, faces, ratio=DEFAULT_RATIO):
         info["achieved_ratio"] = 1.0
         return points, faces, info
 
+    reasons = []
+    sp = sf = None
+    backend = None
     try:
         from fast_simplification import simplify
-        sp, sf = simplify(
+        cand_p, cand_f = simplify(
             np.asarray(points, float),
             np.asarray(faces, np.int32),
             target_count=target,
             preserve_border=True,
         )
-        sp = np.asarray(sp, float)
-        sf = np.asarray(sf, np.int64).reshape(-1, 3)
-        info["method"] = "fast_simplification quadric (preserve_border)"
+        cand_p = np.asarray(cand_p, float)
+        cand_f = np.asarray(cand_f, np.int64).reshape(-1, 3)
+        ok, _, _ = _acceptable(points, faces, cand_p, cand_f)
+        if ok:
+            sp, sf = cand_p, cand_f
+            backend = "fast_simplification"
+        else:
+            reasons.append(
+                f"fast_simplification collapsed or did not reduce the island "
+                f"({n} -> {len(cand_f)} triangles)")
     except Exception as exc:  # missing dependency or decimator failure
-        info["kept_original_reason"] = f"simplification failed: {type(exc).__name__}: {exc}"
+        reasons.append(f"fast_simplification failed: {type(exc).__name__}: {exc}")
+
+    if backend is None:
+        try:
+            fb = numpy_fallback_decimate(points, faces, target)
+        except Exception as exc:
+            fb = None
+            reasons.append(f"numpy_fallback failed: {type(exc).__name__}: {exc}")
+        if fb is not None:
+            cand_p, cand_f = fb
+            ok, _, _ = _acceptable(points, faces, cand_p, cand_f)
+            if ok:
+                sp, sf = cand_p, cand_f
+                backend = "numpy_fallback"
+            else:
+                reasons.append(
+                    f"numpy_fallback collapsed or did not reduce the island "
+                    f"({n} -> {len(cand_f)} triangles)")
+        elif not any(r.startswith("numpy_fallback failed") for r in reasons):
+            reasons.append("numpy_fallback did not reduce the island")
+
+    if backend is None:
+        info["kept_original_reason"] = "; ".join(reasons) or "simplification failed"
         info["faces_after"] = n
         info["achieved_ratio"] = 1.0
         return points, faces, info
 
     area0 = _mesh_area(points, faces)
     area1 = _mesh_area(sp, sf)
-    if len(sf) == 0 or len(sf) >= n or (area0 > 0 and area1 < 0.5 * area0):
-        info["kept_original_reason"] = (
-            f"simplification collapsed or did not reduce the island "
-            f"({n} -> {len(sf)} triangles)")
-        info["faces_after"] = n
-        info["achieved_ratio"] = 1.0
-        return points, faces, info
-
     info["simplified"] = True
+    info["backend"] = backend
+    info["method"] = (
+        "fast_simplification quadric (preserve_border)"
+        if backend == "fast_simplification"
+        else "numpy_fallback vertex clustering"
+    )
+    if reasons:
+        info["fallback_reason"] = "; ".join(reasons)
     info["faces_after"] = int(len(sf))
     info["achieved_ratio"] = float(len(sf) / n)
     info["area_before"] = area0

@@ -280,8 +280,12 @@ def build_fillet_tool(pt):
     h = abs(t1 - t0)
     base = np.asarray(pt["point"], float) + a * min(t0, t1)
     span = float(pt["angle_span_deg"])
-    if abs(span - 90.0) > 1e-3:
+    # Tessellation can report a quarter fillet a few hundredths off 90 deg
+    # (e.g. 89.9813). Accept within 0.5 deg and snap the profile to an exact
+    # quarter circle; spans genuinely far from 90 stay a loud rejection.
+    if abs(span - 90.0) > 0.5:
         raise ValueError(f"fillet tool: span {span:.4f} deg != 90 (unsupported)")
+    span = 90.0
     e1, e2 = perp_basis(a)
     t_start = np.radians(float(pt.get("angle_start_deg", 0.0)))
     u1 = np.cos(t_start) * e1 + np.sin(t_start) * e2
@@ -503,6 +507,13 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
             doc = json.load(fh)
         if doc.get("schema") != 1:
             raise ValueError(f"unexpected schema in {p}: {doc.get('schema')}")
+        # cone_fit.py documents carry "cones", not hinge "patches".
+        # Assembly does not build cones; ignore those files so a mixed
+        # input list does not crash. Hinge/planes docs still require patches.
+        if "patches" not in doc:
+            if "cones" in doc:
+                continue
+            raise KeyError(f"{p}: missing 'patches'")
         for pt in doc["patches"]:
             pt["_source"] = doc["source"]
             patches.append(pt)
