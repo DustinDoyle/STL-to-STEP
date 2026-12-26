@@ -74,7 +74,7 @@ def load_patches(paths):
         if doc.get("schema") != 1:
             raise ValueError(f"unexpected schema in {p}: {doc.get('schema')}")
         # hinge.py / planes.py write "patches"; cone_fit.py writes "cones";
-        # primitives.py writes "spheres" (and optional "tori").
+        # primitives.py writes "spheres" and "tori".
         if "patches" in doc:
             for pt in doc["patches"]:
                 pt["_source"] = doc["source"]
@@ -91,6 +91,12 @@ def load_patches(paths):
                 s["_source"] = doc["source"]
                 s.setdefault("type", "sphere")
                 patches.append(s)
+        if "tori" in doc:
+            for t in doc["tori"]:
+                t = dict(t)
+                t["_source"] = doc["source"]
+                t.setdefault("type", "torus")
+                patches.append(t)
         if not any(k in doc for k in ("patches", "cones", "spheres", "tori")):
             raise KeyError(f"{p}: missing 'patches' (and no 'cones'/'spheres')")
     return patches
@@ -177,6 +183,27 @@ def build_sphere(pt):
     if r <= 0:
         raise ValueError(f"sphere patch has non-positive radius: {r}")
     return cq.Solid(BRepPrimAPI_MakeSphere(gp_Pnt(float(c[0]), float(c[1]), float(c[2])), r).Solid())
+
+
+def build_torus(pt):
+    """One primitives.py torus dict -> cq.Solid full torus.
+
+    Partial major/minor patches are rebuilt as the full torus surface, the
+    same way a partial spherical cap is rebuilt as a full sphere.  The
+    deviation check still measures source vertices against that surface.
+    """
+    import cadquery as cq
+    c = np.asarray(pt["center"], float)
+    a = np.asarray(pt["axis"], float)
+    n = float(np.linalg.norm(a))
+    if n < 1e-12:
+        raise ValueError("torus patch has a degenerate axis")
+    a = a / n
+    R = float(pt["major_radius"])
+    r = float(pt["minor_radius"])
+    if R <= 0 or r <= 0:
+        raise ValueError(f"torus patch has non-positive radii: R={R}, r={r}")
+    return cq.Solid.makeTorus(R, r, cq.Vector(*c), cq.Vector(*a))
 
 
 def _bboxes_overlap(a, b, tol=1e-4):
@@ -380,6 +407,15 @@ def deviation_report(patches, source_cache):
             dev = np.abs(radial - np.abs(r_exp))
             cyl_dev.append((float(dev.max()), float(np.sqrt((dev ** 2).mean())),
                             len(fids), float(max(abs(rs), abs(re)))))
+        elif p["type"] == "torus":
+            a = np.asarray(p["axis"], float); a /= np.linalg.norm(a)
+            d = P - np.asarray(p["center"], float)
+            z = d @ a
+            rho = np.linalg.norm(d - np.outer(z, a), axis=1)
+            dev = np.abs(np.sqrt((rho - float(p["major_radius"])) ** 2 + z ** 2)
+                         - float(p["minor_radius"]))
+            cyl_dev.append((float(dev.max()), float(np.sqrt((dev ** 2).mean())),
+                            len(fids), float(p["minor_radius"])))
         elif p["type"] == "sphere":
             c = np.asarray(p["center"], float)
             dev = np.abs(np.linalg.norm(P - c, axis=1) - float(p["radius"]))
@@ -496,11 +532,14 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
     pln = [p for p in patches if p["type"] == "plane"]
     cones = [p for p in patches if p["type"] == "cone"]
     spheres = [p for p in patches if p["type"] == "sphere"]
+    tori = [p for p in patches if p["type"] == "torus"]
     extras = []
     if cones:
         extras.append(f"{len(cones)} cone")
     if spheres:
         extras.append(f"{len(spheres)} sphere")
+    if tori:
+        extras.append(f"{len(tori)} torus")
     extra = (", " + ", ".join(extras)) if extras else ""
     print(f"loaded {len(patches)} patches: {len(cyl)} cylinder, {len(pln)} plane{extra}")
 
@@ -524,6 +563,13 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
         print(f"  sphere center=({float(c[0]):.4f},{float(c[1]):.4f},{float(c[2]):.4f}) "
               f"R={float(pt['radius']):.4f} -> sphere solid "
               f"(vol={sol.Volume():.4f})")
+    for pt in tori:
+        sol = build_torus(pt)
+        solids.append(sol)
+        c = pt["center"]
+        print(f"  torus center=({float(c[0]):.4f},{float(c[1]):.4f},{float(c[2]):.4f}) "
+              f"R={float(pt['major_radius']):.4f} r={float(pt['minor_radius']):.4f} "
+              f"-> torus solid (vol={sol.Volume():.4f})")
     # per-source solid volumes for the box volume cross-check (same
     # file+OCP-version determinism contract as the face_ids order).
     # STL sources have no solids: the welded-mesh volume (divergence

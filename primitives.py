@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional sphere patch detection (and torus stub) for STEP and STL inputs.
+"""Optional sphere and torus patch detection for STEP and STL inputs.
 
 Default hinge.py / planes.py / reconstruct.py output is unchanged: this module
 is opt-in and writes a separate JSON consumed optionally by reconstruct.py.
@@ -19,8 +19,9 @@ Sphere detection:
 
 Torus detection:
   * Analytic STEP files: reads GeomAbs_Torus faces directly from the B-rep.
-  * Tessellated STL meshes: currently a stub returning []. See detect_tori()
-    for what remains for full mesh torus fitting.
+  * Tessellated STL meshes: doubly-curved seeds, linear revolution-axis
+    estimation, (rho, z) profile circle fit, Gauss-Newton refinement, and
+    connected growth with residual, support, and span gates.
 """
 import json
 import os
@@ -515,27 +516,457 @@ def detect_analytic_tori(path):
     return out
 
 
-def detect_tori(path):
-    """Torus patch detector: analytic STEP B-rep supported; STL mesh is a stub.
 
-    For analytic STEP inputs, reads GeomAbs_Torus faces directly (e.g. the
-    rim fillet on filleted_cyl.step).
 
-    For STL meshes, returns [] for now.
-    TODO for full mesh torus fitting:
-      1. Axis estimation: intersect face-normal lines (all torus surface
-         normals intersect the revolution axis) or cluster principal-curvature
-         directions / ring circle centers along candidate axes (similar to
-         cone_fit.candidate_axes).
-      2. Nonlinear (center, axis, major_radius R, minor_radius r) fit
-         minimizing sum((sqrt((rho - R)^2 + z^2) - r)^2) where rho is radial
-         distance from the axis and z is axial offset from center.
-      3. Support, normal-consistency, and non-degeneracy gates (R > 0, r > 0,
-         and reject spheres where R -> 0 and cylinders where r -> inf).
-      4. Partial-arc (u, v) span extraction and rim-fillet / elbow trimming
-         for shapes such as filleted_cyl.
+def _perp_basis(a):
+    a = np.asarray(a, float)
+    t = np.array([1.0, 0.0, 0.0]) if abs(a[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    e1 = np.cross(a, t)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(a, e1)
+    return e1, e2
+
+
+def _torus_residual(P, c, a, R, r):
+    d = P - c
+    z = d @ a
+    rho = np.linalg.norm(d - np.outer(z, a), axis=1)
+    return np.sqrt((rho - R) ** 2 + z ** 2) - r
+
+
+def _axis_candidates(P, Nn, limit=2):
+    """Linear revolution-axis estimates (Pottmann-Wallner / Plucker).
+
+    Each normal line p + t n of a surface of revolution meets the axis, so
+    [p x n, n] . [a, m] = 0 with m = c_axis x a.  Points are centered on the
+    patch centroid for stability.  Returns up to `limit` (point, axis)
+    pairs from the smallest singular values whose direction part is usable.
     """
-    return detect_analytic_tori(path)
+    mu = P.mean(axis=0)
+    X = P - mu
+    A = np.hstack([np.cross(X, Nn), Nn])
+    try:
+        _, _, vt = np.linalg.svd(A, full_matrices=False)
+    except np.linalg.LinAlgError:
+        return []
+    out = []
+    for k in range(vt.shape[0] - 1, -1, -1):
+        v = vt[k]
+        na = float(np.linalg.norm(v[:3]))
+        if na <= 1e-6:
+            continue
+        a = v[:3] / na
+        m = v[3:] / na
+        out.append((mu + np.cross(a, m), a))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _circle_fit_2d(rho, z):
+    """Kasa circle fit in the (rho, z) profile -> (R, z0, r) or None."""
+    A = np.column_stack([rho, z, np.ones_like(rho)])
+    b = rho * rho + z * z
+    try:
+        sol, *_ = np.linalg.lstsq(A, b, rcond=None)
+    except np.linalg.LinAlgError:
+        return None
+    R = float(sol[0] / 2.0)
+    z0 = float(sol[1] / 2.0)
+    r2 = float(sol[2] + R * R + z0 * z0)
+    if not np.isfinite(r2) or r2 <= 1e-16:
+        return None
+    return R, z0, float(np.sqrt(r2))
+
+
+def _refine_torus(P, c, a, R, r, iters=30):
+    """Damped Gauss-Newton fit of (center, axis, R, r) to mesh vertices.
+
+    Parameters: 3 center shifts, 2 axis tilts in the tangent plane, R, r.
+    """
+    c = np.asarray(c, float).copy()
+    a = np.asarray(a, float).copy()
+    a /= np.linalg.norm(a)
+    R = float(R)
+    r = float(abs(r))
+    lam = 1e-3
+    scale = max(1.0, float(np.linalg.norm(P.max(axis=0) - P.min(axis=0))))
+    eps = 1e-6 * scale
+    for _ in range(iters):
+        f = _torus_residual(P, c, a, R, r)
+        e1, e2 = _perp_basis(a)
+        cols = []
+        for k in range(3):
+            dc = np.zeros(3)
+            dc[k] = eps
+            cols.append((_torus_residual(P, c + dc, a, R, r)
+                         - _torus_residual(P, c - dc, a, R, r)) / (2.0 * eps))
+        for e in (e1, e2):
+            ap = a + eps * e
+            ap /= np.linalg.norm(ap)
+            am = a - eps * e
+            am /= np.linalg.norm(am)
+            cols.append((_torus_residual(P, c, ap, R, r)
+                         - _torus_residual(P, c, am, R, r)) / (2.0 * eps))
+        cols.append((_torus_residual(P, c, a, R + eps, r)
+                     - _torus_residual(P, c, a, R - eps, r)) / (2.0 * eps))
+        cols.append(-np.ones(len(P)))
+        J = np.column_stack(cols)
+        H = J.T @ J
+        g = J.T @ f
+        try:
+            step = np.linalg.solve(H + lam * np.diag(np.abs(np.diag(H)) + 1e-12), -g)
+        except np.linalg.LinAlgError:
+            break
+        if not np.all(np.isfinite(step)):
+            break
+        r2 = r + float(step[6])
+        if r2 <= 1e-9:
+            lam *= 5.0
+            if lam > 1e10:
+                break
+            continue
+        c2 = c + step[:3]
+        a2 = a + step[3] * e1 + step[4] * e2
+        a2 /= np.linalg.norm(a2)
+        R2 = R + float(step[5])
+        f2 = _torus_residual(P, c2, a2, R2, r2)
+        if np.sum(f2 ** 2) <= np.sum(f ** 2) * (1.0 + 1e-12):
+            c, a, R, r = c2, a2, R2, r2
+            lam = max(lam / 3.0, 1e-12)
+            if float(np.linalg.norm(step)) <= 1e-11 * scale:
+                break
+        else:
+            lam *= 5.0
+            if lam > 1e10:
+                break
+    f = np.abs(_torus_residual(P, c, a, R, r))
+    rms = float(np.sqrt(np.mean(f ** 2)))
+    return c, a, float(R), float(r), rms, float(f.max())
+
+
+def _angular_span_deg(ang):
+    """Covered angular span in degrees (360 minus the largest circular gap)."""
+    ang = np.sort(np.mod(np.asarray(ang, float), 2.0 * np.pi))
+    if len(ang) < 2:
+        return 0.0
+    gaps = np.diff(ang)
+    wrap = float(ang[0] + 2.0 * np.pi - ang[-1])
+    gap = max(float(gaps.max()) if len(gaps) else 0.0, wrap)
+    return float(np.degrees(2.0 * np.pi - gap))
+
+
+def _torus_spans(P, c, a, R):
+    e1, e2 = _perp_basis(a)
+    d = P - c
+    z = d @ a
+    perp = d - np.outer(z, a)
+    rho = np.linalg.norm(perp, axis=1)
+    major = np.arctan2(perp @ e2, perp @ e1)
+    minor = np.arctan2(z, rho - R)
+    return _angular_span_deg(major), _angular_span_deg(minor)
+
+
+def _profile_clusters(P, c, a, tol):
+    """Number of distinct (rho, z) profile locations."""
+    d = P - c
+    z = d @ a
+    rho = np.linalg.norm(d - np.outer(z, a), axis=1)
+    pts = np.column_stack([rho, z])
+    used = np.zeros(len(pts), dtype=bool)
+    n = 0
+    for i in range(len(pts)):
+        if used[i]:
+            continue
+        n += 1
+        used |= np.linalg.norm(pts - pts[i], axis=1) <= tol
+    return n
+
+
+def _torus_eligible(c, a, R, r, sign, N, C, tri_vids, vxyz, v_tol, c_tol, ncos):
+    d = vxyz - c
+    z = d @ a
+    rho = np.linalg.norm(d - np.outer(z, a), axis=1)
+    q = np.sqrt((rho - R) ** 2 + z ** 2)
+    vok = np.abs(q - r) <= v_tol
+    ok = vok[tri_vids[:, 0]] & vok[tri_vids[:, 1]] & vok[tri_vids[:, 2]]
+    dc = C - c
+    zc = dc @ a
+    pc = dc - np.outer(zc, a)
+    rhoc = np.linalg.norm(pc, axis=1)
+    qc = np.sqrt((rhoc - R) ** 2 + zc ** 2)
+    # Face centroids of a coarse tessellation sit inside the surface, so the
+    # centroid gate is looser than the vertex gate. It still drops faces whose
+    # vertices lie on the torus only because they share a boundary circle.
+    ok &= np.abs(qc - r) <= c_tol
+    idx = np.flatnonzero(ok)
+    res = np.zeros(len(N), dtype=bool)
+    if len(idx) == 0:
+        return res
+    rh = rhoc[idx]
+    ur = np.zeros_like(pc[idx])
+    good = rh > 1e-12
+    ur[good] = pc[idx][good] / rh[good, None]
+    nt = (pc[idx] - R * ur) + np.outer(zc[idx], a)
+    nn = np.linalg.norm(nt, axis=1)
+    good2 = nn > 1e-12
+    if np.any(good2):
+        ii = idx[good2]
+        nt = nt[good2] / nn[good2, None]
+        nd = np.einsum("ij,ij->i", N[ii], nt)
+        res[ii] = (sign * nd) >= ncos
+    return res
+
+
+def _torus_orientation_sign(seed, c, a, R, N, C):
+    dc = C[seed] - c
+    z = float(dc @ a)
+    pc = dc - z * a
+    rh = float(np.linalg.norm(pc))
+    if rh < 1e-12:
+        return None
+    ur = pc / rh
+    nt = (pc - R * ur) + z * a
+    nn = float(np.linalg.norm(nt))
+    if nn < 1e-12:
+        return None
+    nd = float(np.dot(N[seed], nt / nn))
+    if abs(nd) < 0.70:
+        return None
+    return 1.0 if nd >= 0.0 else -1.0
+
+
+def detect_mesh_tori(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=8,
+                     min_verts=12, min_interior_verts=1, min_profile_rings=3,
+                     min_span_deg=15.0, normal_cos_tol=0.90, max_seeds=400,
+                     sphere_face_ids=None):
+    """Detect toroidal patches on a triangulated mesh.
+
+    Seeds come from doubly-curved 2-ring neighborhoods.  The revolution axis
+    is estimated linearly from face-normal lines, the (rho, z) profile is
+    circle-fitted, and (center, axis, R, r) is refined by damped Gauss-Newton.
+    Local neighborhoods of a coarse torus often do not constrain the axis, so
+    several neighborhood depths and the two best linear axis candidates are
+    tried and the lowest relative residual is kept.  The connected component
+    is then grown under vertex, centroid, and analytic-normal gates.
+
+    Acceptance requires R > 0, r > 0, R/r >= 0.05 (rejects spheres), a bounded
+    minor radius, rel_residual <= max_rel_resid, enough faces/vertices,
+    at least one interior vertex, at least 3 distinct profile rings (rejects
+    a cylindrical wall sampled on only two circles), and minor/major spans
+    of at least min_span_deg.  min_verts defaults to 12 rather than 8: a
+    7-parameter torus can interpolate an 8-vertex ellipsoid pole cap
+    (football_b10_a30 coarse) with a near-zero residual.
+    """
+    n_faces = len(N)
+    if n_faces < min_faces:
+        return []
+    if not all(len(ids) == 3 for ids in vids):
+        return []
+    tri_vids = np.asarray(vids, dtype=np.int64)
+    E = hinge.adjacency(vids)
+    if len(E) == 0:
+        return []
+    adj = _build_adj(n_faces, E)
+    sph = np.zeros(n_faces, dtype=bool)
+    if sphere_face_ids:
+        for fid in sphere_face_ids:
+            if 0 <= int(fid) < n_faces:
+                sph[int(fid)] = True
+
+    v_faces = [[] for _ in range(len(vxyz))]
+    for fi in range(n_faces):
+        for v in tri_vids[fi]:
+            v_faces[int(v)].append(fi)
+
+    seeds = []
+    for f in range(n_faces):
+        if sph[f]:
+            continue
+        ring = _k_ring(f, adj, depth=2)
+        if len(ring) < 4:
+            continue
+        Nf = N[ring]
+        dN = Nf - Nf.mean(axis=0)
+        wN = np.linalg.eigvalsh((dN.T @ dN) / float(len(Nf)))
+        if wN[2] < 1e-4 or wN[1] < 0.05 * wN[2]:
+            continue
+        seeds.append(f)
+    if not seeds:
+        return []
+    if len(seeds) > max_seeds:
+        step = len(seeds) / float(max_seeds)
+        seeds = [seeds[int(i * step)] for i in range(max_seeds)]
+
+    diag = float(np.linalg.norm(vxyz.max(axis=0) - vxyz.min(axis=0)))
+    claimed = np.zeros(n_faces, dtype=bool)
+    found = []
+
+    for s in seeds:
+        if claimed[s] or sph[s]:
+            continue
+        best = None
+        for depth in (2, 3, 4, 6):
+            ring = [f for f in _k_ring(s, adj, depth=depth) if not sph[f]]
+            if len(ring) < 6:
+                continue
+            rv = np.unique(tri_vids[ring].ravel())
+            if len(rv) < 6:
+                continue
+            P = vxyz[rv]
+            for cax, a0 in _axis_candidates(C[ring], N[ring]):
+                dd = P - cax
+                z = dd @ a0
+                rho = np.linalg.norm(dd - np.outer(z, a0), axis=1)
+                cf = _circle_fit_2d(rho, z)
+                if cf is None:
+                    continue
+                R0, z0, r0 = cf
+                center0 = cax + z0 * a0
+                c1, a1, R1, r1, rms1, _ = _refine_torus(P, center0, a0, R0, r0, iters=25)
+                if r1 <= 1e-8 or not np.isfinite(rms1):
+                    continue
+                rel1 = rms1 / r1
+                if best is None or rel1 < best[0]:
+                    best = (rel1, c1, a1, R1, r1)
+        if best is None or best[0] > max(20.0 * max_rel_resid, 2e-2):
+            continue
+        _, c, a, R, r = best
+        sign = _torus_orientation_sign(s, c, a, R, N, C)
+        if sign is None:
+            continue
+
+        v_tol = max(1e-5, max(4.0 * max_rel_resid, 2e-3) * abs(r))
+        c_tol = max(v_tol, 0.08 * abs(r))
+        elig = _torus_eligible(c, a, R, r, sign, N, C, tri_vids, vxyz,
+                               v_tol, c_tol, normal_cos_tol)
+        elig &= ~sph
+        comp = _grow_component(s, adj, elig)
+        if len(comp) < min_faces:
+            continue
+        cv = np.unique(tri_vids[comp].ravel())
+        if len(cv) < min_verts:
+            continue
+        c, a, R, r, rms, _ = _refine_torus(vxyz[cv], c, a, R, r, iters=40)
+
+        v_tol = max(1e-5, max(3.0 * max_rel_resid, 1.5e-3) * abs(r))
+        c_tol = max(v_tol, 0.08 * abs(r))
+        elig = _torus_eligible(c, a, R, r, sign, N, C, tri_vids, vxyz,
+                               v_tol, c_tol, normal_cos_tol)
+        elig &= ~sph
+        comp = _grow_component(s, adj, elig)
+        if len(comp) < min_faces:
+            continue
+        cv = np.unique(tri_vids[comp].ravel())
+        if len(cv) < min_verts:
+            continue
+        c, a, R, r, rms, max_err = _refine_torus(vxyz[cv], c, a, R, r, iters=40)
+        if r <= 1e-8 or R <= 0.0:
+            continue
+        rel = rms / r
+        if rel > max_rel_resid:
+            continue
+        if R / r < 0.05:
+            continue
+        if r > 1e4 * max(diag, 1e-9):
+            continue
+
+        comp_set = set(comp)
+        n_interior = sum(1 for v in cv if all(fi in comp_set for fi in v_faces[int(v)]))
+        if n_interior < min_interior_verts:
+            continue
+        if _profile_clusters(vxyz[cv], c, a, 1e-3 * max(r, 1.0)) < min_profile_rings:
+            continue
+        major_span, minor_span = _torus_spans(vxyz[cv], c, a, R)
+        if major_span < min_span_deg or minor_span < min_span_deg:
+            continue
+
+        axis = _canon_axis(a)
+        if axis is None:
+            continue
+        P = vxyz[cv]
+        bmin = P.min(axis=0)
+        bmax = P.max(axis=0)
+        claimed[comp] = True
+        found.append({
+            "type": "torus",
+            "center": [float(x) for x in c],
+            "axis": [float(x) for x in axis],
+            "major_radius": float(R),
+            "minor_radius": float(r),
+            "u_span_deg": float(major_span),
+            "v_span_deg": float(minor_span),
+            "major_span_deg": float(major_span),
+            "minor_span_deg": float(minor_span),
+            "full_major": bool(major_span >= 330.0),
+            "full_minor": bool(minor_span >= 330.0),
+            "n_faces": int(len(comp)),
+            "n_vertices": int(len(cv)),
+            "face_ids": [int(i) for i in comp],
+            "residual_rms": float(rms),
+            "rel_residual": float(rel),
+            "orientation": "convex" if sign > 0 else "concave",
+            "bbox": [float(bmin[0]), float(bmin[1]), float(bmin[2]),
+                     float(bmax[0]), float(bmax[1]), float(bmax[2])],
+            "source": "mesh",
+        })
+    return _dedup_tori(found)
+
+
+def _dedup_tori(found):
+    found = sorted(found, key=lambda t: (t["rel_residual"], -t["n_faces"]))
+    kept = []
+    for t in found:
+        c = np.asarray(t["center"], float)
+        a = np.asarray(t["axis"], float)
+        faces = set(t["face_ids"])
+        dup = False
+        for k in kept:
+            ck = np.asarray(k["center"], float)
+            ak = np.asarray(k["axis"], float)
+            scale = max(t["major_radius"] + t["minor_radius"],
+                        k["major_radius"] + k["minor_radius"], 1.0)
+            same = (np.linalg.norm(c - ck) <= 2e-2 * scale
+                    and abs(float(np.dot(a, ak))) >= 0.995
+                    and abs(t["major_radius"] - k["major_radius"]) <= 2e-2 * scale
+                    and abs(t["minor_radius"] - k["minor_radius"]) <= 2e-2 * scale)
+            overlap = len(faces & set(k["face_ids"]))
+            if same or overlap >= 0.5 * min(len(faces), len(k["face_ids"])):
+                dup = True
+                break
+        if not dup:
+            kept.append(t)
+    kept.sort(key=lambda t: (-t["n_faces"], -t["major_radius"]))
+    return kept
+
+
+def detect_tori(path, dec=6, max_rel_resid=1e-4, min_faces=8, min_verts=12):
+    """Torus patch detector for analytic STEP B-reps and tessellated STL meshes.
+
+    Analytic STEP inputs return GeomAbs_Torus faces directly (e.g. the rim
+    fillet on filleted_cyl.step).  Otherwise the mesh path estimates a
+    revolution axis from face normals, fits and refines a torus, and grows
+    the supporting face component.  Sphere faces detected on the same mesh
+    are excluded so spherical caps and corners are not re-labelled as tori.
+    """
+    analytic = detect_analytic_tori(path)
+    if analytic:
+        return analytic
+    N, C, vids, vxyz = hinge.load_faces(path, dec)
+    tri = sum(1 for ids in vids if len(ids) == 3)
+    if len(vids) == 0 or tri < max(1, int(0.8 * len(vids))):
+        return []
+    spheres = detect_mesh_spheres(N, C, vids, vxyz)
+    sphere_ids = []
+    for sp in spheres:
+        sphere_ids.extend(sp.get("face_ids", []))
+    return detect_mesh_tori(
+        N, C, vids, vxyz,
+        max_rel_resid=max_rel_resid,
+        min_faces=min_faces,
+        min_verts=min_verts,
+        sphere_face_ids=sphere_ids,
+    )
 
 
 def write_primitives_json(path_out, source, spheres, tori):
