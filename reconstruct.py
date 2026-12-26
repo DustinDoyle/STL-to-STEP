@@ -73,7 +73,8 @@ def load_patches(paths):
             doc = json.load(fh)
         if doc.get("schema") != 1:
             raise ValueError(f"unexpected schema in {p}: {doc.get('schema')}")
-        # hinge.py / planes.py write "patches"; cone_fit.py writes "cones".
+        # hinge.py / planes.py write "patches"; cone_fit.py writes "cones";
+        # primitives.py writes "spheres" (and optional "tori").
         if "patches" in doc:
             for pt in doc["patches"]:
                 pt["_source"] = doc["source"]
@@ -84,8 +85,14 @@ def load_patches(paths):
                 c["_source"] = doc["source"]
                 c.setdefault("type", "cone")
                 patches.append(c)
-        if "patches" not in doc and "cones" not in doc:
-            raise KeyError(f"{p}: missing 'patches' (and no 'cones')")
+        if "spheres" in doc:
+            for s in doc["spheres"]:
+                s = dict(s)
+                s["_source"] = doc["source"]
+                s.setdefault("type", "sphere")
+                patches.append(s)
+        if not any(k in doc for k in ("patches", "cones", "spheres", "tori")):
+            raise KeyError(f"{p}: missing 'patches' (and no 'cones'/'spheres')")
     return patches
 
 
@@ -158,6 +165,67 @@ def build_cone(pt):
     return cq.Solid.makeCone(r0, r1, h, cq.Vector(*base), cq.Vector(*a), 360.0)
 
 
+# ---------- sphere patches & optional solid fusion ----------
+
+def build_sphere(pt):
+    """One primitives.py sphere dict -> cq.Solid full sphere."""
+    import cadquery as cq
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
+    from OCP.gp import gp_Pnt
+    c = np.asarray(pt["center"], float)
+    r = float(pt["radius"])
+    if r <= 0:
+        raise ValueError(f"sphere patch has non-positive radius: {r}")
+    return cq.Solid(BRepPrimAPI_MakeSphere(gp_Pnt(float(c[0]), float(c[1]), float(c[2])), r).Solid())
+
+
+def _bboxes_overlap(a, b, tol=1e-4):
+    ba, bb = a.BoundingBox(), b.BoundingBox()
+    return (
+        ba.xmin <= bb.xmax + tol and bb.xmin <= ba.xmax + tol
+        and ba.ymin <= bb.ymax + tol and bb.ymin <= ba.ymax + tol
+        and ba.zmin <= bb.zmax + tol and bb.zmin <= ba.zmax + tol
+    )
+
+
+def fuse_solids(solids, tol=1e-4):
+    """Iteratively fuse touching/overlapping solids, verifying BRepCheck validity.
+
+    Disjoint solids stay separate. If a pairwise fuse produces an invalid or
+    non-manifold result, the pair is left unfused rather than corrupting output.
+    """
+    if len(solids) <= 1:
+        return list(solids)
+    import cadquery as cq
+    from OCP.BRepCheck import BRepCheck_Analyzer
+
+    pool = list(solids)
+    merged = True
+    while merged and len(pool) > 1:
+        merged = False
+        for i in range(len(pool)):
+            for j in range(i + 1, len(pool)):
+                if not _bboxes_overlap(pool[i], pool[j], tol=tol):
+                    continue
+                try:
+                    res = pool[i].fuse(pool[j])
+                    res_solids = (res.Solids() if isinstance(res, cq.Compound)
+                                  else [res])
+                    if len(res_solids) == 1:
+                        cand = res_solids[0]
+                        if (BRepCheck_Analyzer(cand.wrapped).IsValid()
+                                and check_manifold(cand) == 0):
+                            pool[i] = cand
+                            pool.pop(j)
+                            merged = True
+                            break
+                except Exception:
+                    continue
+            if merged:
+                break
+    return pool
+
+
 # ---------- plane patches -> axis-aligned boxes ----------
 
 def solid_group_key(p):
@@ -222,13 +290,21 @@ def check_manifold(shape):
     solids is only as watertight as its worst member, and per-solid counts
     say which primitive class is broken.
     """
+    from OCP.BRep import BRep_Tool
     from OCP.TopExp import TopExp
     from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
     from OCP.TopAbs import TopAbs_ShapeEnum
+    from OCP.TopoDS import TopoDS
     m = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(shape.wrapped, TopAbs_ShapeEnum.TopAbs_EDGE,
                                     TopAbs_ShapeEnum.TopAbs_FACE, m)
-    bad = sum(1 for i in range(1, m.Extent() + 1) if m.FindFromIndex(i).Extent() != 2)
+    bad = 0
+    for i in range(1, m.Extent() + 1):
+        edge = TopoDS.Edge_s(m.FindKey(i))
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        if m.FindFromIndex(i).Extent() != 2:
+            bad += 1
     return bad
 
 
@@ -304,6 +380,11 @@ def deviation_report(patches, source_cache):
             dev = np.abs(radial - np.abs(r_exp))
             cyl_dev.append((float(dev.max()), float(np.sqrt((dev ** 2).mean())),
                             len(fids), float(max(abs(rs), abs(re)))))
+        elif p["type"] == "sphere":
+            c = np.asarray(p["center"], float)
+            dev = np.abs(np.linalg.norm(P - c, axis=1) - float(p["radius"]))
+            cyl_dev.append((float(dev.max()), float(np.sqrt((dev ** 2).mean())),
+                            len(fids), float(p["radius"])))
         elif p["type"] == "cylinder":
             a = np.asarray(p["axis"], float); a /= np.linalg.norm(a)
             d = P - np.asarray(p["point"], float)
@@ -383,7 +464,7 @@ def choose_route(json_paths):
 
 
 def route_main(json_paths, out_path="reconstructed.step", full_span=350.0,
-               axis_tol=0.999):
+               axis_tol=0.999, fuse=False):
     """Apply choose_route, then assemble.assemble_main or main.
 
     Prints the chosen route.  Returns the decision dict.
@@ -394,27 +475,33 @@ def route_main(json_paths, out_path="reconstructed.step", full_span=350.0,
         import assemble
         assemble.assemble_main(json_paths, out_path=out_path)
     else:
-        main(json_paths, out_path, full_span, axis_tol, auto_route=False)
+        main(json_paths, out_path, full_span, axis_tol, auto_route=False, fuse=fuse)
     return decision
 
 
 # ---------- main ----------
 
 def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.999,
-         auto_route=False):
+         auto_route=False, fuse=False):
     import cadquery as cq
     from OCP.GProp import GProp_GProps
     from OCP.BRepGProp import BRepGProp
 
     # Default False: callers that check the additive result stay additive.
     if auto_route:
-        return route_main(json_paths, out_path, full_span, axis_tol)
+        return route_main(json_paths, out_path, full_span, axis_tol, fuse=fuse)
 
     patches = load_patches(json_paths)
     cyl = [p for p in patches if p["type"] == "cylinder"]
     pln = [p for p in patches if p["type"] == "plane"]
     cones = [p for p in patches if p["type"] == "cone"]
-    extra = f", {len(cones)} cone" if cones else ""
+    spheres = [p for p in patches if p["type"] == "sphere"]
+    extras = []
+    if cones:
+        extras.append(f"{len(cones)} cone")
+    if spheres:
+        extras.append(f"{len(spheres)} sphere")
+    extra = (", " + ", ".join(extras)) if extras else ""
     print(f"loaded {len(patches)} patches: {len(cyl)} cylinder, {len(pln)} plane{extra}")
 
     solids = []
@@ -429,6 +516,13 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
         solids.append(sol)
         print(f"  cone r=[{float(pt['radius_start']):.4f},{float(pt['radius_end']):.4f}] "
               f"h={abs(pt['axial_span'][1]-pt['axial_span'][0]):.3f} -> cone solid "
+              f"(vol={sol.Volume():.4f})")
+    for pt in spheres:
+        sol = build_sphere(pt)
+        solids.append(sol)
+        c = pt["center"]
+        print(f"  sphere center=({float(c[0]):.4f},{float(c[1]):.4f},{float(c[2]):.4f}) "
+              f"R={float(pt['radius']):.4f} -> sphere solid "
               f"(vol={sol.Volume():.4f})")
     # per-source solid volumes for the box volume cross-check (same
     # file+OCP-version determinism contract as the face_ids order).
@@ -471,6 +565,10 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
         print(f"\nSUMMARY: 0 solids reconstructed (cylinders={len(cyl)}, "
               f"boxes={n_box_solids}) -- NOTHING TO RECONSTRUCT, no output written")
         return
+    if fuse and len(solids) > 1:
+        before = len(solids)
+        solids = fuse_solids(solids)
+        print(f"  fused solids: {before} -> {len(solids)}")
     comp = cq.Compound.makeCompound(solids)
     cq.exporters.export(comp, out_path)
 
@@ -506,6 +604,7 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     out_path, full_span, json_paths = "reconstructed.step", 350.0, []
     auto_route = False
+    fuse = False
     i = 0
     while i < len(args):
         if args[i] == "-o":
@@ -514,11 +613,13 @@ if __name__ == "__main__":
             full_span = float(args[i + 1]); i += 2
         elif args[i] == "--route":
             auto_route = True; i += 1
+        elif args[i] == "--fuse":
+            fuse = True; i += 1
         else:
             json_paths.append(args[i]); i += 1
     if not json_paths:
         sys.exit(__doc__)
     if auto_route:
-        route_main(json_paths, out_path, full_span)
+        route_main(json_paths, out_path, full_span, fuse=fuse)
     else:
-        main(json_paths, out_path, full_span)
+        main(json_paths, out_path, full_span, fuse=fuse)

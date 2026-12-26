@@ -519,7 +519,7 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
         # Assembly does not build cones; ignore those files so a mixed
         # input list does not crash. Hinge/planes docs still require patches.
         if "patches" not in doc:
-            if "cones" in doc:
+            if "cones" in doc or "spheres" in doc or "tori" in doc:
                 continue
             raise KeyError(f"{p}: missing 'patches'")
         for pt in doc["patches"]:
