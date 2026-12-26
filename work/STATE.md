@@ -202,7 +202,10 @@ source to run deviation checks — JSONs are not valid across source edits.
   --filter CLI, crash-safe stl_task wrapper, largest-first scheduling,
   imap_unordered streaming, per-run tempdir) ADOPTED byte-identical as
   the local test_fixtures.py. First push = archive branch + force-
-  with-lease main.
+  with-lease main. DONE 2026-12-26: remote main = d8660c6 (local
+  canonical, upstream tracking set), archive/web-ui-history = b67c63f
+  (all 13 web-UI commits preserved). Suite GREEN against the adopted
+  runner: 76 OK / 0 FAIL, 457 s.
 - `tests/test_pipeline.py` (pytest, user-authored draft): **repaired 2026-12-24,
   12 passed / 1 skipped.** Fixes: syntax error line 38 (missing RHS on the
   descending-counts assert), cwd-fragile relative paths (now anchored to project
