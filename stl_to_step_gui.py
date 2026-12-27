@@ -26,6 +26,10 @@ except ImportError:
 # -----------------------------------------------------------------------------
 DEFAULT_CMD_TEMPLATE = 'python main.py "{input}" "{output}"'
 
+# UI preferences (batch-table column widths) persisted here between runs,
+# next to this script.  Git-ignored (see .gitignore).
+SETTINGS_PATH = Path(__file__).resolve().parent / "gui_settings.json"
+
 
 def unique_output_path(dest_dir: Path, stem: str, suffix: str = ".step") -> Path:
     candidate = dest_dir / f"{stem}{suffix}"
@@ -271,14 +275,19 @@ class STLToSTEPGui:
             # default window width (Dustin 2026-12-27); only "note"
             # stretches when the window is resized.
             "status": ("Status", 75),
-            "time_s": ("Time (s)", 60),
-            "in_kb": ("In (KB)", 60),
-            "out_kb": ("Out (KB)", 60),
+            "time_s": ("Time (s)", 65),
+            "in_kb": ("In (KB)", 65),
+            "out_kb": ("Out (KB)", 65),
             "exit": ("Exit", 40),
             "note": ("Output / Error Snippet", 400),
         }
+        saved = self._load_settings().get("col_widths", {})
         for col, (label, width) in headings.items():
             self.tree.heading(col, text=label)
+            try:
+                width = int(saved.get(col, width))
+            except (TypeError, ValueError):
+                pass
             self.tree.column(col, width=width,
                              anchor="w" if col in ("file", "note") else "center",
                              stretch=(col == "note"))
@@ -291,6 +300,21 @@ class STLToSTEPGui:
     # -------------------------------------------------------------------------
     # UI Handlers
     # -------------------------------------------------------------------------
+    def _load_settings(self) -> dict:
+        """User preferences (e.g. column widths); empty dict if absent/corrupt."""
+        try:
+            return json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save_settings(self):
+        try:
+            widths = {c: int(self.tree.column(c, "width")) for c in self.tree["columns"]}
+            SETTINGS_PATH.write_text(json.dumps({"col_widths": widths}, indent=2),
+                                     encoding="utf-8")
+        except (OSError, ValueError, tk.TclError) as exc:
+            self.status_var.set(f"Could not save window settings: {exc}")
+
     def _browse_cwd(self):
         d = filedialog.askdirectory(title="Select the folder containing main.py (repo root)")
         if d:
@@ -601,7 +625,9 @@ class STLToSTEPGui:
 
 def main():
     root = TkinterDnD.Tk() if HAS_DND else tk.Tk()
-    STLToSTEPGui(root)
+    app = STLToSTEPGui(root)
+    # Persist column widths on the normal close path (window X button).
+    root.protocol("WM_DELETE_WINDOW", lambda: (app._save_settings(), root.destroy()))
     root.mainloop()
 
 

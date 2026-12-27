@@ -8,7 +8,10 @@ __pycache__/
 
 # Scratch output / logs
 out/
+output_step/
 *.out
+# GUI user preferences (persisted batch-table column widths, 2026-12-27)
+gui_settings.json
 # profiling artifacts (hinge_fine.prof etc. — per Dustin 2026-12-26)
 *.prof
 .pytest_cache/

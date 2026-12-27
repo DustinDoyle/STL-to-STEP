@@ -30,6 +30,13 @@ works (standard file selection).
 
 Every config field also shows a hover tooltip explaining what it does.
 
+## Settings persistence
+
+Batch-table column widths are saved to `gui_settings.json` next to this
+script when the window closes normally, and reloaded on the next open
+(stdlib `json`, no extra dependencies; the file is git-ignored). A
+missing or corrupt file simply falls back to the built-in defaults.
+
 ## Status column ↔ exit codes
 
 `main.py` exit codes (defined at the top of `main.py`, one place to
