@@ -194,7 +194,11 @@ source to run deviation checks — JSONs are not valid across source edits.
   accept .step/.stp/.3mf, batch-table widths retuned (status/time/
   in/out/exit narrow 75/60/60/60/40, error-snippet 400 + stretch-only),
   Working-dir label/default → script folder (deterministic), hover
-  tooltips on every config field; GUI doc created (stl_to_step_gui.md).
+  tooltips on every config field; GUI doc created (stl_to_step_gui.md);
+  batch-table column widths persist between runs via gui_settings.json
+  (git-ignored); tkinterdnd2-less installs get an "Install
+  tkinterdnd2…" button with confirm dialog + background pip install
+  (verified live: tkinterdnd2 0.7.0 landed in .venv during testing).
   tests/test_pipeline.py 14/14 GREEN twice (pre-rebase and post-rebase
   onto upstream a7b6554). PUSHED 2026-12-27 per Dustin's request.
 - 2026-12-26/27: seed-floor fix cf81620 (Dustin) pulled and VERIFIED:

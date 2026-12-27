@@ -225,23 +225,37 @@ class STLToSTEPGui:
         out_frame.columnconfigure(1, weight=1)
 
         # --- Drop Zone & Queue Controls ---
+        drop_frame = ttk.Frame(self.root)
+        drop_frame.pack(fill="x", **pad)
         drop_text = (
             "Drag and drop .stl / .step / .3mf files here\n(or use 'Add Files…' below)"
             if HAS_DND
-            else "Install 'tkinterdnd2' for drag-and-drop\n(Use 'Add Files…' below for standard Windows file selection)"
+            else "Drag-and-drop unavailable — tkinterdnd2 is not installed\n"
+                 "(Use 'Add Files…' below, or click Install →)"
         )
         self.drop_label = ttk.Label(
-            self.root,
+            drop_frame,
             text=drop_text,
             anchor="center",
             relief="groove",
             padding=14,
         )
-        self.drop_label.pack(fill="x", **pad)
+        self.drop_label.pack(side="left", fill="x", expand=True)
 
         if HAS_DND:
             self.drop_label.drop_target_register(DND_FILES)
             self.drop_label.dnd_bind("<<Drop>>", self._on_drop)
+        else:
+            self.install_btn = ttk.Button(
+                drop_frame, text="Install tkinterdnd2…",
+                command=self._install_tkinterdnd2,
+            )
+            self.install_btn.pack(side="left", padx=(8, 0))
+            ToolTip(self.install_btn,
+                    "Downloads and installs the tkinterdnd2 package from\n"
+                    "PyPI into this app's Python environment, so the drop\n"
+                    "zone above accepts files. Requires internet; the app\n"
+                    "must be restarted afterwards.")
 
         btn_bar = ttk.Frame(self.root)
         btn_bar.pack(fill="x", padx=8, pady=2)
@@ -314,6 +328,63 @@ class STLToSTEPGui:
                                      encoding="utf-8")
         except (OSError, ValueError, tk.TclError) as exc:
             self.status_var.set(f"Could not save window settings: {exc}")
+
+    # --- optional drag-and-drop support (tkinterdnd2) ---
+    def _install_tkinterdnd2(self):
+        """Confirm, then pip-install tkinterdnd2 into this app's Python."""
+        if not messagebox.askyesno(
+            "Install tkinterdnd2?",
+            "This will run:\n\n"
+            f"    \"{sys.executable}\" -m pip install tkinterdnd2\n\n"
+            "What happens if you agree:\n"
+            "  • Downloads the tkinterdnd2 package from PyPI\n"
+            "    (an internet connection is required)\n"
+            "  • Installs it into the Python environment running this GUI\n"
+            "  • Changes nothing else in that environment\n"
+            "  • Drag-and-drop only becomes available after you\n"
+            "    restart this application\n\n"
+            "Install now?",
+            icon="question",
+            default=messagebox.YES,
+        ):
+            return
+        self.install_btn.config(state="disabled")
+        self.status_var.set("Installing tkinterdnd2… (needs an internet connection)")
+        threading.Thread(target=self._pip_install_worker, daemon=True).start()
+
+    def _pip_install_worker(self):
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "pip", "install", "tkinterdnd2"],
+                capture_output=True, text=True, timeout=300,
+            )
+            ok = proc.returncode == 0
+            detail = (proc.stderr or proc.stdout or "").strip()
+        except subprocess.TimeoutExpired:
+            ok, detail = False, "pip timed out after 300 s — check your connection and retry."
+        except Exception as exc:  # noqa: BLE001 — surface anything to the user
+            ok, detail = False, f"{type(exc).__name__}: {exc}"
+        self.root.after(0, lambda: self._pip_install_done(ok, detail))
+
+    def _pip_install_done(self, ok, detail):
+        self.install_btn.config(state="normal")
+        if ok:
+            self.status_var.set("tkinterdnd2 installed — restart the GUI to enable drag-and-drop.")
+            if messagebox.askyesno(
+                "Install complete",
+                "tkinterdnd2 was installed successfully.\n\n"
+                "Drag-and-drop will be available after you restart this\n"
+                "application.\n\nExit now to restart?",
+                icon="information",
+                default=messagebox.YES,
+            ):
+                self.root.destroy()
+        else:
+            self.status_var.set("tkinterdnd2 install failed (see error).")
+            messagebox.showerror(
+                "Install failed",
+                "pip install tkinterdnd2 failed:\n\n" + (detail[-2000:] or "(no output)"),
+            )
 
     def _browse_cwd(self):
         d = filedialog.askdirectory(title="Select the folder containing main.py (repo root)")

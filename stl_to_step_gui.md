@@ -11,9 +11,13 @@ Activate the venv, then from the repo root:
 python stl_to_step_gui.py
 ```
 
-Optional native drag-and-drop: `pip install tkinterdnd2`. Without it the
-drop zone explains how to install and the **Add Files…** button still
-works (standard file selection).
+Optional native drag-and-drop: the `tkinterdnd2` package. If it's not
+installed, the drop zone shows an **Install tkinterdnd2…** button —
+clicking it asks for confirmation (what will be installed, from PyPI,
+into this app's Python environment, restart required), then runs
+`pip install tkinterdnd2` in the background and offers to exit for the
+restart. Without drag-and-drop the **Add Files…** button still works
+(standard file selection).
 
 ## UI areas
 
@@ -72,7 +76,8 @@ reconstructable features is expected pipeline behavior, not a crash.
 
 - `python: can't open file '...main.py'` → Working dir doesn't point at
   the repo root (the folder containing `main.py`).
-- Drop zone says to install `tkinterdnd2` → drag-and-drop unavailable;
-  use **Add Files…**.
+- Drop zone says drag-and-drop unavailable → `tkinterdnd2` not
+  installed; click **Install tkinterdnd2…** next to it (or
+  `pip install tkinterdnd2` manually), then restart the GUI.
 - Rows stuck at `Queued` → a batch is already running (Run button is
   disabled until it finishes or is cancelled).
