@@ -15,14 +15,66 @@ def canon(n, prec=5):
     return tuple(r)
 
 
+_BBOX_OPS = None
+
+
 def face_bbox(f):
     """OCP-level bounding box of a face -> (xmin,ymin,zmin,xmax,ymax,zmax)."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    global _BBOX_OPS
+    if _BBOX_OPS is None:
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+        fn = getattr(BRepBndLib, "Add_s", None) or getattr(BRepBndLib, "Add")
+        _BBOX_OPS = (Bnd_Box, fn)
+    Bnd_Box, fn = _BBOX_OPS
     b = Bnd_Box()
-    fn = getattr(BRepBndLib, "Add_s", None) or getattr(BRepBndLib, "Add")
     fn(f.wrapped, b)
     return b.Get()
+
+
+class _FaceCache:
+    """Lazy, per-run cache of exact OCCT geometry, indexed by face order."""
+
+    def __init__(self, faces):
+        import stl_io
+        self.faces = faces
+        self._normal = stl_io._face_normal_xyz
+        self._area_center = stl_io._face_area_center
+        n = len(faces)
+        self.normals = [None] * n
+        self.props = [None] * n
+        self.bboxes = [None] * n
+
+    def normal(self, i):
+        v = self.normals[i]
+        if v is None:
+            f = self.faces[i]
+            try:
+                v = self._normal(f)
+            except Exception:
+                n = f.normalAt()
+                v = (n.x, n.y, n.z)
+            self.normals[i] = v
+        return v
+
+    def area_center(self, i):
+        """Area and centre from a single OCCT surface-properties query."""
+        v = self.props[i]
+        if v is None:
+            f = self.faces[i]
+            try:
+                v = self._area_center(f)
+            except Exception:
+                c = f.Center()
+                v = (val(f.Area), (c.x, c.y, c.z))
+            self.props[i] = v
+        return v
+
+    def bbox(self, i):
+        v = self.bboxes[i]
+        if v is None:
+            v = self.bboxes[i] = face_bbox(self.faces[i])
+        return v
 
 
 def face_solid_index(shape, faces):
@@ -108,12 +160,17 @@ def draft_angle_deg(n, near_vertical_deg=NEAR_VERTICAL_DEG):
     return float(tilt)
 
 
-def _cluster_normals_linear(items, angle_tol_deg):
+def _cluster_normals_linear(items, angle_tol_deg, *, _cache=None):
     """Original linear scan, used for small inputs and unusual tolerances."""
     import math
     cos_tol = math.cos(math.radians(angle_tol_deg))
-    order = sorted(range(len(items)),
-                   key=lambda k: (-float(val(items[k][1].Area)), items[k][0]))
+    if _cache is None:
+        order = sorted(range(len(items)),
+                       key=lambda k: (-float(val(items[k][1].Area)), items[k][0]))
+    else:
+        props = _cache.area_center
+        order = sorted(range(len(items)),
+                       key=lambda k: (-float(props(items[k][0])[0]), items[k][0]))
     clusters = []   # [seed_dir, [items], sum_dir]
     for k in order:
         it = items[k]
@@ -136,7 +193,7 @@ def _cluster_normals_linear(items, angle_tol_deg):
     return out
 
 
-def _cluster_normals(items, angle_tol_deg):
+def _cluster_normals(items, angle_tol_deg, *, _cache=None):
     """Group (index, face, normal) items whose canonical directions lie
     within angle_tol_deg of a cluster's seed direction.
 
@@ -147,19 +204,24 @@ def _cluster_normals(items, angle_tol_deg):
 
     import math
     if len(items) < 64 or not (0.0 <= angle_tol_deg <= 180.0):
-        return _cluster_normals_linear(items, angle_tol_deg)
+        return _cluster_normals_linear(items, angle_tol_deg, _cache=_cache)
     try:
         import numpy as np
         from scipy.spatial import cKDTree
     except ImportError:
-        return _cluster_normals_linear(items, angle_tol_deg)
+        return _cluster_normals_linear(items, angle_tol_deg, _cache=_cache)
 
     cos_tol = math.cos(math.radians(angle_tol_deg))
-    order = sorted(range(len(items)),
-                   key=lambda k: (-float(val(items[k][1].Area)), items[k][0]))
+    if _cache is None:
+        order = sorted(range(len(items)),
+                       key=lambda k: (-float(val(items[k][1].Area)), items[k][0]))
+    else:
+        props = _cache.area_center
+        order = sorted(range(len(items)),
+                       key=lambda k: (-float(props(items[k][0])[0]), items[k][0]))
     dirs = [_canon_dir(items[k][2]) for k in order]
     if not all(math.isfinite(c) for d in dirs for c in d):
-        return _cluster_normals_linear(items, angle_tol_deg)
+        return _cluster_normals_linear(items, angle_tol_deg, _cache=_cache)
 
     # Slightly enlarge the search radius; the original scalar dot product
     # below makes the final, bit-exact membership decision.
@@ -249,7 +311,7 @@ def _cluster_normals(items, angle_tol_deg):
 
 
 def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG,
-                  *, faces=None):
+                  *, faces=None, _cache=None):
     """Group faces by canonical normal, cluster plane offsets -> patch dicts.
 
     Strictly axis-aligned faces (dominant |n| >= AXIS_STRICT = 0.999) keep
@@ -283,12 +345,13 @@ def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG,
         s = cq.importers.importStep(path)
         faces = s.faces().vals()
         f2s = face_solid_index(s, faces)
+    if _cache is None or _cache.faces is not faces:
+        _cache = _FaceCache(faces)
     groups = defaultdict(list)
     relaxed = []
     for i, f in enumerate(faces):
         try:
-            n = f.normalAt()
-            nt = (n.x, n.y, n.z)
+            nt = _cache.normal(i)
         except Exception:
             groups[("ERR",)].append((i, f, (0.0, 0.0, 0.0)))
             continue
@@ -301,7 +364,7 @@ def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG,
 
     # relaxed path: angular clustering of the non-axis-aligned normals
     work = [(nrm, fl, None) for nrm, fl in groups.items()]
-    for k, (mean_dir, members) in enumerate(_cluster_normals(relaxed, angle_tol)):
+    for k, (mean_dir, members) in enumerate(_cluster_normals(relaxed, angle_tol, _cache=_cache)):
         work.append((("RELAXED", k), members, mean_dir))
 
     patches = []
@@ -323,8 +386,8 @@ def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG,
         # sorted then greedy-chained into clusters
         offs = []
         for i, f, _n in fl:
-            c = f.Center()
-            offs.append((float(nrm[0] * c.x + nrm[1] * c.y + nrm[2] * c.z), i, f))
+            cx, cy, cz = _cache.area_center(i)[1]
+            offs.append((float(nrm[0] * cx + nrm[1] * cy + nrm[2] * cz), i, f))
         offs.sort(key=lambda t: t[0])
         clusters, cur = [], [offs[0]]
         for prev, cur_item in zip(offs, offs[1:]):
@@ -342,9 +405,10 @@ def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG,
                 by_solid[f2s[fi]].append((o, fi, f))
             for sid, sub in by_solid.items():
                 o_mean = sum(o for o, _, _ in sub) / len(sub)
-                area = sum(val(f.Area) for _, _, f in sub)
-                bb = [min(face_bbox(f)[k] for _, _, f in sub) for k in range(3)] + \
-                     [max(face_bbox(f)[k] for _, _, f in sub) for k in range(3, 6)]
+                area = sum(_cache.area_center(fi)[0] for _, fi, _ in sub)
+                boxes = [_cache.bbox(fi) for _, fi, _ in sub]
+                bb = [min(b[k] for b in boxes) for k in range(3)] + \
+                     [max(b[k] for b in boxes) for k in range(3, 6)]
                 patch = {
                     "type": "plane",
                     "solid": int(sid),
@@ -367,12 +431,14 @@ def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG,
 def main(path, json_out=None):
     import stl_io
     faces = stl_io.load_faces(path)
+    cache = _FaceCache(faces)
     g = defaultdict(list)
-    for f in faces:
+    for i in range(len(faces)):
         try:
-            n = f.normalAt(); c = f.Center()
-            g[canon((n.x, n.y, n.z))].append(
-                (float(n.x*c.x + n.y*c.y + n.z*c.z), val(f.Area)))
+            nx, ny, nz = cache.normal(i)
+            area, (cx, cy, cz) = cache.area_center(i)
+            g[canon((nx, ny, nz))].append(
+                (float(nx*cx + ny*cy + nz*cz), area))
         except Exception:
             g[('ERR',)].append((0.0, 0.0))
 
@@ -396,7 +462,7 @@ def main(path, json_out=None):
 
     if json_out:
         if stl_io.is_stl(path):
-            patches, n_groups = plane_patches(path, faces=faces)
+            patches, n_groups = plane_patches(path, faces=faces, _cache=cache)
         else:
             patches, n_groups = plane_patches(path)
         if stl_io.is_stl(path):
