@@ -24,6 +24,8 @@ Exit codes -- one place to change (STATE.md 7):
   1  ERROR     crash / unreadable input / pipeline exception
   2  DECLINED  pipeline ran but produced no reconstructable solids
   3  USAGE     bad arguments or unsupported input extension
+  4  FIDELITY  output STEP written but differs significantly from input;
+               retained for inspection
 
 Flags:
   --min-fam N   minimum faces per hinge family.  Omitted -> density
@@ -31,6 +33,8 @@ Flags:
                 (matches the test_fixtures per-level policy: coarse 20,
                 medium/fine 50).  STEP sources always default to 50 --
                 a B-Rep face count is not a tessellation density.
+  --no-fidelity-check
+                skip the per-body volume, topology and surface comparison
 Reserved flags (accepted, ignored for now -- GUI design-brief
 placeholders; real knobs land later):
   --units U   --tolerance T   --schema S
@@ -52,6 +56,7 @@ EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_DECLINED = 2
 EXIT_USAGE = 3
+EXIT_FIDELITY = 4
 
 SUPPORTED_EXT = {".stl", ".step", ".stp", ".3mf"}
 RESERVED_FLAGS = ("--units", "--tolerance", "--schema")
@@ -94,6 +99,8 @@ def parse_args(argv):
                    help="minimum faces per hinge family (default: "
                         f"{MIN_FAM_COARSE} below {COARSE_FACE_THRESHOLD} "
                         f"input triangles, else {MIN_FAM_DEFAULT})")
+    p.add_argument("--no-fidelity-check", action="store_true",
+                   help="skip comparison of output solids with the input")
     for flag in RESERVED_FLAGS:
         p.add_argument(flag, default=None, metavar="V",
                        help="reserved, accepted and ignored for now")
@@ -111,7 +118,7 @@ def _count_patches(json_path):
         return 0
 
 
-def run(in_path, out_path, min_fam=None):
+def run(in_path, out_path, min_fam=None, fidelity_check=True):
     import hinge
     import planes
     import reconstruct
@@ -167,26 +174,35 @@ def run(in_path, out_path, min_fam=None):
         print(f"main: patches cylinders={n_cyl} planes={n_pln} -> route")
         reconstruct.route_main([hinge_json, planes_json], out_path=out_path)
 
-    # verify what landed: >= 1 solid, reportable volume
-    import cadquery as cq
-    if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
-        print(f"DECLINED: pipeline wrote no {out_path}")
-        return EXIT_DECLINED
-    solids = cq.importers.importStep(out_path).solids().vals()
-    if not solids:
-        os.remove(out_path)
-        print(f"DECLINED: {out_path} contains no solids")
-        return EXIT_DECLINED
-    vol = sum(s.Volume() for s in solids)
-    print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
-          f"solids={len(solids)} volume={vol:.4f}")
-    return EXIT_OK
+        # verify what landed: >= 1 solid, reportable volume
+        import cadquery as cq
+        if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
+            print(f"DECLINED: pipeline wrote no {out_path}")
+            return EXIT_DECLINED
+        solids = cq.importers.importStep(out_path).solids().vals()
+        if not solids:
+            os.remove(out_path)
+            print(f"DECLINED: {out_path} contains no solids")
+            return EXIT_DECLINED
+        vol = sum(s.Volume() for s in solids)
+        if fidelity_check:
+            import fidelity
+            if not fidelity.check(work, solids):
+                print(f"RESULT: FIDELITY_FAILED exit={EXIT_FIDELITY} in={in_path} "
+                      f"out={out_path} solids={len(solids)} volume={vol:.4f} "
+                      "(output retained for inspection)")
+                return EXIT_FIDELITY
+        print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
+              f"solids={len(solids)} volume={vol:.4f}")
+        return EXIT_OK
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     in_path, out_path, min_fam = parse_args(argv)
     try:
+        if "--no-fidelity-check" in argv:
+            return run(in_path, out_path, min_fam, fidelity_check=False)
         return run(in_path, out_path, min_fam)
     except SystemExit:
         raise
