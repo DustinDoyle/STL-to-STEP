@@ -129,16 +129,32 @@ def classify_patch(pt, faces):
     span = float(pt["angle_span_deg"])
     full = bool(pt.get("full_circle", False)) or span >= BOSS_MIN_SPAN_DEG
     dots = []
-    for i in pt["face_ids"]:
-        f = faces[i]
-        n = f.normalAt()
-        c = f.Center()
-        d = np.array([c.x, c.y, c.z]) - p0
-        rad = d - np.dot(d, a) * a
-        nr = np.linalg.norm(rad)
-        if nr > 1e-9:
-            dots.append(float(np.dot([n.x, n.y, n.z], rad / nr)))
-    concave = bool(dots) and float(np.mean(dots)) < 0.0
+    if isinstance(faces, stl_io.BinaryMesh):
+        fids = pt["face_ids"]
+        if len(fids):
+            idx = np.asarray(fids)
+            if idx.dtype.kind not in "iu":
+                # Preserve Python sequence indexing for other index types.
+                idx = np.array([range(len(faces))[i] for i in fids], dtype=np.int64)
+            d = faces.C[idx] - p0
+            rad = d - (d @ a)[:, None] * a
+            nr = np.linalg.norm(rad, axis=1)
+            mask = nr > 1e-9
+            radial = rad[mask] / nr[mask, None]
+            normals = faces.N[idx][mask]
+            dots = (normals[:, 0] * radial[:, 0] + normals[:, 1] * radial[:, 1]
+                    + normals[:, 2] * radial[:, 2])
+    else:
+        for i in pt["face_ids"]:
+            f = faces[i]
+            n = f.normalAt()
+            c = f.Center()
+            d = np.array([c.x, c.y, c.z]) - p0
+            rad = d - np.dot(d, a) * a
+            nr = np.linalg.norm(rad)
+            if nr > 1e-9:
+                dots.append(float(np.dot([n.x, n.y, n.z], rad / nr)))
+    concave = len(dots) > 0 and float(np.mean(dots)) < 0.0
     if full:
         return "hole" if concave else "boss"
     return "concave_fillet" if concave else "fillet"
@@ -152,6 +168,15 @@ def mesh_face_components(faces, dec=6):
     exactly this); stl_io._weld hands back raw file-order ids, which would
     make the keys winding-dependent and fragment the mesh.
     """
+    if isinstance(faces, stl_io.BinaryMesh):
+        if dec == faces.dec:
+            vids = faces.vids
+        else:
+            if faces.triangles is None:
+                raise ValueError("binary mesh does not retain triangles for rewelding")
+            _, ids = stl_io._weld_arrays(faces.triangles, dec)
+            vids = [np.array(sorted(set(row)), dtype=np.int64) for row in ids.tolist()]
+        return components(len(faces), adjacency(vids))
     V, fidx = stl_io._weld(faces, dec)
     vids = [np.array(sorted(set(ids)), dtype=np.int64) for ids in fidx]
     E = adjacency(vids)
@@ -925,6 +950,22 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None):
 
 def component_bboxes(faces, lab, n_comp):
     """-> {comp_id: (xmin,ymin,zmin,xmax,ymax,zmax)} of face groups."""
+    if isinstance(faces, stl_io.BinaryMesh):
+        P = faces.face_vertices()
+        labels = np.asarray(lab, dtype=np.int64)
+        if len(P) == 0:
+            return {}
+        _, first, inv = np.unique(labels, return_index=True, return_inverse=True)
+        inv = inv.reshape(-1)
+        lo = np.full((len(first), 3), np.inf)
+        hi = np.full((len(first), 3), -np.inf)
+        np.minimum.at(lo, inv, P.min(axis=1))
+        np.maximum.at(hi, inv, P.max(axis=1))
+        out = {}
+        for j in np.argsort(first):
+            c = int(labels[first[j]])
+            out[c] = tuple(lo[j]) + tuple(hi[j])
+        return out
     pts = defaultdict(list)
     for i, f in enumerate(faces):
         c = int(lab[i])
@@ -976,7 +1017,9 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
 
     solids = []
     for src in sorted(by_source, key=str):
-        faces = stl_io.load_faces(src)
+        faces = stl_io.try_load_binary_mesh(src)
+        if faces is None:
+            faces = stl_io.load_faces(src)
         lab = mesh_face_components(faces)
         bboxes = component_bboxes(faces, lab, int(lab.max()) + 1 if len(lab) else 0)
         groups = defaultdict(list)

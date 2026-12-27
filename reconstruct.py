@@ -368,6 +368,12 @@ def source_faces(source):
     return stl_io.load_faces(source)
 
 
+def _deviation_source(source):
+    import stl_io
+    mesh = stl_io.try_load_binary_mesh(source)
+    return source_faces(source) if mesh is None else mesh
+
+
 def deviation_report(patches, source_cache):
     """Vertex deviation of source faces vs the reconstructed surfaces."""
     cyl_dev, pln_dev, covered = [], [], set()
@@ -381,18 +387,29 @@ def deviation_report(patches, source_cache):
         # effectively unbounded on 200K-tri inputs).  Explicit test instead.
         src = p["_source"]
         if src not in source_cache:
-            source_cache[src] = source_faces(src)
+            source_cache[src] = _deviation_source(src)
         faces = source_cache[src]
         if fids and (min(fids) < 0 or max(fids) >= len(faces)):
             raise ValueError(f"patch face_ids out of range for {p['_source']}: "
                              f"got [{min(fids)}..{max(fids)}], have {len(faces)} faces")
-        pts = []
-        for i in fids:
-            pts += [(v.Center().x, v.Center().y, v.Center().z)
-                    for v in faces[i].Vertices()]
-        if not pts:
-            continue
-        P = np.asarray(pts, float)
+        import stl_io
+        if isinstance(faces, stl_io.BinaryMesh):
+            if len(fids) == 0:
+                continue
+            idx = np.asarray(fids)
+            if idx.dtype.kind not in "iu":
+                idx = np.array([range(len(faces))[i] for i in fids], dtype=np.int64)
+            P = np.asarray(faces.face_vertices(idx), float).reshape(-1, 3)
+            if len(P) == 0:
+                continue
+        else:
+            pts = []
+            for i in fids:
+                pts += [(v.Center().x, v.Center().y, v.Center().z)
+                        for v in faces[i].Vertices()]
+            if not pts:
+                continue
+            P = np.asarray(pts, float)
         if p["type"] == "cone":
             a = np.asarray(p["axis"], float); a /= np.linalg.norm(a)
             d = P - np.asarray(p["point"], float)
@@ -453,7 +470,7 @@ def _hole_label(pt, faces_cache):
     if src not in faces_cache:
         try:
             import stl_io
-            faces_cache[src] = stl_io.load_faces(src)
+            faces_cache[src] = _deviation_source(src)
         except Exception:
             faces_cache[src] = None
     faces = faces_cache[src]
@@ -577,9 +594,16 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
     # is exactly the group key STL plane patches carry.
     import stl_io
     solid_volumes = {}
+    cache = {}
     for src in sorted({p["_source"] for p in patches}, key=str):
         if stl_io.is_stl(src):
-            st = stl_io.mesh_stats(stl_io.read_faces(src))
+            mesh = stl_io.try_load_binary_mesh(src)
+            if mesh is not None:
+                cache[src] = mesh
+            if mesh is not None and mesh.stats is not None:
+                st = stl_io.mesh_stats(mesh)
+            else:
+                st = stl_io.mesh_stats(stl_io.read_faces(src))
             solid_volumes[(src, -1)] = st["volume"]
             print(f"  mesh input {os.path.basename(src)}: triangles={st['triangles']}"
                   f"  watertight={st['watertight']}"
@@ -631,7 +655,6 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
     print(f"volume: source={src_vol:.4f}  reconstructed={out_vol:.4f}  "
           f"ratio={out_vol / src_vol if src_vol else float('nan'):.6f}")
 
-    cache = {}
     cyl_dev, pln_dev, covered = deviation_report(patches, cache)
     if cyl_dev:
         worst = max(cyl_dev, key=lambda t: t[0])
