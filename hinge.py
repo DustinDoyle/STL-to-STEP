@@ -196,7 +196,7 @@ def split_circle_clusters(P2, min_count=12, max_rel_resid=1e-4, seed=0,
     return out
 
 
-def adjacency(vids):
+def _adjacency_python(vids):
     """Face pairs sharing an edge, from hashed vertex coordinates."""
     pf = defaultdict(list)
     for i, ids in enumerate(vids):
@@ -220,6 +220,102 @@ def adjacency(vids):
     if len(E):
         E = np.unique(np.sort(E, axis=1), axis=0)
     return E
+
+
+def _adjacency_vectorized(vids):
+    """Vectorized adjacency for integer vertex ids; None requests fallback."""
+    n = len(vids)
+    lengths = np.fromiter(map(len, vids), dtype=np.intp, count=n)
+    if n == 0:
+        return np.empty((0, 2), dtype=np.int64)
+
+    if np.all(lengths == lengths[0]):
+        groups = [(int(lengths[0]), None)]
+    else:
+        groups = [(int(k), np.flatnonzero(lengths == k))
+                  for k in np.unique(lengths)]
+
+    us, vs, fs = [], [], []
+    limit = 2 ** 60
+    for k, idx in groups:
+        if k < 2:
+            continue
+        selected = vids if idx is None else [vids[i] for i in idx.tolist()]
+        arr = np.asarray(selected)
+        if arr.ndim != 2 or arr.shape[1] != k or arr.dtype.kind not in "iu":
+            return None
+        if arr.dtype.kind == "u" and arr.size and int(arr.max()) >= limit:
+            return None
+        arr = arr.astype(np.int64, copy=False)
+        if k <= 6:
+            pairs = [(a, b) for a in range(k) for b in range(a + 1, k)]
+        else:
+            pairs = [(a, (a + 1) % k) for a in range(k)]
+        eu = np.empty((len(arr), len(pairs)), dtype=np.int64)
+        ev = np.empty_like(eu)
+        for j, (a, b) in enumerate(pairs):
+            x, y = arr[:, a], arr[:, b]
+            if k <= 6:
+                # Preserve the original position-ordered keys for small faces.
+                eu[:, j] = x
+                ev[:, j] = y
+            else:
+                eu[:, j] = np.minimum(x, y)
+                ev[:, j] = np.maximum(x, y)
+        us.append(eu.ravel())
+        vs.append(ev.ravel())
+        face_ids = np.arange(n, dtype=np.int64) if idx is None else idx.astype(np.int64)
+        fs.append(np.repeat(face_ids, len(pairs)))
+
+    if not us:
+        return np.empty((0, 2), dtype=np.int64)
+    if len(us) == 1:
+        u, v, f = us[0], vs[0], fs[0]
+    else:
+        u, v, f = np.concatenate(us), np.concatenate(vs), np.concatenate(fs)
+
+    lo = min(int(u.min()), int(v.min()))
+    hi = max(int(u.max()), int(v.max()))
+    if lo <= -limit or hi >= limit:
+        return None
+    width = hi - lo + 1
+
+    if width * width <= np.iinfo(np.int64).max:
+        keys = (u - lo) * width + (v - lo)
+        if len(us) == 1:
+            order = np.argsort(keys, kind="stable")
+        else:
+            order = np.lexsort((f, keys))
+        sk = keys[order]
+        same = sk[1:] == sk[:-1]
+    else:
+        order = np.lexsort((f, v, u))
+        su, sv = u[order], v[order]
+        same = (su[1:] == su[:-1]) & (sv[1:] == sv[:-1])
+
+    # Consecutive faces in each edge group form the same chain as before,
+    # including non-manifold edges shared by three or more faces.
+    sf = f[order]
+    left, right = sf[:-1][same], sf[1:][same]
+    if len(left) == 0:
+        return np.empty((0, 2), dtype=np.int64)
+
+    if n * n <= np.iinfo(np.int64).max:
+        packed = np.unique(left * n + right)
+        E = np.empty((len(packed), 2), dtype=np.int64)
+        E[:, 0] = packed // n
+        E[:, 1] = packed % n
+        return E
+    return np.unique(np.stack([left, right], axis=1), axis=0)
+
+
+def adjacency(vids):
+    """Face pairs sharing an edge, from hashed vertex coordinates."""
+    if len(vids) >= 32:
+        E = _adjacency_vectorized(vids)
+        if E is not None:
+            return E
+    return _adjacency_python(vids)
 
 
 def hinge_dirs(N, E, min_ang_deg=0.05):
