@@ -880,7 +880,305 @@ def _apply_primitives(base, bosses, bbox, triples, spheres, tori, report):
     return base, n_ops
 
 
-def assemble_component(pt_list, faces, bbox, spheres=None, tori=None):
+
+# ---------------------------------------------------------------------------
+# Non-circular (planar-walled / inner-loop) through-hole extraction
+# ---------------------------------------------------------------------------
+
+def _poly_area_2d(pts):
+    """Unsigned area of a 2D polygon given as an (N, 2) array."""
+    x = pts[:, 0]
+    y = pts[:, 1]
+    return 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+
+
+def _point_in_poly_2d(pt, poly):
+    """Ray-casting point-in-polygon test for 2D point (x, y) and (N, 2) poly."""
+    px, py = float(pt[0]), float(pt[1])
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = float(poly[i, 0]), float(poly[i, 1])
+        x2, y2 = float(poly[(i + 1) % n, 0]), float(poly[(i + 1) % n, 1])
+        if (y1 > py) != (y2 > py):
+            x_int = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+            if px < x_int:
+                inside = not inside
+    return inside
+
+
+def _simplify_collinear_2d(pts, tol=1e-4):
+    """Remove redundant collinear intermediate vertices from a closed 2D loop."""
+    pts = [np.asarray(p, float) for p in pts]
+    if len(pts) <= 3:
+        return np.asarray(pts, float)
+    changed = True
+    while changed and len(pts) > 3:
+        changed = False
+        out = []
+        n = len(pts)
+        for i in range(n):
+            p_prev = out[-1] if out else pts[i - 1]
+            p_cur = pts[i]
+            p_next = pts[(i + 1) % n]
+            seg = p_next - p_prev
+            seg_len = float(np.linalg.norm(seg))
+            if seg_len < 1e-12:
+                changed = True
+                continue
+            d1 = p_cur - p_prev
+            d2 = p_next - p_cur
+            # Perpendicular distance from p_cur to line p_prev -> p_next
+            cross = abs(float(seg[0] * d1[1] - seg[1] * d1[0]))
+            if cross <= tol * seg_len and float(np.dot(d1, d2)) >= -1e-12:
+                changed = True
+                continue
+            out.append(p_cur)
+        if len(out) >= 3:
+            pts = out
+        else:
+            break
+    return np.asarray(pts, float)
+
+
+def _extract_planar_inner_loops(tris_2d, dec=4):
+    """Extract inner boundary loops from an (M, 3, 2) array of coplanar triangles.
+
+    Returns a list of dicts {pts, area, bbox, centroid} for each closed inner
+    loop strictly enclosed by a larger outer boundary loop.
+    """
+    if len(tris_2d) == 0:
+        return []
+    key_sum = {}
+    key_cnt = {}
+    edge_cnt = {}
+    for tri in tris_2d:
+        ks = []
+        for k in range(3):
+            u, v = float(tri[k, 0]), float(tri[k, 1])
+            key = (round(u, dec), round(v, dec))
+            ks.append(key)
+            if key in key_sum:
+                key_sum[key][0] += u
+                key_sum[key][1] += v
+                key_cnt[key] += 1
+            else:
+                key_sum[key] = [u, v]
+                key_cnt[key] = 1
+        if ks[0] == ks[1] or ks[1] == ks[2] or ks[2] == ks[0]:
+            continue
+        for i in range(3):
+            a, b = ks[i], ks[(i + 1) % 3]
+            ek = (a, b) if a < b else (b, a)
+            edge_cnt[ek] = edge_cnt.get(ek, 0) + 1
+
+    adj = defaultdict(list)
+    for (a, b), cnt in edge_cnt.items():
+        if cnt == 1:
+            adj[a].append(b)
+            adj[b].append(a)
+    if not adj:
+        return []
+
+    key_xy = {k: (key_sum[k][0] / key_cnt[k], key_sum[k][1] / key_cnt[k])
+              for k in adj}
+
+    visited = set()
+    loops = []
+    for start in adj:
+        if start in visited:
+            continue
+        # Only trace clean simple degree-2 boundary cycles
+        comp_verts = []
+        q = [start]
+        visited.add(start)
+        clean = True
+        while q:
+            u = q.pop()
+            comp_verts.append(u)
+            if len(adj[u]) != 2:
+                clean = False
+            for nb in adj[u]:
+                if nb not in visited:
+                    visited.add(nb)
+                    q.append(nb)
+        if not clean or len(comp_verts) < 3:
+            continue
+        ordered = []
+        cur = start
+        prev = None
+        for _ in range(len(comp_verts)):
+            ordered.append(key_xy[cur])
+            nbs = adj[cur]
+            nxt = nbs[0] if nbs[0] != prev else nbs[1]
+            prev, cur = cur, nxt
+        pts = np.asarray(ordered, float)
+        area = _poly_area_2d(pts)
+        if area <= 1e-6:
+            continue
+        bb = (float(pts[:, 0].min()), float(pts[:, 1].min()),
+              float(pts[:, 0].max()), float(pts[:, 1].max()))
+        centroid = (float(pts[:, 0].mean()), float(pts[:, 1].mean()))
+        loops.append({"pts": pts, "area": area, "bbox": bb, "centroid": centroid})
+
+    if len(loops) < 2:
+        return []
+    loops.sort(key=lambda lp: -lp["area"])
+    outers = []
+    inners = []
+    for lp in loops:
+        # Test whether this loop is enclosed by an already-accepted outer loop
+        probe = lp["pts"][0]
+        enclosed = any(
+            lp["bbox"][0] >= o["bbox"][0] - 1e-3
+            and lp["bbox"][1] >= o["bbox"][1] - 1e-3
+            and lp["bbox"][2] <= o["bbox"][2] + 1e-3
+            and lp["bbox"][3] <= o["bbox"][3] + 1e-3
+            and _point_in_poly_2d(probe, o["pts"])
+            for o in outers
+        )
+        if enclosed:
+            inners.append(lp)
+        else:
+            outers.append(lp)
+    return inners
+
+
+def _loop_matches_cyl_hole(lp, axis, cyl_holes):
+    """True if 2D inner loop lp on a plane normal to axis matches an
+    already-classified circular cylinder hole patch."""
+    if not cyl_holes:
+        return False
+    e_axis = np.zeros(3)
+    e_axis[axis] = 1.0
+    axes2d = [j for j in range(3) if j != axis]
+    pts = lp["pts"]
+    for pt in cyl_holes:
+        a = unit(pt["axis"])
+        if abs(float(np.dot(a, e_axis))) < 0.99:
+            continue
+        R = float(pt["radius"])
+        if R <= 0:
+            continue
+        c3 = np.asarray(pt["point"], float)
+        c2 = np.array([c3[axes2d[0]], c3[axes2d[1]]], float)
+        radii = np.linalg.norm(pts - c2, axis=1)
+        tol = max(0.1, 0.05 * R)
+        if float(np.max(np.abs(radii - R))) <= tol:
+            return True
+    return False
+
+
+def _planar_through_hole_loops(faces, comp_fids, bbox, cyl_holes):
+    """Find non-circular through-hole inner loops on opposite bbox slab faces.
+
+    Returns list of (axis, lo_val, hi_val, simplified_pts_2d).
+    """
+    if bbox is None or comp_fids is None or len(comp_fids) == 0:
+        return []
+    comp_fids = np.asarray(comp_fids, dtype=np.int64)
+    is_bm = isinstance(faces, stl_io.BinaryMesh)
+    if is_bm:
+        N_all = faces.N[comp_fids]
+        P_all = faces.face_vertices()[comp_fids]
+    else:
+        # OCCT fallback: only inspect triangle faces (e.g. ASCII STL); skip
+        # analytic STEP faces whose holes are already handled or B-Rep wires.
+        N_list = []
+        P_list = []
+        for fid in comp_fids:
+            f = faces[int(fid)]
+            verts = stl_io._face_verts(f)
+            if len(verts) != 3:
+                return []
+            try:
+                N_list.append(stl_io._face_normal_xyz(f))
+            except Exception:
+                return []
+            P_list.append(verts)
+        if not P_list:
+            return []
+        N_all = np.asarray(N_list, float)
+        P_all = np.asarray(P_list, float)
+
+    found = []
+    for axis in range(3):
+        lo_val = float(bbox[axis])
+        hi_val = float(bbox[3 + axis])
+        span = hi_val - lo_val
+        if span <= 1e-6:
+            continue
+        tol_plane = max(1e-2, 1e-4 * span)
+        axes2d = [j for j in range(3) if j != axis]
+
+        lo_mask = (N_all[:, axis] < -0.999) & np.all(
+            np.abs(P_all[:, :, axis] - lo_val) <= tol_plane, axis=1)
+        hi_mask = (N_all[:, axis] > 0.999) & np.all(
+            np.abs(P_all[:, :, axis] - hi_val) <= tol_plane, axis=1)
+        if not np.any(lo_mask) or not np.any(hi_mask):
+            continue
+
+        lo_tris = P_all[lo_mask][:, :, axes2d]
+        hi_tris = P_all[hi_mask][:, :, axes2d]
+        lo_inners = _extract_planar_inner_loops(lo_tris)
+        if not lo_inners:
+            continue
+        hi_inners = _extract_planar_inner_loops(hi_tris)
+        if not hi_inners:
+            continue
+
+        used_hi = set()
+        for lp_lo in lo_inners:
+            if _loop_matches_cyl_hole(lp_lo, axis, cyl_holes):
+                continue
+            bb0 = lp_lo["bbox"]
+            dim0 = max(bb0[2] - bb0[0], bb0[3] - bb0[1], 1e-6)
+            pos_tol = max(0.05, 0.02 * dim0)
+            match_idx = None
+            for idx, lp_hi in enumerate(hi_inners):
+                if idx in used_hi:
+                    continue
+                bb1 = lp_hi["bbox"]
+                if max(abs(bb0[k] - bb1[k]) for k in range(4)) > pos_tol:
+                    continue
+                if abs(lp_lo["area"] - lp_hi["area"]) > max(
+                        1e-2, 0.05 * max(lp_lo["area"], lp_hi["area"])):
+                    continue
+                if np.hypot(lp_lo["centroid"][0] - lp_hi["centroid"][0],
+                            lp_lo["centroid"][1] - lp_hi["centroid"][1]) > pos_tol:
+                    continue
+                match_idx = idx
+                break
+            if match_idx is None:
+                continue
+            used_hi.add(match_idx)
+            pts_simp = _simplify_collinear_2d(lp_lo["pts"])
+            if len(pts_simp) >= 3 and _poly_area_2d(pts_simp) > 1e-6:
+                found.append((axis, lo_val, hi_val, pts_simp))
+    return found
+
+
+def build_planar_hole_tool(axis, lo_val, hi_val, pts_2d, eps=PRIM_EPS):
+    """Build an extruded prismatic through-hole tool from a 2D closed polygon."""
+    import cadquery as cq
+    axes2d = [j for j in range(3) if j != axis]
+    t_start = lo_val - eps
+    length = (hi_val - lo_val) + 2.0 * eps
+    vecs = []
+    for u, v in pts_2d:
+        p = [0.0, 0.0, 0.0]
+        p[axis] = t_start
+        p[axes2d[0]] = float(u)
+        p[axes2d[1]] = float(v)
+        vecs.append(cq.Vector(*p))
+    wire = cq.Wire.makePolygon(vecs, close=True)
+    face = cq.Face.makeFromWires(wire)
+    ext = [0.0, 0.0, 0.0]
+    ext[axis] = length
+    return cq.Solid.extrudeLinear(face, cq.Vector(*ext))
+
+
+def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
     pt_list: cylinder patches whose face_ids fall in this component.
@@ -926,6 +1224,18 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None):
     for pt in classes.get("hole", []):
         base = base.cut(build_hole_tool(pt), tol=FUZZ_TOL)
         n_cut += 1
+    n_planar_holes = 0
+    for axis, lo_val, hi_val, pts_2d in _planar_through_hole_loops(
+            faces, comp_fids, bbox, classes.get("hole", [])):
+        try:
+            tool = build_planar_hole_tool(axis, lo_val, hi_val, pts_2d)
+            base = base.cut(tool, tol=FUZZ_TOL)
+            base = _clean_fillet_cut_result(base)
+            n_cut += 1
+            n_planar_holes += 1
+        except Exception as exc:
+            print(f"  planar hole tool skipped: {exc}")
+    report["planar_holes"] = n_planar_holes
     for pt in classes.get("fillet", []):
         base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
         base = _clean_fillet_cut_result(base)
@@ -1041,19 +1351,24 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
         for rec in src_prims["tori"]:
             tor_groups[_prim_component(rec, lab)].append(rec)
         for c in sorted(groups):
+            c_fids = np.flatnonzero(lab == c)
             if sph_groups.get(c) or tor_groups.get(c):
                 sol, rep = assemble_component(
                     groups[c], faces, bboxes.get(c),
-                    spheres=sph_groups.get(c), tori=tor_groups.get(c))
+                    spheres=sph_groups.get(c), tori=tor_groups.get(c),
+                    comp_fids=c_fids)
             else:
-                sol, rep = assemble_component(groups[c], faces, bboxes.get(c))
+                sol, rep = assemble_component(
+                    groups[c], faces, bboxes.get(c), comp_fids=c_fids)
             if sol is None:
                 print(f"  component {c}: NO BASE ({rep}) -- skipped")
                 continue
             solids.append(sol)
             if verbose:
+                ph = rep.get("planar_holes", 0)
+                ph_str = f" planar_holes={ph}" if ph else ""
                 print(f"  component {c}: base={rep['base']} "
-                      f"holes={rep.get('hole', 0)} fillets={rep.get('fillet', 0)} "
+                      f"holes={rep.get('hole', 0)}{ph_str} fillets={rep.get('fillet', 0)} "
                       f"concave_fillets={rep.get('concave_fillet', 0)} "
                       f"bosses={rep.get('boss', 0)} corner_triples={rep['corner_triples']} "
                       f"-> vol={rep['volume']:.4f} "
