@@ -239,6 +239,14 @@ source to run deviation checks — JSONs are not valid across source edits.
   hint. pytest 14/14 GREEN. NOTE: Dustin's Windows clipboard currently
   holds the test string "C:\Users\dustin\Desktop\part.stl" (overwritten
   by the smoke test; harmless).
+- 2026-12-27 (night): HANDOFF — Dustin is asleep; a fresh agent owns
+  the robust .3mf → .stl converter (STATE §7 #16), per his instruction:
+  spec = work/3MF_TO_STL_DESIGN_BRIEF.md + STL_IO_3MF_INTEGRATION_
+  PROPOSAL.md + stl_io_3mf_patch.md, building on Dustin's WIP
+  (work/convert_3mf.py, work/test_3mf.py). HARD RULE for the overnight
+  agent: LOCAL COMMITS ONLY — no `git push`/fetch/pull until Dustin
+  clears it in the morning. His morning review artifact:
+  work/OVERNIGHT_REPORT_<TS>.md.
 - 2026-12-26/27: seed-floor fix cf81620 (Dustin) pulled and VERIFIED:
   full fixture matrix GREEN 76 OK / 0 FAIL, 183 s wall TF_WORKERS=8;
   fcyl-fine detects the rim torus (EXPECT_PRIMS fcyl = (0,1) all levels).
@@ -820,6 +828,9 @@ source to run deviation checks — JSONs are not valid across source edits.
     the GUI per his instruction. Dustin's own WIP in work/ (3MF_TO_STL_
     DESIGN_BRIEF.md, STL_IO_3MF_INTEGRATION_PROPOSAL.md,
     stl_io_3mf_patch.md, convert_3mf.py, test_3mf.py) committed as-is.
+    UPDATE 2026-12-27 (night): Dustin assigned the build to a fresh
+    overnight agent — LOCAL COMMITS ONLY, no push until he reviews it
+    in the morning. See the §6 handoff entry above.
 17. **min_fam policy at the entry point (2026-12-27): RESOLVED**
     (Dustin's design). main.py takes `--min-fam N` (explicit value
     wins; <1 → exit 3); when omitted, a density heuristic picks
