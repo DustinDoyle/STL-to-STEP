@@ -440,12 +440,10 @@ def _stl_task_body(name, level, m, exp_euler, tmp_dir, tag, t_task):
             det += "  [assemble: no output]"
     # --- primitives.py mesh detectors: (spheres, tori) count matrix ---
     # EXPECT_PRIMS pins the counts (bare = all levels, dict = per-level,
-    # same convention as EXPECT_STL_CYLS).  detect_tori re-runs sphere
-    # detection internally (sphere-face exclusion), so torus-bearing
-    # families pay ~2x detection cost.
+    # same convention as EXPECT_STL_CYLS).  Both detectors share one mesh
+    # load and the sphere result used for sphere-face exclusion.
     with contextlib.redirect_stdout(io.StringIO()):
-        spheres = primitives.detect_spheres(path)
-        tori = primitives.detect_tori(path)
+        spheres, tori = primitives.detect_primitives(path)
     want_p = EXPECT_PRIMS[name]
     want_p = want_p[level] if isinstance(want_p, dict) else want_p
     if (len(spheres), len(tori)) != want_p:
