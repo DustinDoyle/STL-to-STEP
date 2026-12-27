@@ -1578,25 +1578,32 @@ def _corner_segments_overlap_rect(poly, L, tol):
     return False
 
 
-def _corner_replacement_error(s, check_manifold, diag):
-    """Validate a corner replacement in memory and after a STEP round trip."""
+def _corner_replacement_error(s, check_manifold, diag, step=False,
+                              volume=None):
+    """Validate a corner replacement in memory, optionally after STEP export.
+
+    When volume is supplied, the caller has already checked that s is a
+    valid single solid and computed that volume.
+    """
     import tempfile
     import cadquery as cq
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.BRep import BRep_Tool
     from OCP.TopLoc import TopLoc_Location
 
-    def topology_error(shape):
+    def topology_error(shape, known_volume=None):
         if shape is None:
             return "empty replacement solid"
-        solids = shape.Solids()
-        if len(solids) != 1:
-            return "replacement is not a single solid"
-        if not shape.isValid():
-            return "invalid replacement solid"
+        if known_volume is None:
+            solids = shape.Solids()
+            if len(solids) != 1:
+                return "replacement is not a single solid"
+            if not shape.isValid():
+                return "invalid replacement solid"
         if check_manifold(shape) != 0:
             return "non-manifold replacement solid"
-        if not np.isfinite(shape.Volume()) or shape.Volume() <= 0:
+        v = float(shape.Volume()) if known_volume is None else known_volume
+        if not np.isfinite(v) or v <= 0:
             return "replacement solid has no volume"
         return None
 
@@ -1612,12 +1619,14 @@ def _corner_replacement_error(s, check_manifold, diag):
         return None
 
     try:
-        err = topology_error(s)
+        err = topology_error(s, volume)
         if err:
             return err
         err = tessellation_error(s)
         if err:
             return err
+        if not step:
+            return None
         with tempfile.TemporaryDirectory(prefix="rounded_corner_") as tmp:
             path = os.path.join(tmp, "corner.step")
             cq.exporters.export(s.Solids()[0], path)
@@ -1630,6 +1639,45 @@ def _corner_replacement_error(s, check_manifold, diag):
     except Exception as exc:
         return f"replacement validation failed: {exc}"
     return None
+
+
+def _corner_tool_deviation(keep, locator, local, extent, diag, tol):
+    """Maximum distance from the exposed corner tool surface to the source."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRep import BRep_Tool
+    from OCP.TopLoc import TopLoc_Location
+
+    copied = keep.copy()
+    BRepMesh_IncrementalMesh(copied.wrapped, max(diag * 2e-4, 1e-7),
+                             False, 0.2, False)
+    samples = []
+    margin = max(tol, 1e-4)
+    for face in copied.Faces():
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(face.wrapped, loc)
+        if tri is None or tri.NbTriangles() == 0:
+            return float("inf")
+        tr = loc.Transformation()
+        n = tri.NbNodes()
+        ids = np.unique(np.linspace(1, n, min(n, 80), dtype=int))
+        pts = []
+        for i in ids:
+            p = tri.Node(int(i)).Transformed(tr)
+            pts.append((p.X(), p.Y(), p.Z()))
+        if not pts:
+            continue
+        pts = np.asarray(pts, float)
+        q = local(pts)
+        # The two inner cutting planes are hidden after fusion.
+        hidden = ((np.abs(q[:, 0] - extent[0]) <= margin)
+                  | (np.abs(q[:, 1] - extent[1]) <= margin))
+        pts = pts[~hidden]
+        if len(pts):
+            samples.append(pts)
+    if not samples:
+        return 0.0
+    import fidelity
+    return float(np.max(fidelity._distances(np.concatenate(samples), locator)))
 
 
 def _analytic_corner_distance(P, Rv, bottom, top, H):
@@ -1800,7 +1848,8 @@ def _build_analytic_corner(model, H, world):
 
 
 def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
-                                 triples, spheres, cones=None):
+                                 triples, spheres, cones=None,
+                                 _strict_step=False):
     """Replace uncovered rounded outer corners with mesh-derived lofts.
 
     Each corner is applied independently; any failure retains the solid
@@ -1884,6 +1933,11 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
     replaced = []  # world-space bounding boxes of recovered corner regions
     # Avoid repeated optimal bounding-box calculations on freeform surfaces.
     validation_diag = float(np.linalg.norm(dims))
+    original_base = base
+    cached_volume = None
+    source_locator = None
+    preferred_tolerances = {}
+    needs_step_check = False
 
     for k in sorted(caps_by_axis, key=lambda ax: -caps_by_axis[ax][1]):
         caps, _ = caps_by_axis[k]
@@ -2221,14 +2275,22 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                 box = cq.Solid.makeBox(*[float(t) for t in (bhi - blo)],
                                        cq.Vector(*[float(t) for t in blo]))
                 before = base
-                before_vol = float(before.Volume())
+                before_vol = (float(before.Volume()) if cached_volume is None
+                              else cached_volume)
                 accepted = None
                 last_error = "invalid replacement solid"
                 # Fuzzy booleans can leave narrow seam slivers that fail
                 # tessellation after STEP export. Prefer OCCT's default
                 # tolerance and retry with fuzzy tolerances only if needed.
-                tolerances = list(dict.fromkeys([None, FUZZ_TOL, 1e-4, 1e-3]))
+                default_tolerances = list(dict.fromkeys([None, FUZZ_TOL, 1e-4, 1e-3]))
                 for kind, build in candidates:
+                    # Similar corners on the same component often need the
+                    # same boolean tolerance. Try the last successful one
+                    # first, retaining every other tolerance as a fallback.
+                    tolerances = default_tolerances
+                    if kind in preferred_tolerances:
+                        tolerances = list(dict.fromkeys(
+                            [preferred_tolerances[kind]] + default_tolerances))
                     cut_box = box
                     if kind == "analytic":
                         Rv = float(analytic["radius"])
@@ -2245,6 +2307,21 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                         keep = build()
                         if not keep.isValid() or len(keep.Solids()) != 1:
                             last_error = "invalid corner loft"
+                            continue
+                        if source_locator is None:
+                            import fidelity
+                            vmesh, fmesh = fidelity._mesh(T)
+                            source_locator = {"v": vmesh, "f": fmesh}
+                        extent = (np.array([float(analytic["radius"])] * 2)
+                                  if kind == "analytic" else L)
+                        deviation = _corner_tool_deviation(
+                            keep, source_locator, local, extent,
+                            validation_diag, tol)
+                        limit = max(0.02, 0.005 * validation_diag)
+                        if not np.isfinite(deviation) or deviation > limit:
+                            last_error = (
+                                f"corner surface deviates {deviation:.4f} mm "
+                                f"from source (limit {limit:.4f} mm)")
                             continue
                     except Exception as exc:
                         last_error = str(exc)
@@ -2276,11 +2353,18 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                                     if new_err > old_err + max(1e-3, 1e-5 * source_vol):
                                         last_error = "replacement increased source volume error"
                                         continue
-                                err = _corner_replacement_error(res, check_manifold, validation_diag)
+                                err = _corner_replacement_error(
+                                    res, check_manifold, validation_diag,
+                                    step=_strict_step, volume=vol)
                                 if err:
                                     last_error = err
                                     continue
                                 accepted = res.Solids()[0]
+                                cached_volume = vol
+                                preferred_tolerances[kind] = boolean_tol
+                                if (kind == "ruled" or boolean_tol is not None
+                                        or any(f.Area() < 0.1 for f in accepted.Faces())):
+                                    needs_step_check = True
                                 break
                             if accepted is not None:
                                 break
@@ -2307,6 +2391,18 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                     continue
                 print(f"  rounded outer corner skipped (axis {k}, "
                       f"corner {su}{sv}): {exc}")
+    # Verify export once for the completed component, and only when a
+    # fallback or borderline corner was used. Clean default-tolerance
+    # corners need only the in-memory checks.
+    if count and needs_step_check and not _strict_step:
+        err = _corner_replacement_error(
+            base, check_manifold, validation_diag, step=True,
+            volume=cached_volume)
+        if err:
+            print(f"  rounded outer corners: {err}; retrying with STEP checks")
+            return _apply_rounded_outer_corners(
+                original_base.copy(), faces, comp_fids, bbox, classes,
+                triples, spheres, cones=cones, _strict_step=True)
     return base, count
 
 
