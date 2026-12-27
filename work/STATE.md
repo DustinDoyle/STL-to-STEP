@@ -4,12 +4,16 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
-_2026-12-27 night (test-only session): .3mf → .stl functionality
-FULLY VERIFIED end-to-end on the handoff tree — pytest 34/34, all 3
-fixture .3mf files convert to watertight STLs with volumes matching
-the ledger to float32 precision, main.py 4_Squares rc=0 / Funnel Cake
-rc=4 (documented pre-existing). No code changes; two cosmetic notes in
-§6 (CLI error tracebacks, double .stl.stl extension)._
+_2026-12-27 night (this session): .3mf → .stl functionality FULLY
+VERIFIED end-to-end — pytest 34/34 on the handoff tree, all 3 fixture
+.3mf files convert to watertight STLs with volumes matching the ledger
+to float32 precision. Then Dustin's commits arrived mid-session
+(19c7b50 Funnel_Cake STL fixture, 73df264 MP5 STEP fixtures, 41ef154
+revolved.py tiered-profile recovery) and both session fixes landed:
+convert_3mf clean [ERROR] lines + no double .stl extension (14a61b7),
+Funnel Cake added to the pytest test stack (E2E main.py, both fixture
+paths now rc=0 — the .3mf path's long-standing rc=4 gate is RESOLVED by
+41ef154). pytest 43/43._
 
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
@@ -192,28 +196,44 @@ source to run deviation checks — JSONs are not valid across source edits.
   additive reconstruction; closed internal cavities and multiple nested
   meridional loops are not supported by the revolved profile builder.
 
-
-- 2026-12-27 (night, TEST-ONLY session — no code changes): .3mf → .stl
-  functionality tested end-to-end on the handoff tree (59e4990). Results:
-  (1) pytest 34/34 GREEN (20 test_3mf + 14 test_pipeline). (2) CLI E2E
-  (convert_3mf.py --strict-watertight --emit-manifest): all 3 fixture
-  .3mf → watertight STLs — 4_Squares 4 bodies sum vol 708317.61 /
-  27376 tris; Funnel Cake 1 body 4730 tris euler=-10 (genus 6);
-  tetris_T 12 bodies sum 350982 tris / 317239.09 mm³ — every total
-  matches the §6 ledger numbers exactly. (3) Round-trip validation:
-  every exported STL watertight after vertex merge; volume vs source
-  ≤9.0e-7 rel (float32 STL precision); bboxes exact; euler numbers
+- 2026-12-27 (night session): .3mf → .stl functionality tested
+  end-to-end on the handoff tree (59e4990), then TWO FIXES + a test-stack
+  addition landed on top of Dustin's mid-session commits (19c7b50
+  Funnel_Cake STL fixture, 73df264 MP5 STEP fixtures, 41ef154 revolved.py
+  tiered-profile recovery). Results:
+  (1) pytest 34/34 GREEN on the handoff tree (20 test_3mf + 14
+  test_pipeline). (2) CLI E2E (convert_3mf.py --strict-watertight
+  --emit-manifest): all 3 fixture .3mf → watertight STLs — 4_Squares 4
+  bodies sum vol 708317.61 / 27376 tris; Funnel Cake 1 body 4730 tris
+  euler=-10 (genus 6); tetris_T 12 bodies sum 350982 tris / 317239.09
+  mm³ — every total matches the §6 ledger numbers exactly. (3) Round-trip
+  validation: every exported STL watertight after vertex merge; volume vs
+  source ≤9.0e-7 rel (float32 STL precision); bboxes exact; euler numbers
   topologically correct (Funnel -10, twobody -6+2=-4). (4) main.py
   integration: 4_Squares rc=0 (4 solids, 708450.92, fidelity 4/4 PASS
-  ≤0.033%); Funnel Cake rc=4 279820.4881 = documented pre-existing
-  fidelity gate, unchanged. (5) Edge cases: missing file / STL-renamed
-  .3mf / empty zip / no-.model zip → rc=1 (correct codes; raw
-  tracebacks — cosmetic); --inspect / --batch / --merge-plate /
+  ≤0.033%). (5) Edge cases: missing file / STL-renamed .3mf / empty zip /
+  no-.model zip → rc=1; --inspect / --batch / --merge-plate /
   --no-split-bodies / --center all OK; stl_io predicates + load_faces +
   mesh_stats + try_load_binary_stl_arrays route .3mf correctly with the
-  multi-body warning. COSMETIC notes (Dustin's files, not fixed): CLI
-  error paths print raw tracebacks instead of clean [ERROR] lines; part
-  names containing ".stl" yield double-extension outputs (.stl.stl).
+  multi-body warning.
+  FIXES LANDED (commit 14a61b7, convert_3mf.py + tests/test_3mf.py,
+  7 new tests → pytest 41/41 pre-Funnel-stack): (A) CLI error paths now
+  print clean "[ERROR] <path>: <msg>" lines with rc=1 instead of raw
+  tracebacks (guarded by _EXPECTED_OPEN_ERRORS at the CLI boundary only —
+  API exception contract in load_3mf_meshes untouched; --batch now
+  continues past a bad file). (B) Part names carrying a ".stl" extension
+  no longer double it in output filenames (_strip_mesh_ext at the
+  composition site; manifests/--inspect keep the true object names).
+  Both verified E2E: 4 error cases clean rc=1, tetris_T__fine.3mf
+  previously produced .stl.stl files → now 0.
+  FUNNEL CAKE ADDED TO TEST STACK (tests/test_pipeline.py,
+  test_main_e2e_funnel_cake_tiered_revolve, parametrized STL + .3mf
+  fixture): since Dustin's 41ef154 the Funnel Cake .3mf path passes
+  main.py rc=0 (363994.5487, fidelity PASS 0.025%, Euler -10 preserved)
+  — the long-standing rc=4 279820.4881 fidelity gate (§7 #12) is
+  RESOLVED by the revolved.py tiered-profile recovery, NOT a regression.
+  STL fixture path: rc=0, 364405.3120 (+0.024%). Both deterministic
+  across reruns; ~11 s per E2E run. pytest 43/43 (90 s).
 
 - 2026-12-27 (evening): Re-baselined filleted_box_all matrix expectations
   (Dustin's call — §7 #19 RESOLVED): c3ae43e's trim/refit recovery had
@@ -909,6 +929,18 @@ source to run deviation checks — JSONs are not valid across source edits.
     = route = 367,921.9403 (+0.99% vs source 364,317.19) identical across
     all three rounds; reconstruct --fuse variant 357,613.465 = 0.9816×
     source now available (opt-in). Fixture registration still Dustin's call.
+    RESOLVED 2026-12-27 night: Dustin's 41ef154 (revolved.py, analytic
+    tiered-profile recovery) brings the Funnel Cake .3mf path to main.py
+    rc=0 — 363,994.5487 (+0.025% vs source 363,902.6857), Euler -10
+    preserved, fidelity PASS; the STL fixture path gives 364,405.3120
+    (+0.024%). Both deterministic, ~11 s/run. Added to the pytest test
+    stack this session: tests/test_pipeline.py
+    test_main_e2e_funnel_cake_tiered_revolve (parametrized STL + .3mf,
+    pins rc=0 + fidelity PASS + topology=match + 1 solid + volume within
+    1% rel). test_fixtures.py harness registration (manifest stl_exports
+    entry) still NOT done — the harness is level-triplet-shaped
+    (coarse/medium/fine) and this is a single real-print file; left as
+    Dustin's call.
 
 13. **Human workflow / driver design (proposed 2026-12-25 evening, no
    commitment):** see §6 bullet — 3-step plan (harness topology

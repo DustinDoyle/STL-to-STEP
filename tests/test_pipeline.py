@@ -128,6 +128,44 @@ def test_hinge_recovers_cylinders_on_mp5_stock_v2():
     )
 
 
+# ---- Funnel Cake E2E (Dustin's 2026-12-27 real-print fixture) ----
+# fixtures/stl/Funnel_Cake_Medium_Difficulty.stl (9692 tris, vol
+# 364317.1949) and fixtures/3mf/Funnel Cake Test.3mf (4730 tris, vol
+# 363902.6857): 4-tier stepped solid of revolution about Z, genus 6
+# (Euler -10).  Since 41ef154 (revolved.py analytic tiered-profile
+# recovery) the full pipeline must PASS fidelity end-to-end; before that
+# commit the .3mf path exited rc=4 with a 0.60x-assembled volume.
+# Assembled volumes are deterministic across runs (364405.3120 /
+# 363994.5487, checked 2026-12-27); pinned with a 1% relative window
+# so the contract is "fidelity gate passes", not exact digits.
+
+FUNNEL_STL = os.path.join(ROOT, "fixtures", "stl",
+                          "Funnel_Cake_Medium_Difficulty.stl")
+FUNNEL_3MF = os.path.join(ROOT, "fixtures", "3mf",
+                          "Funnel Cake Test.3mf")
+
+
+@pytest.mark.parametrize("fixture,src_volume", [
+    pytest.param(FUNNEL_STL, 364317.1949, id="stl-fixture"),
+    pytest.param(FUNNEL_3MF, 363902.6857, id="3mf-fixture"),
+])
+def test_main_e2e_funnel_cake_tiered_revolve(fixture, src_volume, tmp_path):
+    out_step = os.path.join(str(tmp_path), "funnel_cake.step")
+    res = subprocess.run([PY, os.path.join(ROOT, "main.py"), fixture, out_step],
+                         capture_output=True, text=True, timeout=300, cwd=ROOT)
+    assert res.returncode == 0, \
+        f"main.py failed on {fixture}:\n{res.stdout}\n{res.stderr}"
+    assert "fidelity: PASS" in res.stdout
+    assert "WATERTIGHT/MANIFOLD" in res.stdout
+    assert "topology=match" in res.stdout, \
+        f"Euler/genus fidelity lost on {fixture}:\n{res.stdout}"
+    solids = cq.importers.importStep(out_step).solids().vals()
+    assert len(solids) == 1, f"expected 1 solid, got {len(solids)}"
+    vol = sum(s.Volume() for s in solids)
+    assert vol == pytest.approx(src_volume, rel=0.01), \
+        f"assembled volume {vol:.4f} vs source {src_volume:.4f}"
+
+
 def test_exported_steps_in_out_are_valid_brep():
     out_steps = sorted(glob.glob(os.path.join(ROOT, "out", "*.step"))
                        + glob.glob(os.path.join(ROOT, "out", "*.stp")))
