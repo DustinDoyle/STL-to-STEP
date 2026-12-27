@@ -316,9 +316,18 @@ class STLToSTEPGui:
 
     def _save_settings(self):
         try:
-            widths = {c: int(self.tree.column(c, "width")) for c in self.tree["columns"]}
-            SETTINGS_PATH.write_text(json.dumps({"col_widths": widths}, indent=2),
-                                     encoding="utf-8")
+            settings = self._load_settings()
+            settings["col_widths"] = {
+                c: int(self.tree.column(c, "width")) for c in self.tree["columns"]
+            }
+            if self.root.state() == "normal":
+                geometry = _read_window_geometry(self.root)
+                if geometry is not None:
+                    x, y, width, height = geometry
+                    settings["window_geometry"] = {
+                        "width": width, "height": height, "x": x, "y": y,
+                    }
+            SETTINGS_PATH.write_text(json.dumps(settings, indent=2), encoding="utf-8")
         except (OSError, ValueError, tk.TclError) as exc:
             self.status_var.set(f"Could not save window settings: {exc}")
 
@@ -875,6 +884,50 @@ def _startup_geometry(monitors: list[tuple]) -> tuple:
     return mx + offset(mw, width), my + offset(mh, height), width, height
 
 
+def _read_window_geometry(root):
+    """Read the current window rectangle as (x, y, width, height)."""
+    match = re.fullmatch(r"(\d+)x(\d+)([+-]-?\d+)([+-]-?\d+)", root.geometry())
+    if match:
+        width, height = int(match.group(1)), int(match.group(2))
+
+        def coordinate(value, fallback):
+            # Tk's +-N is an absolute negative coordinate. A single leading
+            # minus denotes an offset from the opposite edge of the screen.
+            if value.startswith("+-"):
+                return -int(value[2:])
+            if value.startswith("+"):
+                return int(value[1:])
+            return int(fallback())
+
+        x = coordinate(match.group(3), root.winfo_x)
+        y = coordinate(match.group(4), root.winfo_y)
+    else:
+        x, y = int(root.winfo_x()), int(root.winfo_y())
+        width, height = int(root.winfo_width()), int(root.winfo_height())
+    if width <= 0 or height <= 0 or x <= -32000 or y <= -32000:
+        return None
+    return x, y, width, height
+
+
+def _restored_geometry(saved, monitors: list[tuple]):
+    """Validate saved geometry against the currently detected monitors."""
+    if not isinstance(saved, dict):
+        return None
+    values = [saved.get(k) for k in ("x", "y", "width", "height")]
+    if not all(type(v) is int for v in values):
+        return None
+    x, y, width, height = values
+    if width <= 0 or height <= 0 or x <= -32000 or y <= -32000:
+        return None
+
+    for mx, my, mw, mh, _ in monitors:
+        if mx <= x < mx + mw and my <= y < my + mh:
+            width = min(mw, max(820, width))
+            height = min(mh, max(580, height))
+            return x, y, width, height
+    return None
+
+
 def _point_on_monitor(x: int, y: int, monitors: list[tuple]) -> bool:
     return any(mx <= x < mx + mw and my <= y < my + mh
                for mx, my, mw, mh, _ in monitors)
@@ -901,14 +954,16 @@ def main():
             pass
         raise
 
-    # Persist column widths on the normal close path (window X button).
+    # Persist column widths and window geometry on the normal close path.
     root.protocol("WM_DELETE_WINDOW", lambda: (app._save_settings(), root.destroy()))
 
     # Place the window inside one detected monitor rather than centering it
     # across a virtual desktop that may span several monitors.
     monitor_source, monitors = _detect_monitors(root)
-    x, y, width, height = _startup_geometry(monitors)
-    # Tk uses +-N for an absolute negative coordinate.
+    restored = _restored_geometry(app._load_settings().get("window_geometry"), monitors)
+    x, y, width, height = restored if restored is not None else _startup_geometry(monitors)
+    # Tk uses +-N for an absolute negative coordinate; -N would mean an
+    # offset from the right or bottom edge of the screen.
     geometry = f"{width}x{height}+{x}+{y}"
     chosen = next((m for m in monitors if m[4]), monitors[0])
     monitor_summary = (
