@@ -28,7 +28,7 @@ restart. Without drag-and-drop the **Add Files…** button still works
 | **Units / Tolerance / STEP Schema** | Feed the reserved placeholders above; currently no-ops. |
 | **Extra args** | Free text appended to every command (or substituted for `{extra}` when the template uses it). E.g. `--min-fam 20`. |
 | **Destination folder** | Where converted `.step` files and the batch reports are written. Defaults to `<repo>/output_step`. |
-| **If file exists** | Collision policy: Ask (prompt per file) / Auto-increment (`name_001.step`, …) / Overwrite / Skip. |
+| **If file exists** | Collision policy: Ask (prompt per file — Overwrite / Change Name / Skip buttons) / Auto-increment (`name_001.step`, …) / Overwrite / Skip. The Ask prompt and the Batch Complete summary are custom dialogs (a native messagebox can't relabel buttons or widen); messages render unwrapped so every line fits on one row. |
 | **Queue table** | One row per queued file: Input File, Status, Time (s), In (KB), Out (KB), Exit, Output/Error Snippet. Status/time/in/out/exit are deliberately narrow so the snippet column starts wide; only the snippet column stretches when the window is resized. |
 | **Hover tooltips** | Every config field has one (tkinter has no native tooltip; a small hover helper lives in this file). |
 

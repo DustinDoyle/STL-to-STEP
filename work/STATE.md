@@ -199,7 +199,11 @@ source to run deviation checks — JSONs are not valid across source edits.
   (git-ignored); tkinterdnd2-less installs get an "Install
   tkinterdnd2…" button with confirm dialog + background pip install
   (paths verified via mocked tests; note: tkinterdnd2 0.7.0 in this
-  .venv was installed manually by Dustin, not via the button).
+  .venv was installed manually by Dustin, not via the button);
+  "already exists" prompt is now a custom dialog with Overwrite /
+  Change Name / Skip buttons (native messagebox can't relabel), and
+  the Batch Complete popup is a custom dialog wide enough for one row
+  per report filename (both live-verified).
   tests/test_pipeline.py 14/14 GREEN twice (pre-rebase and post-rebase
   onto upstream a7b6554). PUSHED 2026-12-27 per Dustin's request.
 - 2026-12-26/27: seed-floor fix cf81620 (Dustin) pulled and VERIFIED:

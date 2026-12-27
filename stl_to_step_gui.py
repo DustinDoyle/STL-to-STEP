@@ -440,25 +440,67 @@ class STLToSTEPGui:
         self.progress_var.set(0.0)
         self.status_var.set("Queue cleared.")
 
+    # -------------------------------------------------------------------------
+    # Dialog helpers
+    # -------------------------------------------------------------------------
+    def _modal_prompt(self, title: str, message: str, button_labels, default_label=None) -> str:
+        """Modal dialog with custom button labels (a native messagebox cannot
+        relabel Yes/No/Cancel or widen).  The message is rendered without
+        wrapping, so the dialog auto-sizes so every line fits on one row.
+        Returns the label of the pressed button; X / Escape press the last
+        button (the old Cancel slot)."""
+        result = {"label": None}
+        dlg = tk.Toplevel(self.root)
+        dlg.title(title)
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+
+        body = ttk.Frame(dlg, padding=(16, 14))
+        body.pack()
+        ttk.Label(body, text=message, justify="left").pack(anchor="w", pady=(0, 12))
+        row = ttk.Frame(body)
+        row.pack()
+
+        def pick(label):
+            if result["label"] is None:
+                result["label"] = label
+            dlg.destroy()
+
+        for label in button_labels:
+            b = ttk.Button(row, text=label, command=lambda l=label: pick(l))
+            b.pack(side="left", padx=5)
+            if label == default_label:
+                dlg.after_idle(b.focus_set)
+
+        dlg.bind("<Return>", lambda e: pick(default_label or button_labels[-1]))
+        dlg.bind("<Escape>", lambda e: pick(button_labels[-1]))
+        dlg.protocol("WM_DELETE_WINDOW", lambda: pick(button_labels[-1]))
+
+        dlg.update_idletasks()
+        w, h = dlg.winfo_reqwidth(), dlg.winfo_reqheight()
+        x = self.root.winfo_rootx() + max(0, (self.root.winfo_width() - w) // 2)
+        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - h) // 2)
+        dlg.geometry(f"+{x}+{y}")
+        dlg.grab_set()
+        dlg.wait_window()
+        return result["label"]
+
     def _ask_collision(self, target: Path) -> str:
-        """Thread-safe prompt for overwrite / increment / skip."""
+        """Thread-safe prompt for overwrite / rename / skip."""
         result = {"action": "increment"}
         evt = threading.Event()
 
         def prompt():
-            ans = messagebox.askyesnocancel(
+            label = self._modal_prompt(
                 "Output File Exists",
                 f"'{target.name}' already exists.\n\n"
-                "Yes = Overwrite\n"
-                "No = Auto-increment name\n"
-                "Cancel = Skip file",
+                "Change Name = name_001.step, name_002.step, …",
+                ["Overwrite", "Change Name", "Skip"],
+                default_label="Change Name",
             )
-            if ans is True:
-                result["action"] = "overwrite"
-            elif ans is False:
-                result["action"] = "increment"
-            else:
-                result["action"] = "skip"
+            result["action"] = {"Overwrite": "overwrite",
+                                "Change Name": "increment",
+                                "Skip": "skip"}.get(label, "increment")
             evt.set()
 
         self.root.after(0, prompt)
@@ -621,10 +663,12 @@ class STLToSTEPGui:
             self.status_var.set(
                 f"Done in {total_elapsed:.2f}s — OK: {ok_count}, Error: {err_count}. Reports saved to {dest}"
             )
-            messagebox.showinfo(
+            self._modal_prompt(
                 "Batch Complete",
                 f"Processed {len(results)} file(s) in {total_elapsed:.2f}s.\n\n"
                 f"Reports saved:\n" + "\n".join(str(p.name) for p in report_paths),
+                ["OK"],
+                default_label="OK",
             )
 
         self.root.after(0, finish)
