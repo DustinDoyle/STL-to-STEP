@@ -219,13 +219,9 @@ EXPECT_ASSEMBLE_VOL = {
 # primitives.py mesh-detector output: (n_spheres, n_tori) counts per family,
 # every level unless overridden per-level (same bare/dict convention as
 # EXPECT_STL_CYLS).  Measured 2026-12-26 over all 15 families x 3 levels.
-# filleted_cyl is the ONE level-dependent row: the detectors' seed criterion
-# (primitives.py:257 spheres / :792 tori, "wN[2] < 1e-4") uses an ABSOLUTE
-# eigenvalue floor, and median wN[2] scales ~1/n_faces -- at the fine
-# tessellation (201K faces) every 2-ring patch falls under the floor, so
-# detect_tori returns [] (0 tori).  Root cause + repro:
-# work/HANDOFF_primitives_seed_scale_20261226.md.  If the floor is made
-# tessellation-invariant, the fine entry flips to (0, 1) -- one-line edit.
+# Both detectors use a density-scaled fallback seed floor when the original
+# absolute eigenvalue floor yields no seeds on a dense mesh (see
+# work/HANDOFF_primitives_seed_scale_20261226.md).
 EXPECT_PRIMS = {
     "chamfered_box": (0, 0),
     "cone_R10_H25": (0, 0),
@@ -248,23 +244,21 @@ EXPECT_PRIMS = {
     "filleted_box_all": (8, 0),
     # 2 hemisphere caps, level-stable.
     "pill_R5_L20": (2, 0),
-    # rim torus at coarse/medium; fine misses it (seed floor, see above).
-    "filleted_cyl": {"coarse": (0, 1), "medium": (0, 1), "fine": (0, 0)},
+    # rim torus at all levels.
+    "filleted_cyl": (0, 1),
 }
 # option-B + prims-doc assembled volumes (assemble_main([hinge.json,
 # prims.json])): pinned ONLY where the 2026-12-26 measurement showed the
 # manifest-exact volume (1e-6-relative, same tolerance as EXPECT_ASSEMBLE_VOL).
-# Absent entries/levels are intentionally unchecked: filleted_cyl fine hits
-# the seed-floor miss (0 tori detected -> no rim cut -> 8482.30, rel 8.9e-2);
-# filleted_box_all medium/fine carry the Q5 tessellation leak (+4%, the
+# Absent entries/levels are intentionally unchecked: filleted_box_all
+# medium/fine carry the Q5 tessellation leak (+4%, the
 # prims path removes 476.40 mm^3 vs hinge-only but the incomplete base
 # passes through -- FILLETS.md §4 Q5).  football/cube_20 write no STEP at
 # all levels ("NOTHING TO ASSEMBLE" -- 0 hinge patches), so there is no
 # volume to pin; the hinge-only stage above already checks their sentinel.
 EXPECT_ASSEMBLE_PRIMS_VOL = {
     "pill_R5_L20": 2094.3951023931954,
-    "filleted_cyl": {"coarse": 9311.555491169072,
-                     "medium": 9311.555491169072},
+    "filleted_cyl": 9311.555491169072,
     "filleted_box_all": {"coarse": 45592.18224617533},
 }
 # families whose STL end-to-end recovers one box via the planes path

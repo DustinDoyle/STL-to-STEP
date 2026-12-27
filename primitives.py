@@ -102,6 +102,16 @@ def _refine_sphere_gn(P, c, r, max_iter=12, tol=1e-11):
     return c, r, rms, max_err
 
 
+def _dense_seed_floor(n_faces):
+    """Fallback seed floor for dense meshes.
+
+    Normal covariance over a fixed depth-2 ring decreases approximately as
+    1/n_faces. Only used when the original seed gate yields no candidates;
+    the positive floor still rejects planar neighborhoods.
+    """
+    return min(1e-4, 1.0 / max(int(n_faces), 1))
+
+
 def _build_adj(n_faces, E):
     adj = [[] for _ in range(n_faces)]
     for a, b in E:
@@ -241,8 +251,19 @@ def detect_mesh_spheres(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=6,
 
     claimed = np.zeros(n_faces, dtype=bool)
     found = []
+    seed_floor = 1e-4
+    passed_seed_gate = False
 
-    for s in seeds:
+    def _sphere_seeds():
+        nonlocal seed_floor
+        yield from seeds
+        if not passed_seed_gate:
+            relaxed = _dense_seed_floor(n_faces)
+            if relaxed < seed_floor:
+                seed_floor = relaxed
+                yield from seeds
+
+    for s in _sphere_seeds():
         if claimed[s]:
             continue
         ring = _k_ring(s, adj, depth=2)
@@ -254,8 +275,9 @@ def detect_mesh_spheres(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=6,
         dN = Nf - Nf.mean(axis=0)
         covN = (dN.T @ dN) / float(len(Nf))
         wN = np.linalg.eigvalsh(covN)
-        if wN[2] < 1e-4 or wN[1] < 0.05 * wN[2]:
+        if wN[2] < seed_floor or wN[1] < 0.05 * wN[2]:
             continue
+        passed_seed_gate = True
 
         rv = np.unique(tri_vids[ring].ravel())
         if len(rv) < 5:
@@ -780,6 +802,8 @@ def detect_mesh_tori(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=8,
             v_faces[int(v)].append(fi)
 
     seeds = []
+    fallback_seeds = []
+    fallback_floor = _dense_seed_floor(n_faces)
     for f in range(n_faces):
         if sph[f]:
             continue
@@ -789,9 +813,28 @@ def detect_mesh_tori(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=8,
         Nf = N[ring]
         dN = Nf - Nf.mean(axis=0)
         wN = np.linalg.eigvalsh((dN.T @ dN) / float(len(Nf)))
-        if wN[2] < 1e-4 or wN[1] < 0.05 * wN[2]:
+        if wN[1] < 0.05 * wN[2]:
+            continue
+        if wN[2] < 1e-4:
+            if not seeds and wN[2] >= fallback_floor:
+                fallback_seeds.append(f)
             continue
         seeds.append(f)
+    if not seeds:
+        seeds = fallback_seeds
+        if sph.any():
+            # Do not let already detected spheres make neighboring cylindrical
+            # faces appear doubly curved in the relaxed fallback.
+            seeds = []
+            for f in fallback_seeds:
+                ring = [g for g in _k_ring(f, adj, depth=2) if not sph[g]]
+                if len(ring) < 4:
+                    continue
+                Nf = N[ring]
+                dN = Nf - Nf.mean(axis=0)
+                wN = np.linalg.eigvalsh((dN.T @ dN) / float(len(Nf)))
+                if wN[2] >= fallback_floor and wN[1] >= 0.05 * wN[2]:
+                    seeds.append(f)
     if not seeds:
         return []
     if len(seeds) > max_seeds:
