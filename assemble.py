@@ -2411,6 +2411,500 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
     return base, count
 
 
+# ---------------------------------------------------------------------------
+# Non-rectangular outer contours and partial-depth edge steps
+# ---------------------------------------------------------------------------
+
+def _component_triangles(faces, comp_fids):
+    """Triangle coordinates and outward normals of one mesh component."""
+    if comp_fids is None or len(comp_fids) == 0:
+        return None
+    ids = np.asarray(comp_fids, dtype=np.int64)
+    if isinstance(faces, stl_io.BinaryMesh):
+        T = np.asarray(faces.face_vertices(ids), float)
+        N = np.asarray(faces.N[ids], float)
+    else:
+        P_list, N_list = [], []
+        for fid in ids:
+            f = faces[int(fid)]
+            verts = stl_io._face_verts(f)
+            if len(verts) != 3:
+                return None
+            P_list.append(verts)
+            N_list.append(stl_io._face_normal_xyz(f))
+        T = np.asarray(P_list, float)
+        N = np.asarray(N_list, float)
+    if T.ndim != 3 or T.shape[1:] != (3, 3) or len(T) == 0:
+        return None
+    return T, N
+
+
+def _polygon_relation_2d(points, poly, tol):
+    """Vectorized (inside or on boundary, on boundary) for 2D points."""
+    points = np.asarray(points, float).reshape(-1, 2)
+    poly = np.asarray(poly, float)
+    inside = np.zeros(len(points), dtype=bool)
+    boundary = np.zeros(len(points), dtype=bool)
+    if len(points) == 0:
+        return inside, boundary
+    A = poly
+    B = np.roll(poly, -1, axis=0)
+    E = B - A
+    ee = np.sum(E * E, axis=1)
+    chunk = max(1, 200000 // max(1, len(poly)))
+    for start in range(0, len(points), chunk):
+        P = points[start:start + chunk]
+        x = P[:, 0:1]
+        y = P[:, 1:2]
+        crosses = (A[None, :, 1] > y) != (B[None, :, 1] > y)
+        dy = np.where(np.abs(E[:, 1]) > 1e-15, E[:, 1], 1.0)
+        xi = A[None, :, 0] + (y - A[None, :, 1]) * E[None, :, 0] / dy
+        inside[start:start + chunk] = (
+            np.count_nonzero(crosses & (x < xi), axis=1) % 2 == 1)
+        W = P[:, None, :] - A[None, :, :]
+        t = np.divide(np.sum(W * E[None, :, :], axis=2), ee[None, :],
+                      out=np.zeros((len(P), len(poly))), where=ee[None, :] > 1e-15)
+        t = np.clip(t, 0.0, 1.0)
+        dx = W[:, :, 0] - t * E[None, :, 0]
+        dy2 = W[:, :, 1] - t * E[None, :, 1]
+        boundary[start:start + chunk] = np.any(
+            dx * dx + dy2 * dy2 <= tol * tol, axis=1)
+    return inside | boundary, boundary
+
+
+def _signed_poly_area_2d(p):
+    return 0.5 * float(np.dot(p[:, 0], np.roll(p[:, 1], -1))
+                       - np.dot(p[:, 1], np.roll(p[:, 0], -1)))
+
+
+def _restore_contour_fillets(poly, axis, fillets, tol):
+    """Replace detected vertical fillet arcs by their sharp tangent corners,
+    so the normal fillet cuts retain analytic cylindrical surfaces."""
+    p = np.asarray(poly, float)
+    axes = [j for j in range(3) if j != axis]
+    for pt in fillets or []:
+        a = unit(pt["axis"])
+        if abs(float(a[axis])) < 0.999:
+            continue
+        span = float(pt.get("angle_span_deg", 0.0))
+        if abs(span - 90.0) > 0.5 or "angle_start_deg" not in pt:
+            continue
+        R = float(pt["radius"])
+        c = np.asarray(pt["point"], float)[axes]
+        e1, e2 = perp_basis(a)
+        t0 = np.radians(float(pt["angle_start_deg"]))
+        u1 = np.cos(t0) * e1 + np.sin(t0) * e2
+        u2 = np.cos(t0 + np.pi / 2) * e1 + np.sin(t0 + np.pi / 2) * e2
+        corner = c + R * (u1[axes] + u2[axes])
+        ft = max(tol, 0.01 * R, 0.002)
+        rel = p - c
+        on = np.abs(np.linalg.norm(rel, axis=1) - R) <= ft
+        on &= (rel @ u1[axes] >= -ft) & (rel @ u2[axes] >= -ft)
+        n = len(p)
+        if np.count_nonzero(on) < 2 or np.all(on):
+            continue
+        starts = [i for i in range(n) if on[i] and not on[i - 1]]
+        if len(starts) != 1:
+            continue
+        s = starts[0]
+        count = 0
+        while count < n and on[(s + count) % n]:
+            count += 1
+        end = (s + count - 1) % n
+        prev = p[(s - 1) % n]
+        nxt = p[(end + 1) % n]
+
+        def aligned(q0, q1, q2):
+            d = q2 - q0
+            length = float(np.linalg.norm(d))
+            if length <= 1e-12:
+                return False
+            w = q1 - q0
+            return (abs(float(d[0] * w[1] - d[1] * w[0])) <= ft * length
+                    and float(np.dot(q1 - q0, q2 - q1)) >= -ft * ft)
+
+        # Both neighbouring edges must continue through the sharp corner.
+        if not (aligned(prev, p[s], corner) and aligned(corner, p[end], nxt)):
+            continue
+        rest = [p[(end + 1 + j) % n] for j in range(n - count)]
+        p = np.asarray([corner] + rest, float)
+    return _corner_merge_loop(p, tol=min(tol, 1e-3))
+
+
+def _contour_is_rectangular_style(p, lo2, hi2, tol):
+    """Rectangles, including inset ones, and convex rounded/chamfered
+    rectangles are already handled by the bounding-box assembly path."""
+    p = np.asarray(p, float)
+    if len(p) < 3:
+        return True
+    d0 = p - np.roll(p, 1, axis=0)
+    d1 = np.roll(p, -1, axis=0) - p
+    cross = d0[:, 0] * d1[:, 1] - d0[:, 1] * d1[:, 0]
+    orient = 1.0 if _signed_poly_area_2d(p) > 0 else -1.0
+    lengths = np.linalg.norm(d0, axis=1) + np.linalg.norm(d1, axis=1)
+    concave = np.any(orient * cross < -tol * np.maximum(lengths, 1e-9))
+    if concave:
+        return False
+    plo, phi = p.min(axis=0), p.max(axis=0)
+    area = float(np.prod(phi - plo))
+    if area > 0 and abs(_poly_area_2d(p) - area) <= max(tol * tol, 1e-6 * area):
+        return True
+    # A convex outline retaining all four sides of its bounding rectangle
+    # differs only at its corners (rounds or chamfers).
+    q = np.roll(p, -1, axis=0)
+    sides = 0
+    for j in range(2):
+        for val in (plo[j], phi[j]):
+            edge = (np.abs(p[:, j] - val) <= tol) & (np.abs(q[:, j] - val) <= tol)
+            if np.any(edge & (np.linalg.norm(q - p, axis=1) > tol)):
+                sides += 1
+    return sides == 4
+
+
+def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None):
+    """Extrude a non-rectangular cap outline that encloses the whole component.
+
+    Returns (solid, axis or None). Existing rectangular-style components
+    return the original base unchanged.
+    """
+    from reconstruct import check_manifold
+    data = _component_triangles(faces, comp_fids)
+    if data is None:
+        return base, None
+    T, N = data
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    dims = hi - lo
+    if np.any(dims <= 1e-6):
+        return base, None
+    tol = max(1e-3, 2e-5 * float(dims.max()))
+    V = np.unique(T.reshape(-1, 3), axis=0)
+    candidates = []
+    for axis in range(3):
+        axes = [j for j in range(3) if j != axis]
+        caps = []
+        for side in (0, 1):
+            val = lo[axis] if side == 0 else hi[axis]
+            sign = -1.0 if side == 0 else 1.0
+            mask = ((N[:, axis] * sign > 0.999)
+                    & np.all(np.abs(T[:, :, axis] - val) <= tol, axis=1))
+            if not np.any(mask):
+                continue
+            loops = _corner_cap_loops(T[mask][:, :, axes])
+            if not loops:
+                continue
+            p = _restore_contour_fillets(loops[0], axis, fillets, tol)
+            if len(p) < 3 or _contour_is_rectangular_style(p, lo[axes], hi[axes], tol):
+                continue
+            caps.append((side, p))
+        if not caps:
+            continue
+        # Prefer the larger outline when the opposite cap is inset by fillets.
+        caps.sort(key=lambda item: -_poly_area_2d(item[1]))
+        for side, p in caps:
+            contained, _ = _polygon_relation_2d(V[:, axes], p, max(tol, 0.005))
+            if not np.all(contained):
+                continue
+            matching = False
+            for other_side, other in caps:
+                if other_side == side:
+                    continue
+                _, b0 = _polygon_relation_2d(p, other, max(tol, 0.005))
+                _, b1 = _polygon_relation_2d(other, p, max(tol, 0.005))
+                if np.all(b0) and np.all(b1):
+                    matching = True
+            area = _poly_area_2d(p)
+            candidates.append((int(matching), area, axis, p))
+            break
+    if not candidates:
+        return base, None
+    candidates.sort(key=lambda c: (-c[0], -c[1]))
+    source_vol = abs(float(np.einsum(
+        "ij,ij->i", T[:, 0] - lo,
+        np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
+    base_vol = float(base.Volume())
+    for _, _, axis, p in candidates:
+        try:
+            cand = build_planar_hole_tool(axis, float(lo[axis]), float(hi[axis]),
+                                          p, eps=0.0)
+            solids = cand.Solids()
+            if len(solids) != 1:
+                continue
+            cand = solids[0]
+            vol = float(cand.Volume())
+            if (not cand.isValid() or check_manifold(cand) != 0
+                    or vol >= base_vol - max(1e-6, 1e-6 * base_vol)
+                    or vol < source_vol - max(0.01, 0.002 * source_vol)):
+                continue
+            return cand, axis
+        except Exception as exc:
+            print(f"  outer contour candidate skipped: {exc}")
+    return base, None
+
+
+def _intermediate_planar_regions(T, N, axis, lo, hi, tol):
+    """Connected planar mesh regions normal to axis between the bbox caps."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    regions = []
+    centers = T[:, :, axis].mean(axis=1)
+    for sign in (-1.0, 1.0):
+        ids = np.flatnonzero(
+            (N[:, axis] * sign > 0.999)
+            & (centers > lo[axis] + tol) & (centers < hi[axis] - tol)
+            & (np.ptp(T[:, :, axis], axis=1) <= tol))
+        if len(ids) == 0:
+            continue
+        order = ids[np.argsort(centers[ids])]
+        groups = []
+        start = 0
+        for j in range(1, len(order) + 1):
+            if j == len(order) or centers[order[j]] - centers[order[j - 1]] > tol:
+                groups.append(order[start:j])
+                start = j
+        for g in groups:
+            flat = T[g].reshape(-1, 3)
+            _, inv = np.unique(np.round(flat, 4), axis=0, return_inverse=True)
+            tri = np.asarray(inv).reshape(-1, 3)
+            edges = {}
+            rows, cols = [], []
+            for i, (p, q, r) in enumerate(tri.tolist()):
+                for u, v in ((p, q), (q, r), (r, p)):
+                    key = (u, v) if u < v else (v, u)
+                    if key in edges:
+                        rows.append(i)
+                        cols.append(edges[key])
+                    else:
+                        edges[key] = i
+            graph = coo_matrix((np.ones(len(rows)), (rows, cols)),
+                               shape=(len(g), len(g)))
+            count, labels = connected_components(graph, directed=False)
+            for c in range(count):
+                members = g[labels == c]
+                regions.append((float(np.median(centers[members])), sign, members))
+    return regions
+
+
+def _clip_triangle_slab(tri, axis, low, high):
+    """Clip a triangle to low <= coordinate[axis] <= high."""
+    poly = [np.asarray(p, float) for p in tri]
+    for bound, keep_greater in ((low, True), (high, False)):
+        if not poly:
+            break
+        out = []
+        prev = poly[-1]
+        pin = prev[axis] >= bound if keep_greater else prev[axis] <= bound
+        for cur in poly:
+            cin = cur[axis] >= bound if keep_greater else cur[axis] <= bound
+            if cin != pin:
+                t = (bound - prev[axis]) / (cur[axis] - prev[axis])
+                out.append(prev + t * (cur - prev))
+            if cin:
+                out.append(cur)
+            prev, pin = cur, cin
+        poly = out
+    return np.asarray(poly, float).reshape(-1, 3)
+
+
+def _column_contains_source(T, axis, poly, low, high, tol):
+    """Whether source surface enters the open prism above/below a floor."""
+    axes = [j for j in range(3) if j != axis]
+    poly = np.asarray(poly, float)
+    pmin, pmax = poly.min(axis=0), poly.max(axis=0)
+    low2, high2 = low + tol, high - tol
+    if high2 <= low2:
+        return False
+    mask = ((T[:, :, axis].max(axis=1) > low2)
+            & (T[:, :, axis].min(axis=1) < high2))
+    for j, ax in enumerate(axes):
+        mask &= ((T[:, :, ax].max(axis=1) > pmin[j] + tol)
+                 & (T[:, :, ax].min(axis=1) < pmax[j] - tol))
+    ids = np.flatnonzero(mask)
+    if len(ids) == 0:
+        return False
+
+    A = poly
+    B = np.roll(poly, -1, axis=0)
+
+    def cross(u, v):
+        return u[..., 0] * v[..., 1] - u[..., 1] * v[..., 0]
+
+    for i in ids:
+        clipped = _clip_triangle_slab(T[i], axis, low2, high2)
+        if len(clipped) == 0:
+            continue
+        q = clipped[:, axes]
+        samples = np.vstack([q, q.mean(axis=0)])
+        inside, boundary = _polygon_relation_2d(samples, poly, tol)
+        if np.any(inside & ~boundary):
+            return True
+        if len(q) < 2:
+            continue
+        C = q
+        D = np.roll(q, -1, axis=0)
+        # Floor vertices strictly inside the projected clipped triangle.
+        if len(q) >= 3 and _poly_area_2d(q) > tol * tol:
+            ins, bnd = _polygon_relation_2d(poly, q, tol)
+            if np.any(ins & ~bnd):
+                return True
+        R = D - C
+        S = B - A
+        den = cross(R[:, None, :], S[None, :, :])
+        W = A[None, :, :] - C[:, None, :]
+        ok = np.abs(den) > 1e-12
+        safe = np.where(ok, den, 1.0)
+        t = cross(W, S[None, :, :]) / safe
+        u = cross(W, R[:, None, :]) / safe
+        hit = ok & (t > 1e-7) & (t < 1 - 1e-7) & (u > 1e-7) & (u < 1 - 1e-7)
+        if np.any(hit):
+            # Ignore crossings that only run along the floor boundary.
+            pts = C[:, None, :] + t[:, :, None] * R[:, None, :]
+            for ci, pi in zip(*np.nonzero(hit)):
+                direction = R[ci]
+                length = float(np.linalg.norm(direction))
+                if length <= 1e-12:
+                    continue
+                for delta in (-2.0 * tol, 2.0 * tol):
+                    probe = pts[ci, pi] + delta * direction / length
+                    ins, bnd = _polygon_relation_2d([probe], poly, tol)
+                    if ins[0] and not bnd[0]:
+                        # The probe must also lie on this clipped segment.
+                        along = float(np.dot(probe - C[ci], direction)) / length
+                        if -tol <= along <= length + tol:
+                            return True
+    return False
+
+
+def _cut_partial_edge_steps(base, faces, comp_fids, bbox):
+    """Subtract partial-depth steps and notches that open onto an outer edge.
+
+    Enclosed blind pockets are left to the pocket pass. Each cut is accepted
+    only if the source has no surface in the removed column and the resulting
+    solid remains valid.
+    """
+    import cadquery as cq
+    from reconstruct import check_manifold
+
+    data = _component_triangles(faces, comp_fids)
+    if data is None:
+        return base, 0
+    T, N = data
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    dims = hi - lo
+    if np.any(dims <= 1e-6):
+        return base, 0
+    tol = max(1e-3, 2e-5 * float(dims.max()))
+    source_vol = abs(float(np.einsum(
+        "ij,ij->i", T[:, 0] - lo,
+        np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
+    count = 0
+    for axis in range(3):
+        axes = [j for j in range(3) if j != axis]
+        regions = _intermediate_planar_regions(T, N, axis, lo, hi, tol)
+        for level, sign, members in regions:
+            try:
+                floor = T[members]
+                loops = _corner_cap_loops(floor[:, :, axes])
+                if not loops:
+                    continue
+                poly = _simplify_collinear_2d(loops[0], tol=min(tol, 1e-3))
+                if len(poly) < 3 or _poly_area_2d(poly) <= tol * tol:
+                    continue
+                orient = 1.0 if _signed_poly_area_2d(poly) > 0 else -1.0
+
+                # Require a substantial boundary segment opening to the
+                # exterior of the current base. Enclosed loops are pockets.
+                opens = False
+                offset = max(0.02, 5.0 * tol)
+                for j in range(len(poly)):
+                    a, b = poly[j], poly[(j + 1) % len(poly)]
+                    d = b - a
+                    length = float(np.linalg.norm(d))
+                    if length <= offset:
+                        continue
+                    outward = orient * np.array([d[1], -d[0]]) / length
+                    mid = 0.5 * (a + b) + offset * outward
+                    p = np.zeros(3)
+                    p[axes] = mid
+                    p[axis] = level - sign * min(offset, 0.25 * dims[axis])
+                    if not base.isInside(cq.Vector(*[float(x) for x in p]), 1e-6):
+                        opens = True
+                        break
+                if not opens:
+                    continue
+
+                if sign > 0:
+                    low, high = level, float(hi[axis])
+                else:
+                    low, high = float(lo[axis]), level
+                if _column_contains_source(T, axis, poly, low, high, tol):
+                    continue
+
+                # The floor's internal edges must rise through vertical walls.
+                # Identify source triangles adjacent to floor vertices and
+                # extending into the removed column.
+                floor_vertices = {
+                    tuple(v) for v in np.round(floor.reshape(-1, 3), 4).tolist()
+                }
+                vertical = True
+                near = ((T[:, :, axis].min(axis=1) <= level + tol)
+                        & (T[:, :, axis].max(axis=1) >= level - tol))
+                if sign > 0:
+                    near &= T[:, :, axis].max(axis=1) > level + tol
+                else:
+                    near &= T[:, :, axis].min(axis=1) < level - tol
+                for i in np.flatnonzero(near):
+                    if abs(float(N[i, axis])) <= 1e-3:
+                        continue
+                    if any(tuple(v) in floor_vertices
+                           for v in np.round(T[i], 4).tolist()):
+                        vertical = False
+                        break
+                if not vertical:
+                    continue
+
+                if sign > 0:
+                    tool = _one_sided_prism(axis, level, high, poly, 1.0)
+                else:
+                    tool = _one_sided_prism(axis, low, level, poly, -1.0)
+                cand = base.cut(tool, tol=FUZZ_TOL)
+                solids = cand.Solids()
+                if len(solids) != 1:
+                    continue
+                cand = solids[0]
+                before, after = float(base.Volume()), float(cand.Volume())
+                if (before - after <= max(1e-6, 1e-7 * before)
+                        or after < source_vol - max(0.01, 0.002 * source_vol)
+                        or not cand.isValid() or check_manifold(cand) != 0):
+                    continue
+                base = cand
+                count += 1
+            except Exception as exc:
+                print(f"  partial edge step skipped: {exc}")
+    return base, count
+
+
+def _one_sided_prism(axis, low, high, poly, opening_sign):
+    """Extrude a polygon, extending only through the opening side."""
+    import cadquery as cq
+    axes = [j for j in range(3) if j != axis]
+    start = float(low) - (PRIM_EPS if opening_sign < 0 else 0.0)
+    end = float(high) + (PRIM_EPS if opening_sign > 0 else 0.0)
+    vecs = []
+    for u, v in poly:
+        p = [0.0, 0.0, 0.0]
+        p[axis] = start
+        p[axes[0]] = float(u)
+        p[axes[1]] = float(v)
+        vecs.append(cq.Vector(*p))
+    wire = cq.Wire.makePolygon(vecs, close=True)
+    face = cq.Face.makeFromWires(wire)
+    ext = [0.0, 0.0, 0.0]
+    ext[axis] = end - start
+    return cq.Solid.extrudeLinear(face, cq.Vector(*ext))
+
 def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
@@ -2449,6 +2943,22 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         x0, y0, z0, x1, y1, z1 = bbox
         base = cq.Solid.makeBox(x1 - x0, y1 - y0, z1 - z0, cq.Vector(x0, y0, z0))
         report["base"] = "bbox box"
+        if comp_fids is not None and len(comp_fids):
+            try:
+                base, contour_axis = _outer_contour_base(
+                    base, faces, comp_fids, bbox, classes.get("fillet", []))
+                if contour_axis is not None:
+                    report["base"] = "outer contour"
+                    report["outer_contour_axis"] = contour_axis
+            except Exception as exc:
+                print(f"  outer contour skipped: {exc}")
+            try:
+                base, n_steps = _cut_partial_edge_steps(
+                    base, faces, comp_fids, bbox)
+                if n_steps:
+                    report["edge_steps"] = n_steps
+            except Exception as exc:
+                print(f"  partial edge steps skipped: {exc}")
     else:
         report["base"] = "none"
         return None, report
@@ -2635,6 +3145,8 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
                 rc = rep.get("rounded_corners", 0)
                 if rc:
                     cc_str += f" rounded_corners={rc}"
+                if rep.get("edge_steps"):
+                    cc_str += f" edge_steps={rep['edge_steps']}"
                 print(f"  component {c}: base={rep['base']} "
                       f"holes={rep.get('hole', 0)}{ph_str}{cc_str} fillets={rep.get('fillet', 0)} "
                       f"concave_fillets={rep.get('concave_fillet', 0)} "
