@@ -473,13 +473,39 @@ def detect_analytic_spheres(path):
     return out
 
 
+class _SharedMesh:
+    """Lazily load a single mesh for combined sphere and torus detection."""
+
+    def __init__(self, path, dec=6):
+        self.path = path
+        self.dec = dec
+        self.mesh = None
+
+    def get(self):
+        if self.mesh is None:
+            self.mesh = hinge.load_faces(self.path, self.dec)
+        return self.mesh
+
+
+def _resolve_mesh(path, dec, mesh):
+    if mesh is None:
+        return hinge.load_faces(path, dec)
+    if isinstance(mesh, _SharedMesh):
+        return mesh.get()
+    return mesh
+
+
 def detect_spheres(path, dec=6, max_rel_resid=1e-4, min_faces=6,
-                   min_verts=6, min_interior_verts=1, normal_cos_tol=0.90):
-    """Optional sphere patch detection for STEP or STL inputs."""
+                   min_verts=6, min_interior_verts=1, normal_cos_tol=0.90,
+                   *, mesh=None):
+    """Optional sphere patch detection for STEP or STL inputs.
+
+    mesh may be the tuple previously returned by hinge.load_faces(path, dec).
+    """
     analytic = detect_analytic_spheres(path)
     if analytic:
         return analytic
-    N, C, vids, vxyz = hinge.load_faces(path, dec)
+    N, C, vids, vxyz = _resolve_mesh(path, dec, mesh)
     tri = sum(1 for ids in vids if len(ids) == 3)
     if len(vids) == 0 or tri < max(1, int(0.8 * len(vids))):
         return []
@@ -761,7 +787,7 @@ def _torus_orientation_sign(seed, c, a, R, N, C):
 def detect_mesh_tori(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=8,
                      min_verts=12, min_interior_verts=1, min_profile_rings=3,
                      min_span_deg=15.0, normal_cos_tol=0.90, max_seeds=400,
-                     sphere_face_ids=None):
+                     sphere_face_ids=None, spheres=None):
     """Detect toroidal patches on a triangulated mesh.
 
     Seeds come from doubly-curved 2-ring neighborhoods.  The revolution axis
@@ -795,6 +821,11 @@ def detect_mesh_tori(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=8,
         for fid in sphere_face_ids:
             if 0 <= int(fid) < n_faces:
                 sph[int(fid)] = True
+    if spheres is not None:
+        for sp in spheres:
+            for fid in sp.get("face_ids", []):
+                if 0 <= int(fid) < n_faces:
+                    sph[int(fid)] = True
 
     v_faces = [[] for _ in range(len(vxyz))]
     for fi in range(n_faces):
@@ -983,7 +1014,8 @@ def _dedup_tori(found):
     return kept
 
 
-def detect_tori(path, dec=6, max_rel_resid=1e-4, min_faces=8, min_verts=12):
+def detect_tori(path, dec=6, max_rel_resid=1e-4, min_faces=8, min_verts=12,
+                *, mesh=None, spheres=None):
     """Torus patch detector for analytic STEP B-reps and tessellated STL meshes.
 
     Analytic STEP inputs return GeomAbs_Torus faces directly (e.g. the rim
@@ -995,21 +1027,32 @@ def detect_tori(path, dec=6, max_rel_resid=1e-4, min_faces=8, min_verts=12):
     analytic = detect_analytic_tori(path)
     if analytic:
         return analytic
-    N, C, vids, vxyz = hinge.load_faces(path, dec)
+    N, C, vids, vxyz = _resolve_mesh(path, dec, mesh)
     tri = sum(1 for ids in vids if len(ids) == 3)
     if len(vids) == 0 or tri < max(1, int(0.8 * len(vids))):
         return []
-    spheres = detect_mesh_spheres(N, C, vids, vxyz)
-    sphere_ids = []
-    for sp in spheres:
-        sphere_ids.extend(sp.get("face_ids", []))
+    if spheres is None:
+        spheres = detect_mesh_spheres(N, C, vids, vxyz)
     return detect_mesh_tori(
         N, C, vids, vxyz,
         max_rel_resid=max_rel_resid,
         min_faces=min_faces,
         min_verts=min_verts,
-        sphere_face_ids=sphere_ids,
+        spheres=spheres,
     )
+
+
+def detect_primitives(path, dec=6):
+    """Detect spheres and tori together, loading the mesh only once."""
+    mesh = _SharedMesh(path, dec)
+    spheres = detect_spheres(path, dec=dec, mesh=mesh)
+    if any(sp.get("source") == "analytic" for sp in spheres):
+        # Analytic STEP face indices differ from tessellated mesh indices.
+        # Preserve the original mesh-sphere exclusion for tessellated tori.
+        tori = detect_tori(path, dec=dec, mesh=mesh)
+    else:
+        tori = detect_tori(path, dec=dec, mesh=mesh, spheres=spheres)
+    return spheres, tori
 
 
 def write_primitives_json(path_out, source, spheres, tori):
@@ -1034,8 +1077,7 @@ def main(argv=None):
         return 0
     path = argv[0]
     out = argv[1] if len(argv) > 1 else None
-    spheres = detect_spheres(path)
-    tori = detect_tori(path)
+    spheres, tori = detect_primitives(path)
     print(f"spheres: {len(spheres)}")
     for s in spheres:
         c = s["center"]
