@@ -374,8 +374,7 @@ def _parse_slicer_metadata(zf: zipfile.ZipFile) -> tuple[dict[str, str], dict[st
             raw = zf.read("Metadata/Slic3r_PE.config").decode("utf-8", errors="ignore")
             cleaned_lines = [line.lstrip("; ").strip() for line in raw.splitlines()]
             parser = configparser.ConfigParser(strict=False)
-            parser.read_string("
-".join(cleaned_lines))
+            parser.read_string("\n".join(cleaned_lines))
             for section in parser.sections():
                 m = re.match(r"object:(\d+)", section)
                 if m:

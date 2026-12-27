@@ -44,21 +44,12 @@ def _mesh_to_3mf_xml(
         else ""
     )
     return (
-        '<?xml version="1.0" encoding="UTF-8"?>
-'
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
         f'<model unit="{unit}" xml:lang="en-US" '
-        f'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"{ns_extra}>
-'
-        f"  <resources>
-{objects_xml}
-  </resources>
-"
-        f"  <build>
-{build_xml}
-  </build>
-"
-        "</model>
-"
+        f'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"{ns_extra}>\n'
+        f"  <resources>\n{objects_xml}\n  </resources>\n"
+        f"  <build>\n{build_xml}\n  </build>\n"
+        "</model>\n"
     )
 
 
@@ -73,22 +64,11 @@ def _trimesh_to_object_xml(mesh: trimesh.Trimesh, obj_id: int, name: str = "", o
     ]
     name_attr = f' name="{name}"' if name else ""
     return (
-        f'    <object id="{obj_id}" type="{obj_type}"{name_attr}>
-'
-        "      <mesh>
-"
-        "        <vertices>
-" + "
-".join(verts_lines) + "
-        </vertices>
-"
-        "        <triangles>
-" + "
-".join(tris_lines) + "
-        </triangles>
-"
-        "      </mesh>
-"
+        f'    <object id="{obj_id}" type="{obj_type}"{name_attr}>\n'
+        "      <mesh>\n"
+        "        <vertices>\n" + "\n".join(verts_lines) + "\n        </vertices>\n"
+        "        <triangles>\n" + "\n".join(tris_lines) + "\n        </triangles>\n"
+        "      </mesh>\n"
         "    </object>"
     )
 
@@ -99,27 +79,18 @@ def _write_3mf_archive(
     extra_files: dict[str, str] | None = None,
 ) -> Path:
     rels_xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>
-'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-'
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
         '  <Relationship Target="/3D/3dmodel.model" Id="rel0" '
-        'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel" />
-'
-        "</Relationships>
-"
+        'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel" />\n'
+        "</Relationships>\n"
     )
     content_types_xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>
-'
-        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-'
-        '  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
-'
-        '  <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
-'
-        "</Types>
-"
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
+        '  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />\n'
+        '  <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />\n'
+        "</Types>\n"
     )
     with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("_rels/.rels", rels_xml)
@@ -181,22 +152,16 @@ def test_nested_component_transforms_and_local_coords(tmp_path: Path) -> None:
     cyl = trimesh.creation.cylinder(radius=5.0, height=10.0, sections=32)
     leaf_xml = _trimesh_to_object_xml(cyl, obj_id=1, name="pin")
     assembly_xml = (
-        '    <object id="2" type="model" name="pin_assembly">
-'
-        "      <components>
-"
-        '        <component objectid="1" transform="1 0 0 0 1 0 0 0 1 0 0 5" />
-'
-        '        <component objectid="1" transform="1 0 0 0 1 0 0 0 1 20 0 5" />
-'
-        "      </components>
-"
+        '    <object id="2" type="model" name="pin_assembly">\n'
+        "      <components>\n"
+        '        <component objectid="1" transform="1 0 0 0 1 0 0 0 1 0 0 5" />\n'
+        '        <component objectid="1" transform="1 0 0 0 1 0 0 0 1 20 0 5" />\n'
+        "      </components>\n"
         "    </object>"
     )
     # Place assembly at plate offset (100, 200, 0)
     build_xml = '    <item objectid="2" transform="1 0 0 0 1 0 0 0 1 100 200 0" />'
-    xml_str = _mesh_to_3mf_xml("millimeter", f"{leaf_xml}
-{assembly_xml}", build_xml)
+    xml_str = _mesh_to_3mf_xml("millimeter", f"{leaf_xml}\n{assembly_xml}", build_xml)
 
     archive = _write_3mf_archive(tmp_path / "assembly.3mf", xml_str)
 
@@ -216,75 +181,46 @@ def test_bambu_slicer_metadata_filtering_and_plates(tmp_path: Path) -> None:
     neg_cyl = trimesh.creation.cylinder(radius=3.0, height=12.0, sections=24)
     plate2_box = trimesh.creation.box(extents=[12.0, 12.0, 12.0])
 
-    objects_xml = "
-".join([
+    objects_xml = "\n".join([
         _trimesh_to_object_xml(main_box, obj_id=1, name="mesh_1"),
         _trimesh_to_object_xml(mod_box, obj_id=2, name="mesh_2"),
         _trimesh_to_object_xml(neg_cyl, obj_id=3, name="mesh_3"),
         _trimesh_to_object_xml(plate2_box, obj_id=4, name="mesh_4"),
         (
-            '    <object id="10" type="model">
-'
-            "      <components>
-"
-            '        <component objectid="1" />
-'
-            '        <component objectid="2" />
-'
-            '        <component objectid="3" />
-'
-            "      </components>
-"
+            '    <object id="10" type="model">\n'
+            "      <components>\n"
+            '        <component objectid="1" />\n'
+            '        <component objectid="2" />\n'
+            '        <component objectid="3" />\n'
+            "      </components>\n"
             "    </object>"
         ),
     ])
-    build_xml = '    <item objectid="10" />
-    <item objectid="4" />'
+    build_xml = '    <item objectid="10" />\n    <item objectid="4" />'
     model_xml = _mesh_to_3mf_xml("millimeter", objects_xml, build_xml)
 
     model_settings = (
-        '<?xml version="1.0" encoding="UTF-8"?>
-'
-        "<config>
-"
-        '  <object id="10">
-'
-        '    <metadata key="name" value="Bracket_Base" />
-'
-        '    <part id="1" subtype="normal_part"><metadata key="name" value="Bracket_Body" /></part>
-'
-        '    <part id="2" subtype="modifier_part"><metadata key="name" value="Infill_Block" /></part>
-'
-        '    <part id="3" subtype="negative_part"><metadata key="name" value="Center_Hole" /></part>
-'
-        "  </object>
-"
-        '  <object id="4">
-'
-        '    <metadata key="name" value="Spare_Cap" />
-'
-        '    <part id="4" subtype="normal_part" />
-'
-        "  </object>
-"
-        "  <plate>
-"
-        '    <metadata key="plater_id" value="1" />
-'
-        '    <model_instance><metadata key="object_id" value="10" /></model_instance>
-'
-        "  </plate>
-"
-        "  <plate>
-"
-        '    <metadata key="plater_id" value="2" />
-'
-        '    <model_instance><metadata key="object_id" value="4" /></model_instance>
-'
-        "  </plate>
-"
-        "</config>
-"
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<config>\n"
+        '  <object id="10">\n'
+        '    <metadata key="name" value="Bracket_Base" />\n'
+        '    <part id="1" subtype="normal_part"><metadata key="name" value="Bracket_Body" /></part>\n'
+        '    <part id="2" subtype="modifier_part"><metadata key="name" value="Infill_Block" /></part>\n'
+        '    <part id="3" subtype="negative_part"><metadata key="name" value="Center_Hole" /></part>\n'
+        "  </object>\n"
+        '  <object id="4">\n'
+        '    <metadata key="name" value="Spare_Cap" />\n'
+        '    <part id="4" subtype="normal_part" />\n'
+        "  </object>\n"
+        "  <plate>\n"
+        '    <metadata key="plater_id" value="1" />\n'
+        '    <model_instance><metadata key="object_id" value="10" /></model_instance>\n'
+        "  </plate>\n"
+        "  <plate>\n"
+        '    <metadata key="plater_id" value="2" />\n'
+        '    <model_instance><metadata key="object_id" value="4" /></model_instance>\n'
+        "  </plate>\n"
+        "</config>\n"
     )
 
     archive = _write_3mf_archive(
@@ -308,46 +244,29 @@ def test_prusaslicer_metadata_filtering(tmp_path: Path) -> None:
     part_box = trimesh.creation.box(extents=[15.0, 15.0, 15.0])
     blocker_box = trimesh.creation.box(extents=[8.0, 8.0, 8.0])
 
-    objects_xml = "
-".join([
+    objects_xml = "\n".join([
         _trimesh_to_object_xml(part_box, obj_id=1),
         _trimesh_to_object_xml(blocker_box, obj_id=2),
     ])
-    build_xml = '    <item objectid="1" />
-    <item objectid="2" />'
+    build_xml = '    <item objectid="1" />\n    <item objectid="2" />'
     model_xml = _mesh_to_3mf_xml("millimeter", objects_xml, build_xml)
 
     slic3r_xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>
-'
-        "<config>
-"
-        '  <object id="1">
-'
-        '    <metadata type="object" key="name" value="MP5_Adapter" />
-'
-        '    <volume firstid="0" lastid="11">
-'
-        '      <metadata type="volume" key="type" value="ModelPart" />
-'
-        "    </volume>
-"
-        "  </object>
-"
-        '  <object id="2">
-'
-        '    <metadata type="object" key="name" value="Support_Blocker" />
-'
-        '    <volume firstid="0" lastid="11">
-'
-        '      <metadata type="volume" key="type" value="SupportBlocker" />
-'
-        "    </volume>
-"
-        "  </object>
-"
-        "</config>
-"
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<config>\n"
+        '  <object id="1">\n'
+        '    <metadata type="object" key="name" value="MP5_Adapter" />\n'
+        '    <volume firstid="0" lastid="11">\n'
+        '      <metadata type="volume" key="type" value="ModelPart" />\n'
+        "    </volume>\n"
+        "  </object>\n"
+        '  <object id="2">\n'
+        '    <metadata type="object" key="name" value="Support_Blocker" />\n'
+        '    <volume firstid="0" lastid="11">\n'
+        '      <metadata type="volume" key="type" value="SupportBlocker" />\n'
+        "    </volume>\n"
+        "  </object>\n"
+        "</config>\n"
     )
 
     archive = _write_3mf_archive(
@@ -367,14 +286,10 @@ def test_production_extension_external_submodel(tmp_path: Path) -> None:
     sub_model_xml = _mesh_to_3mf_xml("millimeter", sub_obj_xml, "")
 
     root_obj_xml = (
-        '    <object id="1" type="model" name="root_wrapper">
-'
-        "      <components>
-"
-        '        <component p:path="/3D/Objects/subpart.model" objectid="5" />
-'
-        "      </components>
-"
+        '    <object id="1" type="model" name="root_wrapper">\n'
+        "      <components>\n"
+        '        <component p:path="/3D/Objects/subpart.model" objectid="5" />\n'
+        "      </components>\n"
         "    </object>"
     )
     root_build_xml = '    <item objectid="1" />'
