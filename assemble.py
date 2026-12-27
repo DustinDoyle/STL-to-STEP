@@ -1632,6 +1632,173 @@ def _corner_replacement_error(s, check_manifold, diag):
     return None
 
 
+def _analytic_corner_distance(P, Rv, bottom, top, H):
+    """Distance from local points to a cylinder/torus/sphere corner surface."""
+    P = np.asarray(P, float).reshape(-1, 3)
+    # Outside the quarter-corner, measure against the adjacent side walls.
+    dx = np.maximum(Rv - P[:, 0], 0.0)
+    dy = np.maximum(Rv - P[:, 1], 0.0)
+    rho = np.hypot(dx, dy)
+    z = P[:, 2]
+    z0, z1 = bottom, H - top
+    dz = z - np.clip(z, z0, z1)
+    dist = np.hypot(rho - Rv, dz)
+    if bottom > 0:
+        cr, cz = Rv - bottom, bottom
+        a, b = rho - cr, cz - z
+        arc = np.abs(np.hypot(a, b) - bottom)
+        ends = np.minimum(np.hypot(rho - cr, z),
+                          np.hypot(rho - Rv, z - bottom))
+        arc = np.where((a >= 0) & (b >= 0), arc, ends)
+        dist = np.minimum(dist, arc)
+    if top > 0:
+        cr, cz = Rv - top, H - top
+        a, b = rho - cr, z - cz
+        arc = np.abs(np.hypot(a, b) - top)
+        ends = np.minimum(np.hypot(rho - cr, z - H),
+                          np.hypot(rho - Rv, z - (H - top)))
+        arc = np.where((a >= 0) & (b >= 0), arc, ends)
+        dist = np.minimum(dist, arc)
+    return dist
+
+
+def _fit_analytic_corner(zs, profiles, L, H, tol, side_fillets,
+                         vertical_radius=None, region=None):
+    """Fit a vertical quarter-cylinder ending in toroidal or spherical blends.
+
+    side_fillets maps (side, end) to a detected fillet radius, where side is
+    the local horizontal coordinate and end is 0 (bottom) or 1 (top).
+    """
+    P = np.asarray(profiles, float)
+    fit_tol = max(0.01, 3.0 * tol, 0.004 * float(np.min(L)))
+    ends = []
+    for end in (0, 1):
+        idx = 0 if end == 0 else -1
+        vals = []
+        for side in (0, 1):
+            measured = float(P[idx, 0, 0] if side == 0 else P[idx, -1, 1])
+            detected = side_fillets.get((side, end))
+            if detected is not None:
+                vals.append(float(detected))
+            else:
+                vals.append(0.0 if measured <= fit_tol else measured)
+        if abs(vals[0] - vals[1]) > fit_tol:
+            return None
+        ends.append(float(np.mean(vals)))
+    bottom, top = ends
+    if bottom <= tol and top <= tol:
+        return None
+    if bottom + top > H + tol:
+        return None
+
+    # The middle of the cylindrical span determines the vertical radius.
+    mid = 0.5 * (bottom + H - top)
+    idx = int(np.argmin(np.abs(np.asarray(zs) - mid)))
+    if vertical_radius is not None:
+        Rv = float(vertical_radius)
+    else:
+        p = P[idx]
+        curved = p[(p[:, 0] > fit_tol) & (p[:, 1] > fit_tol)]
+        if len(curved) < 3:
+            return None
+        x, y = curved[:, 0], curved[:, 1]
+        Rv = float(np.median(x + y + np.sqrt(2.0 * x * y)))
+    if Rv <= tol:
+        return None
+
+    # Equal radii produce a sphere; avoid a numerically degenerate torus.
+    if abs(Rv - bottom) <= max(tol, 1e-4 * Rv):
+        bottom = Rv
+    if abs(Rv - top) <= max(tol, 1e-4 * Rv):
+        top = Rv
+    if bottom > Rv + tol or top > Rv + tol:
+        return None
+    if np.any(np.abs(np.asarray(L, float) - Rv) > max(fit_tol, 0.03 * Rv)):
+        return None
+
+    samples = np.concatenate([
+        np.c_[p, np.full(len(p), z)] for z, p in zip(zs, P)
+    ], axis=0)
+    dev = _analytic_corner_distance(samples, Rv, bottom, top, H)
+    if not np.all(np.isfinite(dev)) or float(dev.max()) > fit_tol:
+        return None
+
+    # Check source vertices and centroids between the sampled sections.
+    if region is not None and len(region):
+        pts = np.concatenate([region.reshape(-1, 3), region.mean(axis=1)])
+        inside = ((pts[:, 0] >= -tol) & (pts[:, 1] >= -tol)
+                  & (pts[:, 0] <= Rv + tol) & (pts[:, 1] <= Rv + tol)
+                  & (pts[:, 2] > tol) & (pts[:, 2] < H - tol))
+        pts = pts[inside]
+        if len(pts):
+            dev2 = _analytic_corner_distance(pts, Rv, bottom, top, H)
+            if float(dev2.max()) > fit_tol:
+                return None
+
+    # Compare integrated cross-sectional areas with the analytic model.
+    z = np.asarray(zs, float)
+    inset = np.zeros_like(z)
+    if bottom > 0:
+        m = z < bottom
+        inset[m] = bottom - np.sqrt(np.maximum(0.0, bottom**2 - (bottom-z[m])**2))
+    if top > 0:
+        m = z > H-top
+        inset[m] = top - np.sqrt(np.maximum(0.0, top**2 - (z[m]-(H-top))**2))
+    area = np.array([_poly_area_2d(np.vstack([p, L])) for p in P])
+    analytic_area = np.pi * np.maximum(Rv - inset, 0.0)**2 / 4.0
+    # Account for a small difference between the sampled and analytic regions.
+    region_diff = abs(float(L[0] * L[1]) - Rv * Rv)
+    source_corner = float(np.trapezoid(area, z)) if hasattr(np, "trapezoid") else float(np.trapz(area, z))
+    model_corner = float(np.trapezoid(analytic_area, z)) if hasattr(np, "trapezoid") else float(np.trapz(analytic_area, z))
+    if abs(source_corner - model_corner) > max(
+            0.01 * abs(source_corner), fit_tol * Rv * H * 2.0,
+            region_diff * H):
+        return None
+    return {"radius": Rv, "bottom": float(bottom), "top": float(top),
+            "deviation": float(dev.max())}
+
+
+def _build_analytic_corner(model, H, world):
+    """Revolve an exact radial profile through the corner quadrant."""
+    import cadquery as cq
+
+    Rv = model["radius"]
+    bottom, top = model["bottom"], model["top"]
+
+    def p(radius, z):
+        return world(Rv - radius, Rv, z)
+
+    edges = []
+
+    def line(a, b):
+        if (a - b).Length > 1e-8:
+            edges.append(cq.Edge.makeLine(a, b))
+
+    def arc(a, b, c):
+        edges.append(cq.Edge.makeThreePointArc(a, b, c))
+
+    q = float(np.sqrt(0.5))
+    line(p(0.0, 0.0), p(Rv - bottom, 0.0))
+    if bottom > 0:
+        arc(p(Rv - bottom, 0.0),
+            p(Rv - bottom + bottom * q, bottom - bottom * q),
+            p(Rv, bottom))
+    line(p(Rv, bottom), p(Rv, H - top))
+    if top > 0:
+        arc(p(Rv, H - top),
+            p(Rv - top + top * q, H - top + top * q),
+            p(Rv - top, H))
+    line(p(Rv - top, H), p(0.0, H))
+    line(p(0.0, H), p(0.0, 0.0))
+    wire = cq.Wire.assembleEdges(edges)
+    o = world(0, 0, 0)
+    basis = np.array([(world(*e) - o).toTuple()
+                      for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))])
+    angle = 90.0 if np.linalg.det(basis) > 0 else -90.0
+    return cq.Solid.revolve(wire, [], angle, world(Rv, Rv, 0),
+                            world(Rv, Rv, H))
+
+
 def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                                  triples, spheres, cones=None):
     """Replace uncovered rounded outer corners with mesh-derived lofts.
@@ -1758,6 +1925,7 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
 
             # Existing vertical fillets already define this corner.
             vertical_covered = False
+            vertical_radius = None
             for pt in fillets:
                 a = unit(pt["axis"])
                 if abs(float(a[k])) < 0.99:
@@ -1767,14 +1935,33 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                 mt = max(0.05, 0.02 * r, tol)
                 if abs(c[0] - r) <= mt and abs(c[1] - r) <= mt:
                     vertical_covered = True
+                    vertical_radius = r
                     break
+            # A detected vertical round may still need a toroidal or
+            # spherical transition to the top or bottom edge fillets.
+            # Only the analytic path is enabled for such corners.
             if vertical_covered:
-                continue
+                horizontal = False
+                for pt in fillets:
+                    a = unit(pt["axis"])
+                    j = int(np.argmax(np.abs(a)))
+                    if j in axes and abs(float(a[j])) >= 0.99:
+                        horizontal = True
+                        break
+                if not horizontal:
+                    # Top/bottom blends can also be inferred from the mesh,
+                    # but only when the two caps differ in extent.
+                    extents = [np.asarray(info["extent"], float) for info in infos]
+                    chains = [np.asarray(info["chain"], float) for info in infos]
+                    starts = [float(min(ch[0, 0], ch[-1, 1])) for ch in chains]
+                    if not any(v > max(tol, 0.01) for v in starts):
+                        continue
 
             try:
                 # Align the replacement boundary with the ends of adjacent
                 # edge fillets when those ends agree with the cap geometry.
                 levels = []
+                side_fillets = {}
                 for pt in fillets:
                     a = unit(pt["axis"])
                     j = int(np.argmax(np.abs(a)))
@@ -1788,12 +1975,72 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                     if abs(c[oi] - r) > max(0.05, 0.02 * r, tol):
                         continue
                     levels.append(float(c[2]))
+                    end_tol = max(0.05, 0.02 * r, tol)
+                    at_bottom = abs(float(c[2]) - r) <= end_tol
+                    at_top = abs(float(c[2]) - (H - r)) <= end_tol
+                    # When the fillet radius is half the plate thickness,
+                    # its axis is equally compatible with either end.
+                    # Use the angular sector to distinguish them.
+                    if at_bottom and at_top and "angle_start_deg" in pt:
+                        e1, e2 = perp_basis(a)
+                        mid_angle = np.radians(
+                            float(pt["angle_start_deg"])
+                            + 0.5 * float(pt.get("angle_span_deg", 90.0)))
+                        outward = np.cos(mid_angle) * e1 + np.sin(mid_angle) * e2
+                        at_bottom = bool(outward[k] < 0)
+                        at_top = bool(outward[k] > 0)
+                    if at_bottom:
+                        side_fillets[(oi, 0)] = r
+                    elif at_top:
+                        side_fillets[(oi, 1)] = r
                     ends = [np.asarray(pt["point"], float) + a * float(t)
                             for t in pt["axial_span"]]
                     end_local = [float(local(e)[ji]) for e in ends]
                     near = min(end_local, key=lambda e: abs(e - L[ji]))
                     if near > L[ji] and near - L[ji] <= max(0.05, 0.03 * L[ji]):
                         L[ji] = near
+                L = np.asarray(L, float)
+                # Recover the exact tangency of cap arcs whose tessellation
+                # stops slightly before the adjacent inset side.
+                if side_fillets:
+                    tangent_extents = []
+                    for info in infos:
+                        chain = np.asarray(info["chain"], float)
+                        ext = np.asarray(info["extent"], float)
+                        measured = np.array([chain[0, 0], chain[-1, 1]], float)
+                        for end in (0, 1):
+                            ins = np.array([side_fillets.get((side, end), 0.0)
+                                            for side in (0, 1)], float)
+                            ft = max(tol, 0.005 * float(np.max(ext)))
+                            if np.any(np.abs(measured - ins) > max(ft, 0.03)):
+                                continue
+                            q = chain - ins
+                            q = q[np.all(q > ft, axis=1)]
+                            if len(q) < 3:
+                                continue
+                            # Robust radius of a circle tangent to
+                            # both adjacent (possibly inset) side planes.
+                            radius = float(np.median(
+                                q[:, 0] + q[:, 1]
+                                + np.sqrt(2.0 * q[:, 0] * q[:, 1])))
+                            if radius <= tol:
+                                continue
+                            center = ins + radius
+                            resid = np.abs(np.linalg.norm(q + ins - center, axis=1) - radius)
+                            if float(np.median(resid)) > ft:
+                                continue
+                            if np.mean(resid <= 3.0 * ft) < 0.8:
+                                continue
+                            if np.all(np.abs(center - ext) <= max(ft, 0.03 * radius)):
+                                tangent_extents.append(center)
+                    if tangent_extents:
+                        tangent = np.max(tangent_extents, axis=0)
+                        for side in (0, 1):
+                            # Extend only to a nearby tangency; do not shrink
+                            # the region and leave part of the corner behind.
+                            if 0.0 < float(tangent[side] - L[side]) <= max(
+                                    tol, 0.03 * float(L[side])):
+                                L[side] = float(tangent[side])
                 L = np.asarray(L, float)
                 if np.any(L <= tol) or np.any(L > 0.5 * dims[axes] + tol):
                     continue
@@ -1845,6 +2092,31 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                     pts = np.minimum(np.maximum(pts, 0.0), L)
                     pts[0, 1] = L[1]
                     pts[-1, 0] = L[0]
+                    # Put both seam endpoints exactly on the adjacent
+                    # planar wall or cylindrical edge fillet.
+                    for side, idx in ((0, 0), (1, -1)):
+                        if not any((side, end) in side_fillets for end in (0, 1)):
+                            continue
+                        expected = 0.0
+                        rb = side_fillets.get((side, 0), 0.0)
+                        rt = side_fillets.get((side, 1), 0.0)
+                        if rb > 0 and z < rb:
+                            expected = rb - float(np.sqrt(max(0.0, rb * rb - (rb - z) ** 2)))
+                        elif rt > 0 and z > H - rt:
+                            dz = z - (H - rt)
+                            expected = rt - float(np.sqrt(max(0.0, rt * rt - dz * dz)))
+                        snap = max(tol, 0.01, 0.002 * float(L[side]))
+                        if abs(float(pts[idx, side]) - expected) <= snap:
+                            pts[idx, side] = expected
+                            # Avoid tiny reversals between the snapped
+                            # endpoint and its immediate neighbours.
+                            order = range(1, len(pts) - 1) if side == 0 else range(len(pts) - 2, 0, -1)
+                            for m in order:
+                                if pts[m, side] >= expected:
+                                    break
+                                if expected - pts[m, side] > snap:
+                                    break
+                                pts[m, side] = expected
                     dp = np.diff(pts, axis=0)
                     if np.any(dp[:, 0] < -max(tol, 0.01)) or np.any(
                             dp[:, 1] > max(tol, 0.01)):
@@ -1912,19 +2184,33 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
 
                 constant = all(float(np.max(np.abs(p - profiles[0]))) <= tol
                                for p in profiles[1:])
+                analytic = None
+                if not constant:
+                    try:
+                        analytic = _fit_analytic_corner(
+                            zs, profiles, L, H, tol, side_fillets,
+                            vertical_radius=vertical_radius, region=region)
+                    except (ValueError, np.linalg.LinAlgError):
+                        analytic = None
+                if vertical_covered and analytic is None:
+                    continue
+
                 candidates = []
+                if analytic is not None:
+                    candidates.append(("analytic", lambda model=analytic:
+                                       _build_analytic_corner(model, H, world)))
                 if constant:
                     wire = make_wire(profiles[len(profiles) // 2], 0.0, circular=True)
                     vec = [0.0, 0.0, 0.0]
                     vec[k] = H
                     candidates.append(("extrude", lambda wire=wire, vec=vec:
                                        cq.Solid.extrudeLinear(wire, [], cq.Vector(*vec))))
-                else:
-                    wires = [make_wire(p, z) for p, z in zip(profiles, zs)]
-                    candidates.append(("smooth", lambda wires=wires:
-                                       cq.Solid.makeLoft(wires, ruled=False)))
-                    candidates.append(("ruled", lambda wires=wires:
-                                       cq.Solid.makeLoft(wires, ruled=True)))
+                elif not vertical_covered:
+                    def build_loft(ruled=False):
+                        wires = [make_wire(p, z) for p, z in zip(profiles, zs)]
+                        return cq.Solid.makeLoft(wires, ruled=ruled)
+                    candidates.append(("smooth", lambda: build_loft(False)))
+                    candidates.append(("ruled", lambda: build_loft(True)))
 
                 eps = max(1.0, 0.01 * scale)
                 bc = [world(x, y, z).toTuple()
@@ -1942,7 +2228,19 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                 # tessellation after STEP export. Prefer OCCT's default
                 # tolerance and retry with fuzzy tolerances only if needed.
                 tolerances = list(dict.fromkeys([None, FUZZ_TOL, 1e-4, 1e-3]))
-                for _, build in candidates:
+                for kind, build in candidates:
+                    cut_box = box
+                    if kind == "analytic":
+                        Rv = float(analytic["radius"])
+                        if np.any(np.abs(L - Rv) > 1e-9):
+                            ac = [world(x, y, z).toTuple()
+                                  for x in (-eps, Rv) for y in (-eps, Rv)
+                                  for z in (-eps, H + eps)]
+                            alo = np.min(ac, axis=0)
+                            ahi = np.max(ac, axis=0)
+                            cut_box = cq.Solid.makeBox(
+                                *[float(t) for t in (ahi - alo)],
+                                cq.Vector(*[float(t) for t in alo]))
                     try:
                         keep = build()
                         if not keep.isValid() or len(keep.Solids()) != 1:
@@ -1955,7 +2253,7 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                         try:
                             # Work on copies so a failed boolean cannot alter
                             # the previously accepted solid used as fallback.
-                            cut = before.copy().cut(box.copy(), tol=boolean_tol)
+                            cut = before.copy().cut(cut_box.copy(), tol=boolean_tol)
                             fused = cut.fuse(keep.copy(), tol=boolean_tol)
                             options = []
                             try:
@@ -1994,8 +2292,19 @@ def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
                     raise ValueError(last_error)
                 base = accepted
                 count += 1
+                if kind == "analytic":
+                    Rv = float(analytic["radius"])
+                    ac = [world(x, y, z).toTuple()
+                          for x in (0, Rv) for y in (0, Rv)
+                          for z in (0, H)]
+                    rlo = np.min(ac, axis=0)
+                    rhi = np.max(ac, axis=0)
                 replaced.append((rlo, rhi))
+                print(f"  rounded outer corner recovered (axis {k}, "
+                      f"corner {su}{sv}): {kind}")
             except Exception as exc:
+                if vertical_covered:
+                    continue
                 print(f"  rounded outer corner skipped (axis {k}, "
                       f"corner {su}{sv}): {exc}")
     return base, count
