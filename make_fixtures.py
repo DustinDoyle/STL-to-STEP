@@ -229,7 +229,14 @@ def main():
               f"{'OK' if ok else 'FAIL'}")
     manifest["stl_exports"] = export_stls(shapes)
     all_ok &= export_stls_ok(manifest)
-    with open(os.path.join(OUT, "manifest.json"), "w") as fh:
+    manifest_path = os.path.join(OUT, "manifest.json")
+    if os.path.isfile(manifest_path):
+        with open(manifest_path) as fh:
+            previous = json.load(fh)
+        # Preserve fixtures generated separately by make_synthetic_plates.py.
+        if "synthetic_plates" in previous:
+            manifest["synthetic_plates"] = previous["synthetic_plates"]
+    with open(manifest_path, "w") as fh:
         json.dump(manifest, fh, indent=1)
     print(f"\n{'ALL FIXTURES VALID' if all_ok else 'SOME FIXTURES FAILED'} "
           f"-> {OUT}")

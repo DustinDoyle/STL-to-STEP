@@ -1258,6 +1258,11 @@ def build_cone_cut_tool(rec, bbox, eps=PRIM_EPS):
         if abs(t1 - b_hi) <= PRIM_MATCH_TOL:
             t1_ext = t1 + eps
             r1_ext = max(0.0, r1 + k * eps)
+    # OCCT rejects tiny nonzero radii at a fitted cone apex.
+    if r0_ext <= 1e-6:
+        r0_ext = 0.0
+    if r1_ext <= 1e-6:
+        r1_ext = 0.0
     base_pt = p0 + a * t0_ext
     return cq.Solid.makeCone(
         r0_ext, r1_ext, t1_ext - t0_ext,

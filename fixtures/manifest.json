@@ -919,5 +919,387 @@
     "euler": -4
    }
   }
+ },
+ "synthetic_plates": {
+  "generator": "make_synthetic_plates.py",
+  "shapes": {
+   "plate_mixed_fillets": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "plate_mixed_fillets",
+     "dims": [
+      100.0,
+      70.0,
+      12.0
+     ],
+     "vertical_corner_fillets": [
+      {
+       "corner_xy": [
+        -50.0,
+        -35.0
+       ],
+       "radius": 4.0
+      },
+      {
+       "corner_xy": [
+        50.0,
+        -35.0
+       ],
+       "radius": 6.0
+      },
+      {
+       "corner_xy": [
+        50.0,
+        35.0
+       ],
+       "radius": 10.0
+      },
+      {
+       "corner_xy": [
+        -50.0,
+        35.0
+       ],
+       "radius": 8.0
+      }
+     ],
+     "circular_hole": {
+      "centre_xy": [
+       0,
+       0
+      ],
+      "radius": 6
+     },
+     "genus": 1
+    },
+    "step_file": "fixtures/synthetic_plates/plate_mixed_fillets.step",
+    "expected_volume": 82086.5840131754,
+    "measured_volume": 82086.58401317585,
+    "rel_vol_error": 5.495531060312689e-15,
+    "expected_euler": 0,
+    "solids": 1,
+    "surface_types": {
+     "CYLINDER": 5,
+     "PLANE": 6
+    },
+    "faces": 11,
+    "edges": 27,
+    "verts": 18,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "plate_stepped_notched": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "plate_stepped_notched",
+     "dims": [
+      100,
+      70,
+      10.0
+     ],
+     "outline_xy": [
+      [
+       -50,
+       -35
+      ],
+      [
+       -10,
+       -35
+      ],
+      [
+       -10,
+       -20
+      ],
+      [
+       10,
+       -20
+      ],
+      [
+       10,
+       -35
+      ],
+      [
+       50,
+       -35
+      ],
+      [
+       50,
+       0
+      ],
+      [
+       30,
+       0
+      ],
+      [
+       30,
+       15
+      ],
+      [
+       10,
+       15
+      ],
+      [
+       10,
+       35
+      ],
+      [
+       -50,
+       35
+      ]
+     ],
+     "circular_holes_xyr": [
+      [
+       -32,
+       15,
+       5
+      ],
+      [
+       -30,
+       -15,
+       4
+      ]
+     ],
+     "genus": 2
+    },
+    "step_file": "fixtures/synthetic_plates/plate_stepped_notched.step",
+    "expected_volume": 54711.947012028184,
+    "measured_volume": 54711.947012028555,
+    "rel_vol_error": 6.782318279438598e-15,
+    "expected_euler": -2,
+    "solids": 1,
+    "surface_types": {
+     "CYLINDER": 2,
+     "PLANE": 14
+    },
+    "faces": 16,
+    "edges": 42,
+    "verts": 28,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "plate_mixed_holes": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "plate_mixed_holes",
+     "dims": [
+      120.0,
+      70.0,
+      10.0
+     ],
+     "circular_hole": {
+      "centre_xy": [
+       -35,
+       0
+      ],
+      "radius": 8
+     },
+     "square_hole": {
+      "centre_xy": [
+       0,
+       0
+      ],
+      "side": 14
+     },
+     "triangular_hole": {
+      "centre_xy": [
+       35,
+       0
+      ],
+      "circumradius": 10.0
+     },
+     "genus": 3
+    },
+    "step_file": "fixtures/synthetic_plates/plate_mixed_holes.step",
+    "expected_volume": 78730.34259602589,
+    "measured_volume": 78730.34259602662,
+    "rel_vol_error": 9.241618128752685e-15,
+    "expected_euler": -4,
+    "solids": 1,
+    "surface_types": {
+     "CYLINDER": 1,
+     "PLANE": 13
+    },
+    "faces": 14,
+    "edges": 36,
+    "verts": 24,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "plate_blind_cone": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "plate_blind_cone",
+     "dims": [
+      100.0,
+      70.0,
+      12.0
+     ],
+     "conical_recess": {
+      "centre_xy": [
+       -15,
+       0
+      ],
+      "top_radius": 12.0,
+      "depth": 8.0,
+      "bottom_radius": 0
+     },
+     "circular_holes_xyr": [
+      [
+       25,
+       -18,
+       4
+      ],
+      [
+       25,
+       18,
+       4
+      ]
+     ],
+     "genus": 2
+    },
+    "step_file": "fixtures/synthetic_plates/plate_blind_cone.step",
+    "expected_volume": 81587.25684204303,
+    "measured_volume": 81587.25684204303,
+    "rel_vol_error": 0.0,
+    "expected_euler": -2,
+    "solids": 1,
+    "surface_types": {
+     "CONE": 1,
+     "CYLINDER": 2,
+     "PLANE": 6
+    },
+    "faces": 9,
+    "edges": 20,
+    "verts": 14,
+    "valid": true,
+    "edges_with_incidence_ne_2": 1,
+    "ok": true
+   },
+   "plate_mitered_rounds": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "plate_mitered_rounds",
+     "dims": [
+      90.0,
+      70.0,
+      16.0
+     ],
+     "top_edge_radius": 8.0,
+     "corner_style": "mitered_cylindrical",
+     "reference": "fixtures/3mf/4_Squares_Medium_Difficulty.3mf: Body1",
+     "conical_recess": {
+      "centre_xy": [
+       0,
+       0
+      ],
+      "top_radius": 5.0,
+      "depth": 10.0,
+      "bottom_radius": 0
+     },
+     "genus": 0
+    },
+    "step_file": "fixtures/synthetic_plates/plate_mitered_rounds.step",
+    "expected_volume": 96339.49745463798,
+    "measured_volume": 96339.49745453557,
+    "rel_vol_error": 1.0630777830813293e-12,
+    "expected_euler": 2,
+    "solids": 1,
+    "surface_types": {
+     "CONE": 1,
+     "CYLINDER": 4,
+     "PLANE": 6
+    },
+    "faces": 11,
+    "edges": 22,
+    "verts": 14,
+    "valid": true,
+    "edges_with_incidence_ne_2": 1,
+    "ok": true
+   }
+  },
+  "stl_exports": {
+   "plate_mixed_fillets": {
+    "fine": {
+     "tolerance": 0.01,
+     "angular_tolerance": 0.02,
+     "file": "fixtures/synthetic_plates/plate_mixed_fillets__fine.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 5060,
+     "vertices": 2530,
+     "volume": 82086.57305724402,
+     "rel_vol_error": 1.3346798996616363e-07,
+     "watertight": true,
+     "euler": 0
+    }
+   },
+   "plate_stepped_notched": {
+    "fine": {
+     "tolerance": 0.01,
+     "angular_tolerance": 0.02,
+     "file": "fixtures/synthetic_plates/plate_stepped_notched__fine.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 5084,
+     "vertices": 2540,
+     "volume": 54711.96843820438,
+     "rel_vol_error": 3.916178707589495e-07,
+     "watertight": true,
+     "euler": -2
+    }
+   },
+   "plate_mixed_holes": {
+    "fine": {
+     "tolerance": 0.01,
+     "angular_tolerance": 0.02,
+     "file": "fixtures/synthetic_plates/plate_mixed_holes__fine.stl",
+     "format": "binary",
+     "subdivisions": 1,
+     "triangles": 10272,
+     "vertices": 5132,
+     "volume": 78730.37589816067,
+     "rel_vol_error": 4.2298983692855536e-07,
+     "watertight": true,
+     "euler": -4
+    }
+   },
+   "plate_blind_cone": {
+    "fine": {
+     "tolerance": 0.01,
+     "angular_tolerance": 0.02,
+     "file": "fixtures/synthetic_plates/plate_blind_cone__fine.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 17022,
+     "vertices": 8509,
+     "volume": 81587.3506877975,
+     "rel_vol_error": 1.1502501505917766e-06,
+     "watertight": true,
+     "euler": -2
+    }
+   },
+   "plate_mitered_rounds": {
+    "fine": {
+     "tolerance": 0.01,
+     "angular_tolerance": 0.02,
+     "file": "fixtures/synthetic_plates/plate_mitered_rounds__fine.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 19172,
+     "vertices": 9588,
+     "volume": 96339.33425870066,
+     "rel_vol_error": 1.6939670813188741e-06,
+     "watertight": true,
+     "euler": 2
+    }
+   }
+  }
  }
 }

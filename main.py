@@ -186,7 +186,7 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True):
             return EXIT_DECLINED
         print(f"main: patches cylinders={n_cyl} planes={n_pln} "
               f"spheres={len(sphs)} tori={len(tors)} cones={len(cones)} -> route")
-        reconstruct.route_main(route_jsons, out_path=out_path)
+        decision = reconstruct.route_main(route_jsons, out_path=out_path)
 
         # verify what landed: >= 1 solid, reportable volume
         import cadquery as cq
@@ -201,7 +201,31 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True):
         vol = sum(s.Volume() for s in solids)
         if fidelity_check:
             import fidelity
-            if not fidelity.check(work, solids):
+            faithful = fidelity.check(work, solids)
+            # Blind conical recesses do not produce cylindrical hole patches,
+            # so routing may choose additive reconstruction. Retry subtractive
+            # assembly only after a fidelity failure, and keep it only if the
+            # alternative passes the same gate.
+            if (not faithful and cones and decision
+                    and decision.get("route") == "reconstruct"):
+                print("main: additive result failed fidelity; "
+                      "trying subtractive assembly for conical features")
+                fallback = os.path.join(td, "fallback.step")
+                try:
+                    import assemble
+                    assemble.assemble_main(route_jsons, out_path=fallback)
+                    alt = (cq.importers.importStep(fallback).solids().vals()
+                           if os.path.isfile(fallback) else [])
+                    if alt and fidelity.check(work, alt):
+                        import shutil
+                        shutil.copyfile(fallback, out_path)
+                        solids = alt
+                        vol = sum(s.Volume() for s in solids)
+                        faithful = True
+                        print("main: accepted subtractive fallback")
+                except Exception as exc:
+                    print(f"main: subtractive fallback skipped: {exc}")
+            if not faithful:
                 print(f"RESULT: FIDELITY_FAILED exit={EXIT_FIDELITY} in={in_path} "
                       f"out={out_path} solids={len(solids)} volume={vol:.4f} "
                       "(output retained for inspection)")
