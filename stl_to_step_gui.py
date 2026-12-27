@@ -279,11 +279,15 @@ class STLToSTEPGui:
             "note": ("Output / Error Snippet", 400),
         }
         saved = self._load_settings().get("col_widths", {})
+        if not isinstance(saved, dict):
+            saved = {}
         for col, (label, width) in headings.items():
             self.tree.heading(col, text=label)
             try:
-                width = int(saved.get(col, width))
-            except (TypeError, ValueError):
+                candidate = int(saved.get(col, width))
+                if 0 < candidate <= 10000:
+                    width = candidate
+            except (TypeError, ValueError, OverflowError):
                 pass
             self.tree.column(col, width=width,
                              anchor="w" if col in ("file", "note") else "center",
@@ -305,9 +309,10 @@ class STLToSTEPGui:
     def _load_settings(self) -> dict:
         """User preferences (e.g. column widths); empty dict if absent/corrupt."""
         try:
-            return json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+            settings = json.loads(SETTINGS_PATH.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
             return {}
+        return settings if isinstance(settings, dict) else {}
 
     def _save_settings(self):
         try:
@@ -774,6 +779,44 @@ def main():
     app = STLToSTEPGui(root)
     # Persist column widths on the normal close path (window X button).
     root.protocol("WM_DELETE_WINDOW", lambda: (app._save_settings(), root.destroy()))
+
+    # Place the main window on the primary screen, leaving room for the
+    # window decorations and taskbar.
+    root.update_idletasks()
+    screen_w = root.winfo_screenwidth()
+    screen_h = root.winfo_screenheight()
+    width = min(980, max(1, screen_w - 20))
+    height = min(700, max(1, screen_h - 80))
+    root.minsize(min(820, width), min(580, height))
+    x = max(0, (screen_w - width) // 2)
+    y = max(0, (screen_h - height - 40) // 2)
+    root.geometry(f"{width}x{height}+{x}+{y}")
+
+    def show_window():
+        root.deiconify()
+        root.lift()
+        root.update_idletasks()
+
+    show_window()
+
+    def release_topmost():
+        try:
+            root.attributes("-topmost", False)
+        except tk.TclError:
+            pass
+
+    def bring_to_front():
+        # Repeat once the event loop is running, when the window manager
+        # (especially WSLg) has had a chance to map the window.
+        show_window()
+        try:
+            root.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        root.after(200, release_topmost)
+        root.focus_force()
+
+    root.after(100, bring_to_front)
     root.mainloop()
 
 
