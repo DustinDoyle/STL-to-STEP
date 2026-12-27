@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate five medium-difficulty plate fixtures -> fixtures/synthetic_plates/.
+"""Generate eight medium-difficulty plate fixtures -> fixtures/synthetic_plates/.
 
 Uses the same CadQuery ground-truth and binary STL conventions as
 make_fixtures.py. Metadata is stored in the separate "synthetic_plates"
@@ -35,6 +35,9 @@ OUT = os.path.join(ROOT, "fixtures", "synthetic_plates")
 MANIFEST = os.path.join(ROOT, "fixtures", "manifest.json")
 LEVEL, TOL, ANG = next(x for x in mf.STL_LEVELS if x[0] == "fine")
 MIN_TRIANGLES = 5000
+# Doubly curved toroidal blends become extremely dense at the default fine
+# setting; use a still-detailed tessellation for this plate only.
+TESSELLATION_OVERRIDES = {"plate_varied_fillets": (0.05, 0.05)}
 SPANDREL = 1.0 - math.pi / 4.0
 
 
@@ -188,6 +191,78 @@ def build_shapes():
          "reference": "fixtures/3mf/4_Squares_Medium_Difficulty.3mf: Body1",
          "conical_recess": {"centre_xy": [0, 0], "top_radius": recess_r,
                             "depth": depth, "bottom_radius": 0}}, vol, 0)
+    # 6. Asymmetric vertical corners plus a smaller round around the entire
+    # top perimeter, which blends the corners with toroidal surfaces.
+    L, W, H = 110.0, 60.0, 14.0
+    corners = [(-55.0, -30.0, 3.0), (55.0, -30.0, 7.0),
+               (55.0, 30.0, 12.0), (-55.0, 30.0, 5.0)]
+    p = plate(L, W, H)
+    for x, y, r in corners:
+        p = fillet_edge(p, (x, y, H / 2), r)
+    top_r = 2.0
+    top_edges = [e for e in p.Edges()
+                 if all(abs(v.Z - H) < 1e-6 for v in e.Vertices())]
+    p = mf.as_solid(p.fillet(top_r, top_edges))
+    vol = L * W * H - H * SPANDREL * sum(r * r for _, _, r in corners)
+    int_d = SPANDREL * top_r ** 2
+    int_d2 = (5.0 / 3.0 - math.pi / 2.0) * top_r ** 3
+    straight = 2 * (L + W) - 2 * sum(r for _, _, r in corners)
+    vol -= straight * int_d
+    for _, _, r in corners:
+        vol -= math.pi / 2 * (r * int_d - 0.5 * int_d2)
+    p = p.cut(cylinder(10, 0, 5, -1, H + 2))
+    vol -= math.pi * 25 * H
+    add("plate_varied_fillets", p,
+        {"type": "plate_varied_fillets", "dims": [L, W, H],
+         "vertical_corner_fillets": [{"corner_xy": [x, y], "radius": r}
+                                     for x, y, r in corners],
+         "top_perimeter_fillet_radius": top_r,
+         "circular_hole": {"centre_xy": [10, 0], "radius": 5}}, vol, 1)
+
+    # 7. Rotated obround through-slot and two circular mounting holes.
+    L, W, H = 110.0, 60.0, 10.0
+    p = plate(L, W, H)
+    length, width, angle = 36.0, 12.0, 30.0
+    sx, sy = -12.0, 0.0
+    half = (length - width) / 2
+    slot = cq.Solid.makeBox(2 * half, width, H + 2,
+                            cq.Vector(-half, -width / 2, -1))
+    for x in (-half, half):
+        slot = slot.fuse(cylinder(x, 0, width / 2, -1, H + 2))
+    slot = mf.as_solid(slot.clean())
+    slot = slot.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 0, 1), angle)
+    slot = slot.translate(cq.Vector(sx, sy, 0))
+    p = p.cut(slot)
+    vol = L * W * H - (2 * half * width + math.pi * (width / 2) ** 2) * H
+    holes = [[-43, 0, 4], [38, 0, 5]]
+    for x, y, r in holes:
+        p = p.cut(cylinder(x, y, r, -1, H + 2))
+        vol -= math.pi * r * r * H
+    add("plate_slot_hole", p,
+        {"type": "plate_slot_hole", "dims": [L, W, H],
+         "slot": {"centre_xy": [sx, sy], "length": length, "width": width,
+                  "end_radius": width / 2, "angle_deg": angle},
+         "circular_holes_xyr": holes}, vol, 3)
+
+    # 8. Shallow blind rectangular pocket opening on the top face, with
+    # two circular through-holes.
+    L, W, H = 100.0, 60.0, 12.0
+    p = plate(L, W, H)
+    px, py, pl, pw, depth = -15.0, 0.0, 30.0, 20.0, 4.0
+    pocket = cq.Solid.makeBox(pl, pw, depth + 1,
+                              cq.Vector(px - pl / 2, py - pw / 2, H - depth))
+    p = p.cut(pocket)
+    vol = L * W * H - pl * pw * depth
+    holes = [[25, -15, 4], [25, 15, 4]]
+    for x, y, r in holes:
+        p = p.cut(cylinder(x, y, r, -1, H + 2))
+        vol -= math.pi * r * r * H
+    add("plate_pocket_step", p,
+        {"type": "plate_pocket_step", "dims": [L, W, H],
+         "rectangular_pocket": {"centre_xy": [px, py], "dims": [pl, pw],
+                                "depth": depth, "opening": "top"},
+         "circular_holes_xyr": holes}, vol, 2)
+
     return shapes
 
 
@@ -200,8 +275,8 @@ def degenerate_edges(shape):
                if BRep_Tool.Degenerated_s(TopoDS.Edge_s(m.FindKey(i))))
 
 
-def export_mesh(solid, path):
-    solid.exportStl(path, tolerance=TOL, angularTolerance=ANG,
+def export_mesh(solid, path, tol=TOL, ang=ANG):
+    solid.exportStl(path, tolerance=tol, angularTolerance=ang,
                     relative=False, parallel=False)
     mesh = trimesh.load(path, file_type="stl", process=True)
     v = np.asarray(mesh.vertices, dtype=np.float64)
@@ -273,7 +348,8 @@ def main():
 
         filename = f"{name}__{LEVEL}.stl"
         path = os.path.join(out, filename)
-        subdivisions = export_mesh(solid, path)
+        tol, ang = TESSELLATION_OVERRIDES.get(name, (TOL, ANG))
+        subdivisions = export_mesh(solid, path, tol, ang)
         st = stl_io.mesh_stats(stl_io.read_faces(path))
         mesh = trimesh.load(path, file_type="stl", process=True)
         mesh_rel = abs(st["volume"] - expected) / expected
@@ -315,7 +391,7 @@ def main():
         }
         section["stl_exports"][name] = {
             LEVEL: {
-                "tolerance": TOL, "angular_tolerance": ANG,
+                "tolerance": tol, "angular_tolerance": ang,
                 "file": relpath(path), "format": "binary",
                 "subdivisions": subdivisions,
                 "triangles": st["triangles"], "vertices": st["vertices"],

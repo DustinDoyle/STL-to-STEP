@@ -1222,6 +1222,178 @@
     "valid": true,
     "edges_with_incidence_ne_2": 1,
     "ok": true
+   },
+   "plate_varied_fillets": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "plate_varied_fillets",
+     "dims": [
+      110.0,
+      60.0,
+      14.0
+     ],
+     "vertical_corner_fillets": [
+      {
+       "corner_xy": [
+        -55.0,
+        -30.0
+       ],
+       "radius": 3.0
+      },
+      {
+       "corner_xy": [
+        55.0,
+        -30.0
+       ],
+       "radius": 7.0
+      },
+      {
+       "corner_xy": [
+        55.0,
+        30.0
+       ],
+       "radius": 12.0
+      },
+      {
+       "corner_xy": [
+        -55.0,
+        30.0
+       ],
+       "radius": 5.0
+      }
+     ],
+     "top_perimeter_fillet_radius": 2.0,
+     "circular_hole": {
+      "centre_xy": [
+       10,
+       0
+      ],
+      "radius": 5
+     },
+     "genus": 1
+    },
+    "step_file": "fixtures/synthetic_plates/plate_varied_fillets.step",
+    "expected_volume": 90338.9365740117,
+    "measured_volume": 90338.93657305356,
+    "rel_vol_error": 1.060607740933927e-11,
+    "expected_euler": 0,
+    "solids": 1,
+    "surface_types": {
+     "CYLINDER": 9,
+     "PLANE": 6,
+     "TORUS": 4
+    },
+    "faces": 19,
+    "edges": 43,
+    "verts": 26,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "plate_slot_hole": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "plate_slot_hole",
+     "dims": [
+      110.0,
+      60.0,
+      10.0
+     ],
+     "slot": {
+      "centre_xy": [
+       -12.0,
+       0.0
+      ],
+      "length": 36.0,
+      "width": 12.0,
+      "end_radius": 6.0,
+      "angle_deg": 30.0
+     },
+     "circular_holes_xyr": [
+      [
+       -43,
+       0,
+       4
+      ],
+      [
+       38,
+       0,
+       5
+      ]
+     ],
+     "genus": 3
+    },
+    "step_file": "fixtures/synthetic_plates/plate_slot_hole.step",
+    "expected_volume": 60700.973656735856,
+    "measured_volume": 60700.97365673666,
+    "rel_vol_error": 1.3305079746191834e-14,
+    "expected_euler": -4,
+    "solids": 1,
+    "surface_types": {
+     "CYLINDER": 4,
+     "PLANE": 8
+    },
+    "faces": 12,
+    "edges": 30,
+    "verts": 20,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "plate_pocket_step": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "plate_pocket_step",
+     "dims": [
+      100.0,
+      60.0,
+      12.0
+     ],
+     "rectangular_pocket": {
+      "centre_xy": [
+       -15.0,
+       0.0
+      ],
+      "dims": [
+       30.0,
+       20.0
+      ],
+      "depth": 4.0,
+      "opening": "top"
+     },
+     "circular_holes_xyr": [
+      [
+       25,
+       -15,
+       4
+      ],
+      [
+       25,
+       15,
+       4
+      ]
+     ],
+     "genus": 2
+    },
+    "step_file": "fixtures/synthetic_plates/plate_pocket_step.step",
+    "expected_volume": 68393.62842102151,
+    "measured_volume": 68393.62842102115,
+    "rel_vol_error": 5.319177957187517e-15,
+    "expected_euler": -2,
+    "solids": 1,
+    "surface_types": {
+     "CYLINDER": 2,
+     "PLANE": 11
+    },
+    "faces": 13,
+    "edges": 30,
+    "verts": 20,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
    }
   },
   "stl_exports": {
@@ -1298,6 +1470,51 @@
      "rel_vol_error": 1.6939670813188741e-06,
      "watertight": true,
      "euler": 2
+    }
+   },
+   "plate_varied_fillets": {
+    "fine": {
+     "tolerance": 0.05,
+     "angular_tolerance": 0.05,
+     "file": "fixtures/synthetic_plates/plate_varied_fillets__fine.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 32056,
+     "vertices": 16028,
+     "volume": 90338.68899479423,
+     "rel_vol_error": 2.740559352036735e-06,
+     "watertight": true,
+     "euler": 0
+    }
+   },
+   "plate_slot_hole": {
+    "fine": {
+     "tolerance": 0.01,
+     "angular_tolerance": 0.02,
+     "file": "fixtures/synthetic_plates/plate_slot_hole__fine.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 7584,
+     "vertices": 3788,
+     "volume": 60701.01374328539,
+     "rel_vol_error": 6.603938473676487e-07,
+     "watertight": true,
+     "euler": -4
+    }
+   },
+   "plate_pocket_step": {
+    "fine": {
+     "tolerance": 0.01,
+     "angular_tolerance": 0.02,
+     "file": "fixtures/synthetic_plates/plate_pocket_step__fine.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 5068,
+     "vertices": 2532,
+     "volume": 68393.64849766858,
+     "rel_vol_error": 2.935455762424676e-07,
+     "watertight": true,
+     "euler": -2
     }
    }
   }
