@@ -1264,6 +1264,743 @@ def build_cone_cut_tool(rec, bbox, eps=PRIM_EPS):
         cq.Vector(*base_pt), cq.Vector(*a))
 
 
+# ---------------------------------------------------------------------------
+# Rounded outer corners: constant vertical rounds and freeform corner blends
+# ---------------------------------------------------------------------------
+
+def _corner_cap_loops(tris_2d):
+    """Closed boundary loops of coplanar cap triangles, largest first."""
+    if len(tris_2d) == 0:
+        return []
+    flat = np.asarray(tris_2d, float).reshape(-1, 2)
+    _, idx, inv = np.unique(np.round(flat, 4), axis=0,
+                            return_index=True, return_inverse=True)
+    ids = np.asarray(inv).reshape(-1, 3)
+    coords = flat[idx]
+    edges = defaultdict(int)
+    for a, b, c in ids.tolist():
+        if a == b or b == c or c == a:
+            continue
+        for p, q in ((a, b), (b, c), (c, a)):
+            edges[(p, q) if p < q else (q, p)] += 1
+    adj = defaultdict(list)
+    for (a, b), cnt in edges.items():
+        if cnt == 1:
+            adj[a].append(b)
+            adj[b].append(a)
+    seen = set()
+    loops = []
+    for start in adj:
+        if start in seen:
+            continue
+        comp = []
+        stack = [start]
+        seen.add(start)
+        while stack:
+            u = stack.pop()
+            comp.append(u)
+            for v in adj[u]:
+                if v not in seen:
+                    seen.add(v)
+                    stack.append(v)
+        if len(comp) < 3 or any(len(adj[u]) != 2 for u in comp):
+            continue
+        ordered = []
+        prev, cur = None, start
+        for _ in range(len(comp)):
+            ordered.append(coords[cur])
+            nbs = adj[cur]
+            nxt = nbs[0] if nbs[0] != prev else nbs[1]
+            prev, cur = cur, nxt
+        loops.append(np.asarray(ordered, float))
+    loops.sort(key=lambda lp: -_poly_area_2d(lp))
+    return loops
+
+
+def _corner_merge_loop(loop, tol):
+    """Merge consecutive collinear edges of a closed loop."""
+    pts = [np.asarray(p, float) for p in loop]
+    n = len(pts)
+    if n < 3:
+        return np.asarray(pts, float)
+
+    def collinear(a, b, c):
+        d = c - a
+        length = float(np.linalg.norm(d))
+        if length <= 1e-12:
+            return False
+        ab = b - a
+        return (abs(float(d[0] * ab[1] - d[1] * ab[0])) <= tol * length
+                and float(np.dot(b - a, c - b)) >= 0)
+
+    start = None
+    for i in range(n):
+        if not collinear(pts[i - 1], pts[i], pts[(i + 1) % n]):
+            start = i
+            break
+    if start is None:
+        return np.asarray(pts, float)
+    pts = pts[start:] + pts[:start]
+    out = [pts[0]]
+    i = 1
+    while i < n:
+        # Extend a straight run while every intermediate point stays on it.
+        j = i
+        while j + 1 <= n:
+            nxt = pts[(j + 1) % n] if j + 1 < n else pts[0]
+            a = out[-1]
+            if all(collinear(a, pts[m], nxt) for m in range(i, j + 1)):
+                j += 1
+                if j == n:
+                    break
+            else:
+                break
+        if j >= n:
+            break
+        out.append(pts[j])
+        i = j + 1
+    return np.asarray(out, float)
+
+
+def _fit_corner_circle(pts):
+    """Algebraic circle fit -> (center, radius, max residual) or None."""
+    pts = np.asarray(pts, float)
+    if len(pts) < 3:
+        return None
+    A = np.c_[2.0 * pts[:, 0], 2.0 * pts[:, 1], np.ones(len(pts))]
+    b = np.sum(pts * pts, axis=1)
+    try:
+        sol, _, rank, _ = np.linalg.lstsq(A, b, rcond=None)
+    except np.linalg.LinAlgError:
+        return None
+    if rank < 3:
+        return None
+    c = sol[:2]
+    r2 = float(sol[2] + np.dot(c, c))
+    if r2 <= 0:
+        return None
+    r = float(np.sqrt(r2))
+    resid = float(np.max(np.abs(np.linalg.norm(pts - c, axis=1) - r)))
+    return c, r, resid
+
+
+def _rounded_loop_corners(loop, lo2, hi2, tol):
+    """Find rounded corners of a rectangular-plate outer boundary.
+
+    Returns {(su, sv): dict} with corner extents measured inward from the
+    bounding-box corner. Sharp corners and straight chamfers are omitted.
+    """
+    p = _corner_merge_loop(loop, min(tol * 0.1, 1e-3))
+    n = len(p)
+    if n < 4:
+        return {}
+    mid = 0.5 * (p.min(axis=0) + p.max(axis=0))
+    sides = {}
+    for i in range(n):
+        a, b = p[i], p[(i + 1) % n]
+        d = b - a
+        length = float(np.linalg.norm(d))
+        if length <= tol:
+            continue
+        m = 0.5 * (a + b)
+        for fixed in (0, 1):
+            if abs(float(d[fixed])) <= max(1e-4, 1e-3 * length):
+                side = int(m[fixed] > mid[fixed])
+                key = (fixed, side)
+                if key not in sides or length > sides[key][1]:
+                    sides[key] = (i, length)
+    if len(sides) != 4:
+        return {}
+    order = sorted((v[0], key) for key, v in sides.items())
+    out = {}
+    for s in range(4):
+        ia, ka = order[s]
+        ib, kb = order[(s + 1) % 4]
+        if ka[0] == kb[0]:
+            return {}
+        chain_idx = [(ia + 1) % n]
+        while chain_idx[-1] != ib:
+            chain_idx.append((chain_idx[-1] + 1) % n)
+            if len(chain_idx) > n:
+                return {}
+        chain = p[chain_idx]
+        if len(chain) < 3:
+            continue  # sharp corner or single-segment chamfer
+        su = ka[1] if ka[0] == 0 else kb[1]
+        sv = ka[1] if ka[0] == 1 else kb[1]
+        q = chain.copy()
+        q[:, 0] = q[:, 0] - lo2[0] if su == 0 else hi2[0] - q[:, 0]
+        q[:, 1] = q[:, 1] - lo2[1] if sv == 0 else hi2[1] - q[:, 1]
+        # Orient chain from the u-side wall (small u) to the v-side wall.
+        if ka[0] == 1:
+            q = q[::-1]
+        lx = float(q[-1, 0])
+        ly = float(q[0, 1])
+        if lx <= tol or ly <= tol:
+            continue
+        # Allow small tessellation irregularities while rejecting notches
+        # and concave corner boundaries.
+        noise = max(tol, 0.03 * min(lx, ly))
+        if (np.any(np.maximum.accumulate(q[:, 0]) - q[:, 0] > noise)
+                or np.any(q[:, 1] - np.minimum.accumulate(q[:, 1]) > noise)):
+            continue
+        # Convex outer corner: every intermediate point lies between the
+        # bounding-box corner and the chord joining the two endpoints.
+        a, b = q[0], q[-1]
+        chord = b - a
+        cl = float(np.linalg.norm(chord))
+        if cl <= tol:
+            continue
+        normal = np.array([chord[1], -chord[0]]) / cl
+        if float(np.dot(-a, normal)) < 0:
+            normal = -normal
+        dev = (q - a) @ normal
+        if np.any(dev < -noise) or float(dev.max()) <= max(tol, 0.01 * min(lx, ly)):
+            continue
+        # Compare the chain with its convex hull to reject local concavities.
+        from scipy.spatial import ConvexHull, QhullError
+        hull_input = np.vstack([q, [lx, ly]])
+        try:
+            hull = ConvexHull(hull_input)
+        except QhullError:
+            continue
+        # The hull's outer chain runs from q[0] to q[-1] without passing
+        # through the inner point (lx, ly).
+        hv = hull.vertices.tolist()
+        inner_idx = len(q)
+        if inner_idx not in hv:
+            continue
+        pos = hv.index(inner_idx)
+        ring = hv[pos + 1:] + hv[:pos]
+        outer = hull_input[ring]
+        if len(outer) < 2:
+            continue
+        A = outer[:-1]
+        E = outer[1:] - A
+        ee = np.sum(E * E, axis=1)
+        W = q[:, None, :] - A[None, :, :]
+        w = np.divide(np.sum(W * E[None, :, :], axis=2), ee[None, :],
+                      out=np.zeros(W.shape[:2]), where=ee[None, :] > 1e-20)
+        w = np.clip(w, 0.0, 1.0)
+        dist = np.linalg.norm(W - w[:, :, None] * E[None, :, :], axis=2).min(axis=1)
+        if float(dist.max()) > noise:
+            continue
+
+        # Recover the tangent extent of a circular arc when tessellation
+        # ends the arc slightly before its exact tangent point.
+        fit = _fit_corner_circle(q)
+        if fit is not None:
+            c, r, resid = fit
+            fit_tol = max(tol, 0.005 * r)
+            if (resid <= fit_tol
+                    and abs(float(c[0] - r - q[0, 0])) <= fit_tol
+                    and abs(float(c[1] - r - q[-1, 1])) <= fit_tol
+                    and abs(float(c[0] - lx)) <= max(fit_tol, 0.03 * r)
+                    and abs(float(c[1] - ly)) <= max(fit_tol, 0.03 * r)):
+                lx = max(lx, float(c[0]))
+                ly = max(ly, float(c[1]))
+        out[(su, sv)] = {"extent": np.array([lx, ly], float), "chain": q}
+    return out
+
+
+def _corner_mesh_section(T, z):
+    """Intersection segments of local triangles with the plane z=constant."""
+    d = T[:, :, 2] - z
+    mask = (d.min(axis=1) < 0) & (d.max(axis=1) >= 0)
+    A = T[mask]
+    d = d[mask]
+    if len(A) == 0:
+        return np.empty((0, 2, 2), float)
+    P = np.zeros((len(A), 3, 2), float)
+    C = np.zeros((len(A), 3), bool)
+    for e, (a, b) in enumerate(((0, 1), (1, 2), (2, 0))):
+        c = (d[:, a] < 0) != (d[:, b] < 0)
+        C[:, e] = c
+        if np.any(c):
+            w = d[c, a] / (d[c, a] - d[c, b])
+            P[c, e] = A[c, a, :2] + w[:, None] * (A[c, b, :2] - A[c, a, :2])
+    ok = C.sum(axis=1) == 2
+    return P[ok][C[ok]].reshape(-1, 2, 2)
+
+
+def _corner_ray_profile(seg, L, angles):
+    """Cast rays from the inner corner (Lx, Ly) toward the outer boundary."""
+    if len(seg) == 0:
+        raise ValueError("empty corner cross-section")
+    O = np.asarray(L, float)
+    D = -np.c_[L[0] * np.cos(angles), L[1] * np.sin(angles)]
+    A = seg[:, 0]
+    E = seg[:, 1] - seg[:, 0]
+    Q = A - O
+    den = -D[:, None, 0] * E[None, :, 1] + D[:, None, 1] * E[None, :, 0]
+    numt = -Q[None, :, 0] * E[None, :, 1] + Q[None, :, 1] * E[None, :, 0]
+    numw = D[:, None, 0] * Q[None, :, 1] - D[:, None, 1] * Q[None, :, 0]
+    ok = np.abs(den) > 1e-12
+    t = np.divide(numt, den, out=np.full_like(den, np.inf), where=ok)
+    w = np.divide(numw, den, out=np.full_like(den, np.inf), where=ok)
+    good = ok & (t >= -1e-8) & (w >= -1e-7) & (w <= 1 + 1e-7)
+    best = np.where(good, t, np.inf).min(axis=1)
+    if not np.all(np.isfinite(best)):
+        raise ValueError("corner cross-section is not star-shaped")
+    pts = O + best[:, None] * D
+    pts[0, 1] = L[1]
+    pts[-1, 0] = L[0]
+    return pts
+
+
+def _corner_segments_overlap_rect(poly, L, tol):
+    """Whether a closed 2D polygon overlaps the local rectangle [0,L]."""
+    poly = np.asarray(poly, float)
+    if len(poly) == 0:
+        return False
+    inside = ((poly[:, 0] > tol) & (poly[:, 0] < L[0] - tol)
+              & (poly[:, 1] > tol) & (poly[:, 1] < L[1] - tol))
+    if np.any(inside):
+        return True
+    rect = np.array([[0, 0], [L[0], 0], [L[0], L[1]], [0, L[1]]], float)
+    if any(_point_in_poly_2d(p, poly) for p in rect):
+        return True
+
+    def cross(a, b):
+        return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+    A = poly
+    B = np.roll(poly, -1, axis=0)
+    for i in range(4):
+        C = rect[i]
+        D = rect[(i + 1) % 4]
+        d1 = cross(B - A, C - A)
+        d2 = cross(B - A, D - A)
+        d3 = cross(D - C, A - C)
+        d4 = cross(D - C, B - C)
+        if np.any((d1 * d2 < 0) & (d3 * d4 < 0)):
+            return True
+    return False
+
+
+def _corner_replacement_error(s, check_manifold, diag):
+    """Validate a corner replacement in memory and after a STEP round trip."""
+    import tempfile
+    import cadquery as cq
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRep import BRep_Tool
+    from OCP.TopLoc import TopLoc_Location
+
+    def topology_error(shape):
+        if shape is None:
+            return "empty replacement solid"
+        solids = shape.Solids()
+        if len(solids) != 1:
+            return "replacement is not a single solid"
+        if not shape.isValid():
+            return "invalid replacement solid"
+        if check_manifold(shape) != 0:
+            return "non-manifold replacement solid"
+        if not np.isfinite(shape.Volume()) or shape.Volume() <= 0:
+            return "replacement solid has no volume"
+        return None
+
+    def tessellation_error(shape):
+        # Mesh a copy so validation leaves the accepted solid unchanged.
+        copied = shape.copy()
+        BRepMesh_IncrementalMesh(copied.wrapped, max(diag * 2e-4, 1e-7),
+                                 False, 0.2, False)
+        for face in copied.Faces():
+            tri = BRep_Tool.Triangulation_s(face.wrapped, TopLoc_Location())
+            if tri is None or tri.NbTriangles() == 0:
+                return "replacement solid could not be tessellated"
+        return None
+
+    try:
+        err = topology_error(s)
+        if err:
+            return err
+        err = tessellation_error(s)
+        if err:
+            return err
+        with tempfile.TemporaryDirectory(prefix="rounded_corner_") as tmp:
+            path = os.path.join(tmp, "corner.step")
+            cq.exporters.export(s.Solids()[0], path)
+            exported = cq.importers.importStep(path).solids().vals()
+        if len(exported) != 1:
+            return "exported replacement is not a single solid"
+        err = topology_error(exported[0]) or tessellation_error(exported[0])
+        if err:
+            return "STEP export: " + err
+    except Exception as exc:
+        return f"replacement validation failed: {exc}"
+    return None
+
+
+def _apply_rounded_outer_corners(base, faces, comp_fids, bbox, classes,
+                                 triples, spheres, cones=None):
+    """Replace uncovered rounded outer corners with mesh-derived lofts.
+
+    Each corner is applied independently; any failure retains the solid
+    from before that corner. -> (solid, number of recovered corners).
+    """
+    import cadquery as cq
+    from reconstruct import check_manifold
+
+    if bbox is None or comp_fids is None or len(comp_fids) == 0:
+        return base, 0
+    ids = np.asarray(comp_fids, dtype=np.int64)
+    if isinstance(faces, stl_io.BinaryMesh):
+        T = np.asarray(faces.face_vertices(ids), float)
+        N = np.asarray(faces.N[ids], float)
+    else:
+        P_list, N_list = [], []
+        for fid in ids:
+            f = faces[int(fid)]
+            verts = stl_io._face_verts(f)
+            if len(verts) != 3:
+                return base, 0
+            try:
+                N_list.append(stl_io._face_normal_xyz(f))
+            except Exception:
+                return base, 0
+            P_list.append(verts)
+        T = np.asarray(P_list, float)
+        N = np.asarray(N_list, float)
+    if T.ndim != 3 or T.shape[1:] != (3, 3) or len(T) == 0:
+        return base, 0
+
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    dims = hi - lo
+    if np.any(dims <= 1e-6):
+        return base, 0
+    scale = float(dims.max())
+    tol = max(1e-3, 1e-5 * scale)
+    fillets = classes.get("fillet", [])
+
+    def patch_vertices(pt):
+        fids = [int(i) for i in pt.get("face_ids", []) if 0 <= int(i) < len(faces)]
+        if not fids:
+            return np.empty((0, 3), float)
+        if isinstance(faces, stl_io.BinaryMesh):
+            return np.asarray(faces.face_vertices(np.asarray(fids, dtype=np.int64)),
+                              float).reshape(-1, 3)
+        return np.asarray([v for i in fids for v in stl_io._face_verts(faces[i])],
+                          float).reshape(-1, 3)
+
+    covered = []
+    for sph in spheres or []:
+        signs = sphere_corner_signs(sph, bbox)
+        if signs is not None:
+            covered.append(tuple(int(s > 0) for s in signs))
+    for _, trio in triples:
+        covered.append(tuple(int(s > 0) for s in octant_signs(trio)))
+
+    source_vol = abs(float(np.einsum(
+        "ij,ij->i", T[:, 0] - lo,
+        np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
+
+    caps_by_axis = {}
+    for k in range(3):
+        axes = [j for j in range(3) if j != k]
+        caps = []
+        area = 0.0
+        for side in (0, 1):
+            val = lo[k] if side == 0 else hi[k]
+            outward = -1.0 if side == 0 else 1.0
+            mask = ((N[:, k] * outward > 0.999)
+                    & np.all(np.abs(T[:, :, k] - val) <= tol, axis=1))
+            loops = _corner_cap_loops(T[mask][:, :, axes])
+            if loops:
+                caps.append(loops)
+                area += _poly_area_2d(loops[0])
+        if caps:
+            caps_by_axis[k] = (caps, area)
+
+    count = 0
+    replaced = []  # world-space bounding boxes of recovered corner regions
+    # Avoid repeated optimal bounding-box calculations on freeform surfaces.
+    validation_diag = float(np.linalg.norm(dims))
+
+    for k in sorted(caps_by_axis, key=lambda ax: -caps_by_axis[ax][1]):
+        caps, _ = caps_by_axis[k]
+        u, v = [j for j in range(3) if j != k]
+        axes = [u, v]
+        detected = defaultdict(list)
+        for loops in caps:
+            outer = loops[0]
+            # A plate cap spans most of both in-plane dimensions.
+            if np.any(np.ptp(outer, axis=0) < 0.5 * dims[axes]):
+                continue
+            found = _rounded_loop_corners(outer, lo[axes], hi[axes], tol)
+            for key, info in found.items():
+                detected[key].append(info)
+
+        for (su, sv), infos in sorted(detected.items()):
+            if any(c[u] == su and c[v] == sv for c in covered):
+                continue
+            origin = np.zeros(3)
+            direction = np.ones(3)
+            for ax, side in ((u, su), (v, sv)):
+                origin[ax] = lo[ax] if side == 0 else hi[ax]
+                direction[ax] = 1.0 if side == 0 else -1.0
+            origin[k] = lo[k]
+
+            def local(P):
+                P = np.asarray(P, float)
+                return ((P - origin) * direction)[..., [u, v, k]]
+
+            def world(x, y, z):
+                p = origin.copy()
+                p[u] += direction[u] * float(x)
+                p[v] += direction[v] * float(y)
+                p[k] += float(z)
+                return cq.Vector(*[float(t) for t in p])
+
+            L = np.max([info["extent"] for info in infos], axis=0)
+            H = float(dims[k])
+
+            # Existing vertical fillets already define this corner.
+            vertical_covered = False
+            for pt in fillets:
+                a = unit(pt["axis"])
+                if abs(float(a[k])) < 0.99:
+                    continue
+                c = local(np.asarray(pt["point"], float))
+                r = float(pt["radius"])
+                mt = max(0.05, 0.02 * r, tol)
+                if abs(c[0] - r) <= mt and abs(c[1] - r) <= mt:
+                    vertical_covered = True
+                    break
+            if vertical_covered:
+                continue
+
+            try:
+                # Align the replacement boundary with the ends of adjacent
+                # edge fillets when those ends agree with the cap geometry.
+                levels = []
+                for pt in fillets:
+                    a = unit(pt["axis"])
+                    j = int(np.argmax(np.abs(a)))
+                    if j not in axes or abs(float(a[j])) < 0.99:
+                        continue
+                    c = local(np.asarray(pt["point"], float))
+                    r = float(pt["radius"])
+                    oi = 1 if j == u else 0
+                    ji = 0 if j == u else 1
+                    # The fillet must lie on the side wall adjacent to this corner.
+                    if abs(c[oi] - r) > max(0.05, 0.02 * r, tol):
+                        continue
+                    levels.append(float(c[2]))
+                    ends = [np.asarray(pt["point"], float) + a * float(t)
+                            for t in pt["axial_span"]]
+                    end_local = [float(local(e)[ji]) for e in ends]
+                    near = min(end_local, key=lambda e: abs(e - L[ji]))
+                    if near > L[ji] and near - L[ji] <= max(0.05, 0.03 * L[ji]):
+                        L[ji] = near
+                L = np.asarray(L, float)
+                if np.any(L <= tol) or np.any(L > 0.5 * dims[axes] + tol):
+                    continue
+
+                LT = local(T)
+                # Do not overwrite holes, recesses or another recovered corner.
+                blocked = False
+                for loops in caps:
+                    for inner in loops[1:]:
+                        q = inner.copy()
+                        q[:, 0] = (q[:, 0] - origin[u]) * direction[u]
+                        q[:, 1] = (q[:, 1] - origin[v]) * direction[v]
+                        if _corner_segments_overlap_rect(q, L, tol):
+                            blocked = True
+                feature_sets = list(classes.get("hole", [])) + list(cones or [])
+                for rec in feature_sets:
+                    fv = patch_vertices(rec)
+                    if len(fv):
+                        q = local(fv)
+                        if (np.all(q[:, :2].max(axis=0) > tol)
+                                and np.all(q[:, :2].min(axis=0) < L - tol)):
+                            blocked = True
+                if blocked:
+                    continue
+
+                corners_w = [world(x, y, z).toTuple()
+                             for x in (0, L[0]) for y in (0, L[1])
+                             for z in (0, H)]
+                rlo = np.min(corners_w, axis=0)
+                rhi = np.max(corners_w, axis=0)
+                if any(np.all(np.minimum(rhi, b) - np.maximum(rlo, a) > tol)
+                       for a, b in replaced):
+                    continue
+
+                # Keep triangles that can intersect the corner region.
+                margin = max(tol, 1e-3)
+                region = LT[(LT[:, :, 0].min(axis=1) <= L[0] + margin)
+                            & (LT[:, :, 1].min(axis=1) <= L[1] + margin)]
+                angles = np.linspace(0.0, np.pi / 2.0, 25)
+
+                def profile(z):
+                    delta = min(1e-5, H * 1e-6)
+                    zz = min(max(float(z), delta), H - delta)
+                    pts = _corner_ray_profile(
+                        _corner_mesh_section(region, zz), L, angles)
+                    if (np.any(pts < -max(tol, 0.01))
+                            or np.any(pts > L + max(tol, 0.01))):
+                        raise ValueError("corner cross-section leaves replacement region")
+                    pts = np.minimum(np.maximum(pts, 0.0), L)
+                    pts[0, 1] = L[1]
+                    pts[-1, 0] = L[0]
+                    dp = np.diff(pts, axis=0)
+                    if np.any(dp[:, 0] < -max(tol, 0.01)) or np.any(
+                            dp[:, 1] > max(tol, 0.01)):
+                        raise ValueError("corner cross-section is not monotone")
+                    return pts
+
+                zs = list(H * (1.0 - np.cos(np.linspace(0.0, np.pi, 21))) / 2.0)
+                for lev in levels:
+                    if tol < lev < H - tol and min(abs(lev - z) for z in zs) > H * 0.01:
+                        zs.append(float(lev))
+                zs = np.asarray(sorted(zs), float)
+                profiles = [profile(z) for z in zs]
+
+                # Reject internal features crossed by the replacement region:
+                # section segments lying strictly inside the retained profile
+                # indicate holes or recesses not visible on the caps.
+                for z, pts in zip(zs[::4], profiles[::4]):
+                    delta = min(1e-5, H * 1e-6)
+                    seg = _corner_mesh_section(
+                        region, min(max(float(z), delta), H - delta))
+                    if not len(seg):
+                        continue
+                    mids = seg.mean(axis=1)
+                    inside = ((mids[:, 0] > tol) & (mids[:, 0] < L[0] - tol)
+                              & (mids[:, 1] > tol) & (mids[:, 1] < L[1] - tol))
+                    if not np.any(inside):
+                        continue
+                    poly = np.vstack([pts, L])
+                    for m in mids[inside]:
+                        if not _point_in_poly_2d(m, poly):
+                            continue
+                        # Distance to the sampled outer profile.
+                        A = pts[:-1]
+                        E = pts[1:] - A
+                        ee = np.sum(E * E, axis=1)
+                        w = np.divide(np.sum((m - A) * E, axis=1), ee,
+                                      out=np.zeros(len(A)), where=ee > 1e-20)
+                        w = np.clip(w, 0.0, 1.0)
+                        dist = np.linalg.norm(A + w[:, None] * E - m, axis=1).min()
+                        if dist > max(0.1, 0.02 * float(L.min())):
+                            raise ValueError("internal feature intersects rounded corner")
+
+                def make_wire(pts, z, circular=False):
+                    keep = [pts[0]]
+                    for p in pts[1:]:
+                        if np.linalg.norm(p - keep[-1]) > 1e-6:
+                            keep.append(p)
+                    if len(keep) < 3:
+                        raise ValueError("degenerate corner cross-section")
+                    vecs = [world(p[0], p[1], z) for p in keep]
+                    curve = None
+                    if circular:
+                        fit = _fit_corner_circle(np.asarray(keep))
+                        if fit is not None and fit[2] <= max(tol, 0.002 * fit[1]):
+                            curve = cq.Edge.makeThreePointArc(
+                                vecs[0], vecs[len(vecs) // 2], vecs[-1])
+                    if curve is None:
+                        curve = cq.Edge.makeSpline(vecs)
+                    inner = world(L[0], L[1], z)
+                    return cq.Wire.assembleEdges([
+                        curve,
+                        cq.Edge.makeLine(vecs[-1], inner),
+                        cq.Edge.makeLine(inner, vecs[0]),
+                    ])
+
+                constant = all(float(np.max(np.abs(p - profiles[0]))) <= tol
+                               for p in profiles[1:])
+                candidates = []
+                if constant:
+                    wire = make_wire(profiles[len(profiles) // 2], 0.0, circular=True)
+                    vec = [0.0, 0.0, 0.0]
+                    vec[k] = H
+                    candidates.append(("extrude", lambda wire=wire, vec=vec:
+                                       cq.Solid.extrudeLinear(wire, [], cq.Vector(*vec))))
+                else:
+                    wires = [make_wire(p, z) for p, z in zip(profiles, zs)]
+                    candidates.append(("smooth", lambda wires=wires:
+                                       cq.Solid.makeLoft(wires, ruled=False)))
+                    candidates.append(("ruled", lambda wires=wires:
+                                       cq.Solid.makeLoft(wires, ruled=True)))
+
+                eps = max(1.0, 0.01 * scale)
+                bc = [world(x, y, z).toTuple()
+                      for x in (-eps, L[0]) for y in (-eps, L[1])
+                      for z in (-eps, H + eps)]
+                blo = np.min(bc, axis=0)
+                bhi = np.max(bc, axis=0)
+                box = cq.Solid.makeBox(*[float(t) for t in (bhi - blo)],
+                                       cq.Vector(*[float(t) for t in blo]))
+                before = base
+                before_vol = float(before.Volume())
+                accepted = None
+                last_error = "invalid replacement solid"
+                # Fuzzy booleans can leave narrow seam slivers that fail
+                # tessellation after STEP export. Prefer OCCT's default
+                # tolerance and retry with fuzzy tolerances only if needed.
+                tolerances = list(dict.fromkeys([None, FUZZ_TOL, 1e-4, 1e-3]))
+                for _, build in candidates:
+                    try:
+                        keep = build()
+                        if not keep.isValid() or len(keep.Solids()) != 1:
+                            last_error = "invalid corner loft"
+                            continue
+                    except Exception as exc:
+                        last_error = str(exc)
+                        continue
+                    for boolean_tol in tolerances:
+                        try:
+                            # Work on copies so a failed boolean cannot alter
+                            # the previously accepted solid used as fallback.
+                            cut = before.copy().cut(box.copy(), tol=boolean_tol)
+                            fused = cut.fuse(keep.copy(), tol=boolean_tol)
+                            options = []
+                            try:
+                                options.append(fused.copy().clean())
+                            except Exception:
+                                pass
+                            options.append(fused)
+                            for res in options:
+                                if (res is None or len(res.Solids()) != 1
+                                        or not res.isValid()):
+                                    last_error = "invalid replacement solid"
+                                    continue
+                                vol = float(res.Volume())
+                                if vol >= before_vol - 1e-6:
+                                    last_error = "replacement did not remove material"
+                                    continue
+                                if source_vol > 0:
+                                    old_err = abs(before_vol - source_vol)
+                                    new_err = abs(vol - source_vol)
+                                    if new_err > old_err + max(1e-3, 1e-5 * source_vol):
+                                        last_error = "replacement increased source volume error"
+                                        continue
+                                err = _corner_replacement_error(res, check_manifold, validation_diag)
+                                if err:
+                                    last_error = err
+                                    continue
+                                accepted = res.Solids()[0]
+                                break
+                            if accepted is not None:
+                                break
+                        except Exception as exc:
+                            last_error = str(exc)
+                    if accepted is not None:
+                        break
+                if accepted is None:
+                    raise ValueError(last_error)
+                base = accepted
+                count += 1
+                replaced.append((rlo, rhi))
+            except Exception as exc:
+                print(f"  rounded outer corner skipped (axis {k}, "
+                      f"corner {su}{sv}): {exc}")
+    return base, count
+
+
 def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
@@ -1350,6 +2087,17 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         base, n_prim = _apply_primitives(base, bosses, bbox, triples,
                                          spheres, tori, report)
         n_cut += n_prim
+    if not bosses and bbox is not None and comp_fids is not None:
+        try:
+            base, n_rounded = _apply_rounded_outer_corners(
+                base, faces, comp_fids, bbox, classes, triples, spheres,
+                cones=cones)
+        except Exception as exc:
+            print(f"  rounded outer corners skipped: {exc}")
+            n_rounded = 0
+        if n_rounded:
+            report["rounded_corners"] = n_rounded
+            n_cut += n_rounded
     report["cuts"] = n_cut
     report["corner_triples"] = len(triples)
     report["volume"] = base.Volume()
@@ -1474,6 +2222,9 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
                 cc = rep.get("cone_cuts", 0)
                 ph_str = f" planar_holes={ph}" if ph else ""
                 cc_str = f" cone_cuts={cc}" if cc else ""
+                rc = rep.get("rounded_corners", 0)
+                if rc:
+                    cc_str += f" rounded_corners={rc}"
                 print(f"  component {c}: base={rep['base']} "
                       f"holes={rep.get('hole', 0)}{ph_str}{cc_str} fillets={rep.get('fillet', 0)} "
                       f"concave_fillets={rep.get('concave_fillet', 0)} "
