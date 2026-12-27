@@ -3474,7 +3474,8 @@ def _build_perimeter_fillets(base, faces, comp_fids, bbox, classes):
     return None
 
 
-def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None):
+def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None,
+                      _revolved_base=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
     pt_list: cylinder patches whose face_ids fall in this component.
@@ -3508,6 +3509,9 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             base = part if base is None else base.fuse(part, tol=FUZZ_TOL)
         report["base"] = (f"tiered stack ({len(fams[0])} coaxial tiers)"
                           if len(fams[0]) >= 2 else "boss cylinder")
+        if _revolved_base is not None:
+            base = _revolved_base
+            report["base"] = "revolved profile (%d coaxial tiers)" % len(fams[0])
     elif bbox is not None:
         x0, y0, z0, x1, y1, z1 = bbox
         base = cq.Solid.makeBox(x1 - x0, y1 - y0, z1 - z0, cq.Vector(x0, y0, z0))
@@ -3630,6 +3634,34 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     report["corner_triples"] = len(triples)
     report["volume"] = base.Volume()
     report["manifold_bad_edges"] = check_manifold(base)
+    # Tier stacks approximate transitions with straight cones. Only retry
+    # a single coaxial family when the completed assembly fails fidelity.
+    if (_revolved_base is None and len(bosses) >= 2
+            and comp_fids is not None and len(comp_fids)):
+        fams = coaxial_families(bosses)
+        if len(fams) == 1:
+            try:
+                import revolved
+                component = _component_triangles(faces, comp_fids)
+                if component is not None:
+                    T = component[0]
+                    before = revolved.compare(T, base)
+                    if before is None or not before["passed"]:
+                        profile_base = revolved.build_revolved_base(
+                            fams[0], classes.get("hole", []), T, comp_fids)
+                        if profile_base is not None:
+                            candidate, candidate_report = assemble_component(
+                                pt_list, faces, bbox, spheres=spheres, tori=tori,
+                                comp_fids=comp_fids, cones=cones,
+                                _revolved_base=profile_base)
+                            if candidate is not None:
+                                after = revolved.compare(T, candidate)
+                                if (after is not None and after["passed"]
+                                        and candidate.isValid()
+                                        and check_manifold(candidate) == 0):
+                                    return candidate, candidate_report
+            except Exception as exc:
+                print(f"  revolved profile skipped: {exc}")
     return base, report
 
 

@@ -1,0 +1,556 @@
+"""Recover analytic revolved profiles for tiered, mostly axisymmetric meshes."""
+import numpy as np
+
+from hinge import perp_basis
+
+
+def _unit(v):
+    v = np.asarray(v, float)
+    n = np.linalg.norm(v)
+    return v / n if n > 0 else v
+
+
+def _cross(a, b):
+    return float(a[0] * b[1] - a[1] * b[0])
+
+
+def _section(T, origin, axis, radial):
+    """Intersect triangles with one meridional half-plane -> (r, z) segments."""
+    normal = np.cross(axis, radial)
+    d = (T - origin) @ normal
+    d = np.where(np.abs(d) < 1e-10, 1e-10, d)
+    ids = np.flatnonzero((d.min(axis=1) < 0) & (d.max(axis=1) > 0))
+    if not len(ids):
+        return np.empty((0, 2, 2)), ids
+    tt, dd = T[ids], d[ids]
+    out = np.full((len(ids), 3, 3), np.nan)
+    for k in range(3):
+        j = (k + 1) % 3
+        m = (dd[:, k] < 0) != (dd[:, j] < 0)
+        f = dd[m, k] / (dd[m, k] - dd[m, j])
+        out[m, k] = tt[m, k] + f[:, None] * (tt[m, j] - tt[m, k])
+    segs = out[np.isfinite(out[:, :, 0])].reshape(-1, 2, 3)
+    rz = np.stack([(segs - origin) @ radial, (segs - origin) @ axis], axis=-1)
+
+    clipped, kept = [], []
+    for q, i in zip(rz, ids):
+        q = q.copy()
+        if q[0, 0] < 0 and q[1, 0] < 0:
+            continue
+        if q[0, 0] < 0 or q[1, 0] < 0:
+            k = 0 if q[0, 0] < 0 else 1
+            j = 1 - k
+            f = q[k, 0] / (q[k, 0] - q[j, 0])
+            q[k] = q[k] + f * (q[j] - q[k])
+            q[k, 0] = 0.0
+        if np.linalg.norm(q[1] - q[0]) > 1e-8:
+            clipped.append(q)
+            kept.append(int(i))
+    return np.asarray(clipped, float).reshape(-1, 2, 2), np.asarray(kept, int)
+
+
+def _ordered(segs, ids, tol):
+    """Order a single profile running from the axis back to the axis."""
+    from scipy.spatial import cKDTree
+
+    if len(segs) < 3:
+        return None
+    pts = segs.reshape(-1, 2)
+    parent = list(range(len(pts)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, j in cKDTree(pts).query_pairs(tol):
+        x, y = find(i), find(j)
+        if x != y:
+            parent[y] = x
+    roots, labels = {}, []
+    for i in range(len(pts)):
+        x = find(i)
+        if x not in roots:
+            roots[x] = len(roots)
+        labels.append(roots[x])
+    labels = np.asarray(labels).reshape(-1, 2)
+    coords = np.zeros((len(roots), 2))
+    coords[labels.reshape(-1)] = pts
+    adj = [[] for _ in roots]
+    for e, (i, j) in enumerate(labels):
+        if i != j:
+            adj[i].append((int(j), e))
+            adj[j].append((int(i), e))
+    ends = [i for i, neighbors in enumerate(adj) if len(neighbors) == 1]
+    if len(ends) != 2 or any(len(neighbors) > 2 for neighbors in adj):
+        return None
+    if any(abs(coords[e, 0]) > max(tol, 1e-4) for e in ends):
+        return None
+    cur = min(ends, key=lambda e: coords[e, 1])
+    path, triangles, used = [coords[cur].copy()], [], set()
+    while True:
+        nxt = [(j, e) for j, e in adj[cur] if e not in used]
+        if not nxt:
+            break
+        j, e = nxt[0]
+        used.add(e)
+        path.append(coords[j].copy())
+        triangles.append(int(ids[e]))
+        cur = j
+    if len(used) != sum(len(neighbors) for neighbors in adj) // 2:
+        return None
+    path = np.asarray(path)
+    path[0, 0] = path[-1, 0] = 0.0
+    return path, np.asarray(triangles, int)
+
+
+def _line(pts):
+    pts = np.asarray(pts, float)
+    c = pts.mean(axis=0)
+    _, _, vt = np.linalg.svd(pts - c, full_matrices=False)
+    direction = vt[0]
+    normal = np.array([-direction[1], direction[0]])
+    residual = float(np.max(np.abs((pts - c) @ normal)))
+    return {"kind": "line", "point": c, "dir": direction}, residual
+
+
+def _circle(pts):
+    pts = np.asarray(pts, float)
+    if len(pts) < 3:
+        return None, np.inf
+    mean = pts.mean(axis=0)
+    q = pts - mean
+    mat = np.c_[2.0 * q, np.ones(len(q))]
+    try:
+        sol, _, rank, _ = np.linalg.lstsq(mat, np.sum(q * q, axis=1), rcond=None)
+    except np.linalg.LinAlgError:
+        return None, np.inf
+    if rank < 3:
+        return None, np.inf
+    r2 = float(sol[2] + np.dot(sol[:2], sol[:2]))
+    if not np.isfinite(r2) or r2 <= 0:
+        return None, np.inf
+    c = sol[:2] + mean
+    radius = float(np.sqrt(r2))
+    residual = float(np.max(np.abs(np.linalg.norm(pts - c, axis=1) - radius)))
+    return {"kind": "arc", "center": c, "radius": radius}, residual
+
+
+def _simplify(path, triangles, tol):
+    """Merge collinear section segments while retaining source triangle ids."""
+    out = [path[0]]
+    groups = []
+    i = 0
+    n = len(path) - 1
+    while i < n:
+        j = i + 1
+        while j < n:
+            a, b = path[i], path[j + 1]
+            v = b - a
+            length = float(np.linalg.norm(v))
+            if length <= 1e-12:
+                break
+            q = path[i + 1:j + 1] - a
+            dist = np.abs(q[:, 0] * v[1] - q[:, 1] * v[0]) / length
+            along = q @ (v / length)
+            if (np.max(dist) > tol or np.any(along < -tol)
+                    or np.any(along > length + tol)
+                    or np.any(np.diff(along) < -tol)):
+                break
+            j += 1
+        out.append(path[j])
+        groups.append(triangles[i:j])
+        i = j
+    return np.asarray(out), groups
+
+
+def _vertex_line(verts, pts, tol, diag):
+    fit, residual = _line(verts)
+    if fit is None or residual > tol:
+        return None
+    direction = pts[-1] - pts[0]
+    length = float(np.linalg.norm(direction))
+    if length <= 1e-12:
+        return None
+    direction /= length
+    d = fit["dir"].copy()
+    if np.dot(d, direction) < 0:
+        d = -d
+    for k in (0, 1):
+        if np.max(np.abs(verts[:, k] - np.median(verts[:, k]))) <= tol:
+            value = float(np.median(verts[:, k]))
+            point = fit["point"].copy()
+            point[k] = value
+            d = np.zeros(2)
+            d[1 - k] = 1.0 if direction[1 - k] >= 0 else -1.0
+            fit = {"kind": "line", "point": point, "dir": d}
+            break
+    else:
+        fit["dir"] = d
+    steps = np.diff(pts, axis=0) @ fit["dir"]
+    if np.any(steps < -tol):
+        return None
+    d = fit["dir"]
+    q = pts - fit["point"]
+    distance = np.abs(q[:, 0] * d[1] - q[:, 1] * d[0])
+    if np.max(distance) > max(tol * 3.0, diag * 0.005):
+        return None
+    return fit
+
+
+def _vertex_arc(verts, pts, tol, diag):
+    if len(pts) < 4 or len(verts) < 4:
+        return None
+    v = np.diff(pts, axis=0)
+    turns = np.arctan2(v[:-1, 0] * v[1:, 1] - v[:-1, 1] * v[1:, 0],
+                       np.sum(v[:-1] * v[1:], axis=1))
+    eps = np.radians(0.05)
+    if not (np.all(turns > -eps) or np.all(turns < eps)):
+        return None
+    if np.max(np.abs(turns)) > np.radians(45.0):
+        return None
+    if abs(float(np.sum(turns))) < np.radians(5.0):
+        return None
+    fit, residual = _circle(verts)
+    if fit is None or residual > tol or fit["radius"] > 2.0 * diag:
+        return None
+    # A cap can have all its mesh vertices on one circular rim. Its section,
+    # however, runs across the cap and must not be absorbed into a fillet.
+    c, radius = fit["center"], fit["radius"]
+    lengths = np.linalg.norm(v, axis=1)
+    if np.any(lengths > 0.8 * radius + tol):
+        return None
+    samples = np.vstack([pts, 0.5 * (pts[:-1] + pts[1:])])
+    radial = np.linalg.norm(samples - c, axis=1)
+    chord = max(tol * 3.0, diag * 0.005)
+    if np.max(np.abs(radial - radius)) > chord:
+        return None
+    return fit
+
+
+def _segment(path, groups, vertex_rz, tol, diag):
+    """Find a minimal sequence of lines and arcs fitted to source vertices."""
+    n = len(path) - 1
+    gv = [vertex_rz[g].reshape(-1, 2) for g in groups]
+    cost = [np.inf] * (n + 1)
+    cost[0] = 0.0
+    previous = [None] * (n + 1)
+
+    def update(i, j, fit, weight):
+        value = cost[i] + weight
+        if value < cost[j] - 1e-9:
+            cost[j] = value
+            previous[j] = (i, fit)
+
+    for i in range(n):
+        if not np.isfinite(cost[i]):
+            continue
+        # Retain an individual facet if no analytic curve covers it.
+        fallback, _ = _line(path[i:i + 2])
+        update(i, i + 1, fallback, 3.0)
+        line_ok = arc_ok = True
+        collected = []
+        for j in range(i + 1, n + 1):
+            collected.append(gv[j - 1])
+            verts = np.unique(np.round(np.concatenate(collected), 6), axis=0)
+            pts = path[i:j + 1]
+            if line_ok:
+                fit = _vertex_line(verts, pts, tol, diag)
+                if fit is None:
+                    line_ok = False
+                else:
+                    update(i, j, fit, 1.0)
+            if arc_ok and j - i >= 3:
+                fit = _vertex_arc(verts, pts, tol, diag)
+                # Flat caps whose vertices all lie on a single rim are planar.
+                if fit is not None and any(
+                    np.max(np.ptp(g, axis=0)) <= tol for g in collected
+                ):
+                    fit = None
+                if fit is None:
+                    arc_ok = False
+                else:
+                    update(i, j, fit, 1.1)
+            if not line_ok and not arc_ok:
+                break
+
+    result = []
+    j = n
+    while j > 0:
+        i, fit = previous[j]
+        result.append({
+            "fit": fit,
+            "start": path[i].copy(),
+            "end": path[j].copy(),
+            "points": path[i:j + 1],
+            "triangles": np.concatenate(groups[i:j]),
+        })
+        j = i
+    result.reverse()
+    return result
+
+
+def _distance(fit, p):
+    p = np.asarray(p, float)
+    if fit["kind"] == "arc":
+        return np.abs(np.linalg.norm(p - fit["center"], axis=-1) - fit["radius"])
+    d = fit["dir"]
+    q = p - fit["point"]
+    return np.abs(q[..., 0] * d[1] - q[..., 1] * d[0])
+
+
+def _project(fit, p):
+    p = np.asarray(p, float)
+    if fit["kind"] == "line":
+        d = fit["dir"]
+        return fit["point"] + np.dot(p - fit["point"], d) * d
+    v = p - fit["center"]
+    n = np.linalg.norm(v)
+    return p.copy() if n < 1e-12 else fit["center"] + fit["radius"] * v / n
+
+
+def _intersections(a, b):
+    if a["kind"] == "arc" and b["kind"] == "line":
+        a, b = b, a
+    if a["kind"] == "line" and b["kind"] == "line":
+        den = _cross(a["dir"], b["dir"])
+        if abs(den) < 1e-8:
+            return []
+        t = _cross(b["point"] - a["point"], b["dir"]) / den
+        return [a["point"] + t * a["dir"]]
+    if a["kind"] == "line":
+        d = a["dir"]
+        foot = a["point"] + np.dot(b["center"] - a["point"], d) * d
+        h = float(np.linalg.norm(foot - b["center"]))
+        if h > b["radius"]:
+            return [foot]
+        delta = np.sqrt(max(0.0, b["radius"] ** 2 - h ** 2))
+        return [foot + delta * d, foot - delta * d]
+    delta = b["center"] - a["center"]
+    dist = float(np.linalg.norm(delta))
+    if dist < 1e-12:
+        return []
+    u = delta / dist
+    x = (a["radius"] ** 2 - b["radius"] ** 2 + dist ** 2) / (2.0 * dist)
+    h2 = a["radius"] ** 2 - x ** 2
+    mid = a["center"] + x * u
+    if h2 <= 0:
+        return [mid]
+    h = np.sqrt(h2)
+    v = np.array([-u[1], u[0]])
+    return [mid + h * v, mid - h * v]
+
+
+def _junction(a, b, original, limit):
+    candidates = _intersections(a, b)
+    if candidates:
+        p = min(candidates, key=lambda q: np.linalg.norm(q - original))
+        if np.linalg.norm(p - original) <= limit:
+            return np.asarray(p, float)
+    # Nearly tangent curves: average the projections onto both curves.
+    p = np.asarray(original, float)
+    for _ in range(8):
+        p = _project(a, p)
+        p = _project(b, p)
+    return p
+
+
+def _fit_analytic(path, triangles, vertex_rz, tiers, diag):
+    # Section points lie on tessellation chords. Source vertices lie on the
+    # original analytic surfaces and are used to recover the exact profile.
+    tol = max(1e-4, diag * 2e-5)
+    p, groups = _simplify(path, triangles, tol)
+    segments = _segment(p, groups, vertex_rz, tol, diag)
+    for seg in segments:
+        fit = seg["fit"]
+        if fit["kind"] == "line" and abs(fit["dir"][0]) < 1e-12:
+            for tier in tiers:
+                radius = float(tier["radius"])
+                if abs(radius - fit["point"][0]) <= max(tol * 5, 1e-4):
+                    fit["point"][0] = radius
+                    break
+
+    # Merge adjacent pieces of the same analytic curve, which can arise when
+    # tessellation splits a circular arc unevenly.
+    merged = []
+    for seg in segments:
+        if merged and merged[-1]["fit"]["kind"] == seg["fit"]["kind"]:
+            prev = merged[-1]
+            a, b = prev["fit"], seg["fit"]
+            same = False
+            if a["kind"] == "line":
+                same = (abs(_cross(a["dir"], b["dir"])) < 1e-4
+                        and _distance(a, b["point"]) <= tol * 5)
+            else:
+                same = (np.linalg.norm(a["center"] - b["center"]) <= max(tol * 10, 1e-3)
+                        and abs(a["radius"] - b["radius"]) <= max(tol * 10, 1e-3))
+            if same:
+                prev["end"] = seg["end"]
+                prev["points"] = np.vstack([prev["points"], seg["points"][1:]])
+                prev["triangles"] = np.concatenate([prev["triangles"], seg["triangles"]])
+                continue
+        merged.append(seg)
+    segments = merged
+
+    axis_fit = {"kind": "line", "point": np.zeros(2), "dir": np.array([0.0, 1.0])}
+    limit = max(0.1, diag * 0.01)
+    joints = [_junction(axis_fit, segments[0]["fit"], p[0], limit)]
+    for a, b in zip(segments, segments[1:]):
+        joints.append(_junction(a["fit"], b["fit"], a["end"], limit))
+    joints.append(_junction(segments[-1]["fit"], axis_fit, p[-1], limit))
+    joints[0][0] = joints[-1][0] = 0.0
+
+    profile = []
+    for i, seg in enumerate(segments):
+        start, end = np.asarray(joints[i], float), np.asarray(joints[i + 1], float)
+        if np.linalg.norm(end - start) <= 1e-7:
+            continue
+        if min(start[0], end[0]) < -tol:
+            return None
+        fit = seg["fit"]
+        if fit["kind"] == "line":
+            profile.append(("line", start, end))
+        else:
+            c, radius = fit["center"], fit["radius"]
+            if (abs(np.linalg.norm(start - c) - radius) > max(tol * 10, 1e-3)
+                    or abs(np.linalg.norm(end - c) - radius) > max(tol * 10, 1e-3)):
+                return None
+            pts = seg["points"]
+            angles = np.unwrap(np.arctan2(pts[:, 1] - c[1], pts[:, 0] - c[0]))
+            direction = 1.0 if angles[-1] > angles[0] else -1.0
+            a0 = np.arctan2(start[1] - c[1], start[0] - c[0])
+            a1 = np.arctan2(end[1] - c[1], end[0] - c[0])
+            span = (direction * (a1 - a0)) % (2.0 * np.pi)
+            if span <= 1e-8 or span >= np.pi * 1.999:
+                return None
+            amid = a0 + direction * span / 2.0
+            mid = c + radius * np.array([np.cos(amid), np.sin(amid)])
+            if mid[0] < -tol:
+                return None
+            profile.append(("arc", start, mid, end))
+    return profile
+
+
+def build_revolved_base(tiers, holes, T, comp_fids):
+    """Build a revolved base from source triangles, excluding cut holes.
+
+    Returns None unless a clean meridional profile can be recovered.
+    """
+    import cadquery as cq
+
+    largest = max(tiers, key=lambda t: float(t["radius"]))
+    axis = _unit(largest["axis"])
+    origin = np.asarray(largest["point"], float)
+    e1, e2 = perp_basis(axis)
+    pts = T.reshape(-1, 3)
+    diag = float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0)))
+    if diag <= 0:
+        return None
+
+    ids = np.asarray(comp_fids, dtype=np.int64)
+    excluded = set()
+    for hole in holes:
+        ha = _unit(hole["axis"])
+        hp = np.asarray(hole["point"], float) - origin
+        offset = np.linalg.norm(hp - np.dot(hp, axis) * axis)
+        if abs(abs(float(np.dot(ha, axis))) - 1.0) < 1e-6 and offset < 1e-3:
+            # A coaxial bore needs a hollow profile; retain the existing path.
+            return None
+        excluded.update(int(i) for i in hole["face_ids"])
+    keep = np.array([int(i) not in excluded for i in ids], dtype=bool)
+    source = T[keep]
+    if len(source) < 4:
+        return None
+
+    rel = source - origin
+    axial = rel @ axis
+    radial = np.linalg.norm(rel - axial[:, :, None] * axis, axis=2)
+    vertex_rz = np.stack([radial, axial], axis=-1)
+
+    profiles = []
+    # Irrational-looking offsets avoid aligning the section with mesh vertices.
+    for k in range(16):
+        angle = 0.137 + k * 2.0 * np.pi / 16.0
+        u = np.cos(angle) * e1 + np.sin(angle) * e2
+        segs, tri = _section(source, origin, axis, u)
+        ordered = _ordered(segs, tri, max(1e-5, diag * 1e-7))
+        if ordered is None:
+            continue
+        profile = _fit_analytic(ordered[0], ordered[1], vertex_rz, tiers, diag)
+        if not profile:
+            continue
+        profiles.append((profile, u))
+        if len(profiles) >= 3:
+            break
+    if len(profiles) < 2:
+        return None
+
+    # Prefer a profile supported by another meridional section.
+    def same(a, b):
+        if len(a) != len(b):
+            return False
+        limit = max(0.01, diag * 0.0002)
+        return all(
+            x[0] == y[0] and all(np.linalg.norm(p - q) <= limit
+                                 for p, q in zip(x[1:], y[1:]))
+            for x, y in zip(a, b)
+        )
+
+    chosen = None
+    for profile, u in profiles:
+        if sum(same(profile, other) for other, _ in profiles) >= 2:
+            chosen = (profile, u)
+            break
+    if chosen is None:
+        return None
+    profile, u = chosen
+
+    def world(q):
+        return cq.Vector(*(origin + float(q[0]) * u + float(q[1]) * axis))
+
+    edges = []
+    for seg in profile:
+        if seg[0] == "line":
+            edges.append(cq.Edge.makeLine(world(seg[1]), world(seg[2])))
+        else:
+            edges.append(cq.Edge.makeThreePointArc(
+                world(seg[1]), world(seg[2]), world(seg[3])))
+    edges.append(cq.Edge.makeLine(world(profile[-1][-1]), world(profile[0][1])))
+    wire = cq.Wire.assembleEdges(edges)
+    if not wire.IsClosed():
+        return None
+    solid = cq.Solid.revolve(wire, [], 360.0, cq.Vector(*origin),
+                             cq.Vector(*(origin + axis)))
+    if solid.Volume() < 0:
+        import cadquery as cq
+        solid = cq.Solid(solid.wrapped.Reversed())
+    if not solid.isValid() or len(solid.Solids()) != 1:
+        return None
+    return solid
+
+
+def compare(T, shape):
+    """In-memory equivalent of the per-body fidelity measurements."""
+    import fidelity
+
+    source = fidelity._body(*fidelity._mesh(T))
+    solids = shape.Solids()
+    if len(solids) != 1:
+        return None
+    solid = solids[0]
+    out = fidelity._solid_body(solid.copy())
+    di = fidelity._distances(fidelity._sample(source), out)
+    do = fidelity._distances(fidelity._sample(out), source)
+    dev = float(max(di.max(), do.max()))
+    volume = float(source["volume"])
+    error = abs(float(out["volume"]) - volume) / volume if volume > 0 else np.inf
+    limit = max(fidelity.MIN_DEVIATION_ABS,
+                fidelity.MAX_DEVIATION_REL * source["diag"])
+    passed = bool(
+        np.isfinite(error) and error <= fidelity.MAX_VOLUME_ERROR
+        and source["euler"] == out["euler"]
+        and source["closed"] == out["closed"] and out["closed"]
+        and np.isfinite(dev) and dev <= limit
+    )
+    return {"passed": passed, "deviation": dev, "volume_error": error}
