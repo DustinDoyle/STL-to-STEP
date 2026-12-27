@@ -293,6 +293,33 @@ def _weld_arrays(tris, dec):
     return unique[keep].copy(), welded[inv].reshape(-1, 3).astype(np.int64, copy=False)
 
 
+def write_binary_stl(path, verts, faces):
+    """Binary STL writer: verts (N,3) float + faces (M,3) int index soup.
+
+    Per-triangle normals are unit cross products of the CCW winding (zero
+    for degenerate triangles); the record layout matches the dtype
+    try_load_binary_stl_arrays reads back.  The 80-byte header carries a
+    high byte so both readers classify the file as binary (OCCT's
+    RWStl_Reader::IsAscii treats a first-134-byte run of <=126 bytes as
+    ASCII).
+    """
+    v = np.asarray(verts, np.float64)
+    f = np.asarray(faces, np.int64)
+    tris = v[f] if len(f) else np.zeros((0, 3, 3))
+    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    ln = np.linalg.norm(n, axis=1, keepdims=True)
+    n = np.divide(n, ln, out=np.zeros_like(n), where=ln > 0)
+    rec = np.zeros(len(f), dtype=[("normal", "<f4", (3,)),
+                                   ("vertices", "<f4", (3, 3)),
+                                   ("attr", "<u2")])
+    rec["normal"] = n
+    rec["vertices"] = tris
+    with open(path, "wb") as fh:
+        fh.write(b"cadrev io3mf".ljust(76, b" ") + b"\xff\xff\xff\xff")
+        fh.write(struct.pack("<I", len(f)))
+        rec.tofile(fh)
+
+
 def try_load_binary_stl_arrays(path, dec=6, return_stats=False):
     """Read a binary STL directly into (N, C, vids, vxyz), as hinge.load_faces.
 

@@ -64,6 +64,10 @@ accepted intermediate step.
   mixes three rounded coords through the projection); axis-aligned
   shapes are exact.
 - Regenerate fixtures: `.venv/bin/python make_fixtures.py`.
+- Entry point (GUI backend): `.venv/bin/python main.py INPUT OUTPUT`,
+  INPUT = .stl/.step/.stp/.3mf, OUTPUT = .step path. Exit codes 0 OK /
+  1 ERROR / 2 DECLINED / 3 USAGE, defined at main.py top (one place to
+  change). Reserved no-op flags: --units/--tolerance/--schema.
 
 ## 3. Architecture / data flow
 
@@ -743,6 +747,30 @@ source to run deviation checks — JSONs are not valid across source edits.
     faces, chaotic in face count × absolute geometry scale × face
     ordering; risk #2 = sphere prefilter hard threshold n_u≈180-200,
     early-returns before seeding/fallback).
+16. **.3mf → .stl conversion option (FUTURE FEATURE, Dustin
+    2026-12-26):** the GUI/main.py pipeline should grow a conversion
+    mode that takes .3mf input and writes a .stl output (3MF is a
+    zip+XML mesh container; trimesh's 3MF loader needs the optional
+    `networkx` dep, currently absent from the venv — either add it or
+    hand-roll a stdlib zip/XML reader). Scope TBD: single vs multi-body
+    3MF (multi-object <build> lists → multiple STLs or one merged soup),
+    unit handling (3MF declares unit=millimeter/micron/inch), and where
+    the output lands (GUI destination folder). Not started.
+    UPDATE 2026-12-27: io3mf.py (stdlib zipfile+ElementTree reader:
+    units scaled to mm, <item transform> row-major 12-value convention
+    verified against trimesh._attrib_to_transform, negative-det winding
+    flip) landed WITH main.py's .3mf input path — the reader exists, so
+    the remaining scope of this feature is just the user-facing conversion
+    MODE (GUI button / standalone writer), which Dustin will redo after
+    the GUI per his instruction. Dustin's own WIP in work/ (3MF_TO_STL_
+    DESIGN_BRIEF.md, STL_IO_3MF_INTEGRATION_PROPOSAL.md,
+    stl_io_3mf_patch.md, convert_3mf.py, test_3mf.py) committed as-is.
+17. **min_fam policy at the entry point (2026-12-27):** test_fixtures
+    passes per-level min_fam (coarse 20, medium/fine 50); main.py uses
+    hinge's documented default 50, so sparse coarse meshes (e.g.
+    cyl_R10_H30__coarse, family support 26) DECLINE with exit 2.
+    Dustin's call whether main.py should density-scale min_fam (cf81620
+    seed precedent) or take it as a flag; harness stays authoritative.
 
 ## 8. Gotchas
 

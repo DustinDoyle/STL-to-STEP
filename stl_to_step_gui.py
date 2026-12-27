@@ -137,7 +137,7 @@ class STLToSTEPGui:
 
         # --- Drop Zone & Queue Controls ---
         drop_text = (
-            "Drag and drop .stl files here\n(or use 'Add Files…' below)"
+            "Drag and drop .stl / .step / .3mf files here\n(or use 'Add Files…' below)"
             if HAS_DND
             else "Install 'tkinterdnd2' for drag-and-drop\n(Use 'Add Files…' below for standard Windows file selection)"
         )
@@ -216,8 +216,12 @@ class STLToSTEPGui:
 
     def _add_files(self):
         paths = filedialog.askopenfilenames(
-            title="Select STL File(s)",
-            filetypes=[("STL files", "*.stl"), ("All files", "*.*")],
+            title="Select Input File(s)",
+            filetypes=[("Mesh/CAD inputs", "*.stl *.step *.stp *.3mf"),
+                       ("STL files", "*.stl"),
+                       ("STEP files", "*.step *.stp"),
+                       ("3MF files", "*.3mf"),
+                       ("All files", "*.*")],
         )
         self._enqueue_paths(list(paths))
 
@@ -365,7 +369,12 @@ class STLToSTEPGui:
             stderr_text = ""
 
             try:
-                args = shlex.split(cmd_str, posix=(os.name != "nt"))
+                # posix=True on every platform: the command template quotes
+                # the paths, and posix-mode shlex strips those quotes (Windows
+                # backslash paths survive inside double quotes).  posix=False
+                # would keep the quote characters in argv, which Windows'
+                # subprocess list2cmdline then double-escapes.
+                args = shlex.split(cmd_str, posix=True)
                 self.active_proc = subprocess.Popen(
                     args,
                     cwd=cwd,
