@@ -22,3 +22,8 @@ inbox/
 .DS_Store
 *.swp
 *:Zone.Identifier
+
+# Markdown documentation is ALWAYS tracked and pushed (policy: Dustin,
+# 2026-12-26). Explicit negation so a future catch-all rule can never
+# start swallowing *.md.
+!*.md

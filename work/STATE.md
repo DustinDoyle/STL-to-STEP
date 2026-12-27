@@ -747,6 +747,11 @@ source to run deviation checks — JSONs are not valid across source edits.
   work/HANDOFF_primitives_seed_scale_20261226.md); the fix is Dustin's
   call — do NOT tune max_rel_resid/min_faces/etc. to chase it, they are
   unreachable from the seed stage.
+- **Markdown policy (Dustin, 2026-12-26): all `*.md` in the repo are
+  tracked and pushed to GitHub.** `.gitignore` carries an explicit `!*.md`
+  negation so no future rule can start swallowing them. Verified: every
+  tracked .md is un-ignored; the only untracked .md files are pytest-cache
+  junk inside the ignored `.pytest_cache/`.
 
 ## 9. Overnight continuation protocol (2026-12-25)
 
