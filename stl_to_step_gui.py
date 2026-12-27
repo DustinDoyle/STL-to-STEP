@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -64,6 +65,66 @@ def parse_dnd_paths(raw: str) -> list[str]:
             result.append(raw[i:j])
             i = j
     return result
+
+
+# -----------------------------------------------------------------------------
+# WSL / pasted-path intake helpers
+#
+# Under WSL2/WSLg, drag-and-drop from Windows File Explorer is NOT bridged
+# into the Linux display server (Explorer draws its own red "no entry"
+# circle because no XDND drop target exists across the RDP boundary).  The
+# text clipboard IS bridged, so "copy paths in Explorer → paste here" is the
+# reliable intake on WSL; these helpers make that painless.
+# -----------------------------------------------------------------------------
+MESH_SUFFIXES = {".stl", ".step", ".stp", ".3mf"}
+_WIN_DRIVE_RE = re.compile(r"^([A-Za-z]):[\\/](.*)$", re.DOTALL)
+
+
+def is_wsl() -> bool:
+    """True when running inside WSL (WSL1/WSL2/WSLg)."""
+    try:
+        with open("/proc/version", encoding="utf-8", errors="replace") as fh:
+            return "microsoft" in fh.read().lower()
+    except OSError:
+        return False
+
+
+def win_to_posix_path(win_path: str) -> str:
+    """Translate a Windows path (C:\\dir\\file.stl or C:/dir/file.stl) to its
+    WSL mount (/mnt/c/dir/file.stl).  Anything else passes through unchanged
+    (POSIX paths, UNC \\\\server\\share — the latter only resolves if mounted).
+    """
+    m = _WIN_DRIVE_RE.match(win_path.strip())
+    if not m:
+        return win_path
+    drive, rest = m.group(1).lower(), m.group(2)
+    return f"/mnt/{drive}/{rest.replace(chr(92), '/')}"
+
+
+def parse_pasted_paths(text: str) -> list[Path]:
+    """Parse pasted text into filesystem paths.
+
+    Accepts the shapes Windows produces: Explorer "Copy as path" (one
+    quoted path per line), address-bar copies (semicolon-separated), and
+    plain POSIX paths.  Duplicate and empty entries are dropped; existence
+    checking is left to the caller (the queue insert does that).
+    """
+    if not text:
+        return []
+    out: list[Path] = []
+    seen: set[str] = set()
+    for chunk in re.split(r"[\r\n;]+", text):
+        chunk = chunk.strip()
+        # strip one layer of matching quotes ("Copy as path" quotes each path)
+        if len(chunk) >= 2 and chunk[0] == chunk[-1] and chunk[0] in "\"'":
+            chunk = chunk[1:-1].strip()
+        if not chunk:
+            continue
+        p = Path(os.path.expanduser(win_to_posix_path(chunk)))
+        if str(p) not in seen:
+            seen.add(str(p))
+            out.append(p)
+    return out
 
 
 class ToolTip:
@@ -227,12 +288,21 @@ class STLToSTEPGui:
         # --- Drop Zone & Queue Controls ---
         drop_frame = ttk.Frame(self.root)
         drop_frame.pack(fill="x", **pad)
-        drop_text = (
-            "Drag and drop .stl / .step / .3mf files here\n(or use 'Add Files…' below)"
-            if HAS_DND
-            else "Drag-and-drop unavailable — tkinterdnd2 is not installed\n"
-                 "(Use 'Add Files…' below, or click Install →)"
-        )
+        if HAS_DND and is_wsl():
+            # WSLg does not bridge Explorer's file drops (OLE/CF_HDROP) into
+            # the Linux display — the red "no entry" circle comes from
+            # Explorer itself.  Point users at the intake paths that work.
+            drop_text = (
+                "Drag-and-drop from Windows Explorer is not bridged by WSLg —\n"
+                "use 'Add Files…', 'Paste Paths…' (or Ctrl+V), or Browse below"
+            )
+        elif HAS_DND:
+            drop_text = (
+                "Drag and drop .stl / .step / .3mf files here\n(or use 'Add Files…' below)"
+            )
+        else:
+            drop_text = ("Drag-and-drop unavailable — tkinterdnd2 is not installed\n"
+                         "(Use 'Add Files…' below, or click Install →)")
         self.drop_label = ttk.Label(
             drop_frame,
             text=drop_text,
@@ -260,6 +330,7 @@ class STLToSTEPGui:
         btn_bar = ttk.Frame(self.root)
         btn_bar.pack(fill="x", padx=8, pady=2)
         ttk.Button(btn_bar, text="Add Files…", command=self._add_files).pack(side="left", padx=(0, 6))
+        ttk.Button(btn_bar, text="Paste Paths…", command=self._paste_paths_dialog).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Remove Selected", command=self._remove_selected).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Clear All", command=self._clear_files).pack(side="left")
 
@@ -310,6 +381,11 @@ class STLToSTEPGui:
         self.tree.configure(yscrollcommand=y_scroll.set)
         self.tree.pack(side="left", fill="both", expand=True)
         y_scroll.pack(side="right", fill="y")
+
+        # Ctrl+V anywhere outside a text field opens the paste-paths box,
+        # prefilled with the (WSLg-bridged) clipboard — on WSL this is the
+        # file intake that actually works (see parse_pasted_paths).
+        self.root.bind("<Control-v>", self._on_ctrl_v)
 
     # -------------------------------------------------------------------------
     # UI Handlers
@@ -411,7 +487,96 @@ class STLToSTEPGui:
         )
         self._enqueue_paths(list(paths))
 
-    def _enqueue_paths(self, raw_paths: list[str]):
+    def _on_ctrl_v(self, _event=None):
+        """Ctrl+V outside a text field opens the paste-paths box, prefilled
+        from the clipboard (WSLg bridges the Windows text clipboard)."""
+        focus = self.root.focus_get()
+        if isinstance(focus, (tk.Entry, tk.Text)):
+            return  # the focused field's native paste already handled it
+        self._paste_paths_dialog(prefill=True)
+
+    def _paste_paths_dialog(self, prefill: bool = False):
+        """Modal text box for paths copied from Windows (Explorer
+        'Copy as path', address bar).  Windows drive paths are translated
+        to /mnt/<drive>/... and queued; a pasted folder queues the mesh
+        files it contains."""
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Paste Paths")
+        dlg.transient(self.root)
+
+        body = ttk.Frame(dlg, padding=(12, 10))
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, justify="left", text=(
+            "Paste file paths — one per line, or semicolon-separated.\n"
+            "Windows paths (C:\\…) become /mnt/c/… automatically;\n"
+            "a pasted folder queues the .stl/.step/.stp/.3mf files inside."
+        )).pack(anchor="w", pady=(0, 6))
+        mid = ttk.Frame(body)
+        mid.pack(fill="both", expand=True)
+        txt = tk.Text(mid, width=72, height=10, undo=True)
+        y_scroll = ttk.Scrollbar(mid, orient="vertical", command=txt.yview)
+        txt.configure(yscrollcommand=y_scroll.set)
+
+        def _paste_clipboard(_event=None):
+            # X11 Tk does not guarantee a native Ctrl+V binding inside Text;
+            # do it explicitly so the WSLg-bridged Windows clipboard always
+            # lands here.
+            try:
+                txt.delete("sel.first", "sel.last")
+            except tk.TclError:
+                pass
+            try:
+                txt.insert("insert", self.root.clipboard_get())
+            except tk.TclError:
+                pass
+            return "break"
+
+        txt.bind("<Control-v>", _paste_clipboard)
+        txt.pack(side="left", fill="both", expand=True)
+        y_scroll.pack(side="left", fill="y")
+
+        row = ttk.Frame(body)
+        row.pack(pady=(8, 0), anchor="e")
+
+        def add():
+            text = txt.get("1.0", "end-1c")
+            dlg.destroy()
+            self._queue_pasted(text)
+
+        def cancel():
+            dlg.destroy()
+
+        ttk.Button(row, text="Add", command=add).pack(side="left", padx=(0, 6))
+        ttk.Button(row, text="Cancel", command=cancel).pack(side="left")
+        dlg.bind("<Control-Return>", lambda e: add())
+        dlg.bind("<Escape>", lambda e: cancel())
+        dlg.protocol("WM_DELETE_WINDOW", cancel)
+
+        if prefill:
+            try:
+                txt.insert("1.0", self.root.clipboard_get())
+            except tk.TclError:
+                pass  # empty/invalid clipboard — leave the box empty
+        txt.focus_set()
+        dlg.grab_set()
+        dlg.wait_window()
+
+    def _queue_pasted(self, text: str):
+        parsed = parse_pasted_paths(text)
+        expanded: list[Path] = []
+        for p in parsed:
+            if p.is_dir():
+                expanded.extend(q for q in sorted(p.iterdir())
+                               if q.is_file() and q.suffix.lower() in MESH_SUFFIXES)
+            else:
+                expanded.append(p)
+        missing = sum(1 for p in expanded if not p.is_file())
+        self._enqueue_paths([str(p) for p in expanded])
+        if expanded and missing:
+            self.status_var.set(self.status_var.get()
+                                + f"  ({missing} pasted path(s) not found as files)")
+
+    def _enqueue_paths(self, raw_paths: list[str]) -> int:
         existing = {p.resolve() for p in self.files}
         added = 0
         for rp in raw_paths:
@@ -423,6 +588,7 @@ class STLToSTEPGui:
                 self.tree.insert("", "end", iid=str(p.resolve()), values=(p.name, "Queued", "-", size_kb, "-", "-", ""))
                 added += 1
         self.status_var.set(f"Queued {len(self.files)} file(s) ({added} added).")
+        return added
 
     def _remove_selected(self):
         selected = set(self.tree.selection())

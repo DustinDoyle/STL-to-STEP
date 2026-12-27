@@ -208,6 +208,20 @@ source to run deviation checks — JSONs are not valid across source edits.
   per report filename (both live-verified).
   tests/test_pipeline.py 14/14 GREEN twice (pre-rebase and post-rebase
   onto upstream a7b6554). PUSHED 2026-12-27 per Dustin's request.
+- 2026-12-27: WSL2 intake fix (Dustin's red-circle drag symptom):
+  WSLg does NOT bridge OLE file drops (CF_HDROP) from Windows Explorer
+  into WSLg windows — Explorer draws the no-entry circle itself; this
+  is a WSLg limitation, not a tkinterdnd2 bug. The text clipboard IS
+  bridged (live-verified clip.exe → clipboard_get round-trip), so the
+  GUI gained: "Paste Paths…" button + global Ctrl+V (opens the paste
+  box prefilled from the clipboard), parse_pasted_paths/win_to_posix
+  translation (C:\… → /mnt/c/…, stdlib only, handles quoted
+  "Copy as path" lines, ; lists, UNC passthrough, ~ expansion),
+  pasted-folder expansion into contained .stl/.step/.stp/.3mf files,
+  honest "N path(s) not found" status note, and a WSL-aware drop-zone
+  hint. pytest 14/14 GREEN. NOTE: Dustin's Windows clipboard currently
+  holds the test string "C:\Users\dustin\Desktop\part.stl" (overwritten
+  by the smoke test; harmless).
 - 2026-12-26/27: seed-floor fix cf81620 (Dustin) pulled and VERIFIED:
   full fixture matrix GREEN 76 OK / 0 FAIL, 183 s wall TF_WORKERS=8;
   fcyl-fine detects the rim torus (EXPECT_PRIMS fcyl = (0,1) all levels).

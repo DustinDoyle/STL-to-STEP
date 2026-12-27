@@ -19,6 +19,17 @@ into this app's Python environment, restart required), then runs
 restart. Without drag-and-drop the **Add Files…** button still works
 (standard file selection).
 
+**WSL2 caveat:** under WSLg, dragging files from Windows Explorer into
+the GUI shows Explorer's red "no entry" circle — WSLg does not bridge
+OLE file drops (`CF_HDROP`) across the RDP boundary, so no drop target
+ever exists on the Linux side. This is a WSLg limitation, not a GUI bug.
+The text clipboard *is* bridged, so on WSL use **Paste Paths…** (or
+**Ctrl+V** anywhere outside a text field): copy paths in Explorer
+(Shift+right-click → *Copy as path*, or copy the address bar), paste
+into the box, and `C:\…` paths are translated to `/mnt/c/…`
+automatically. A pasted folder queues the `.stl`/`.step`/`.stp`/`.3mf`
+files it contains. Under WSL the drop-zone text says as much.
+
 ## UI areas
 
 | Area | What it does |
@@ -30,6 +41,7 @@ restart. Without drag-and-drop the **Add Files…** button still works
 | **Destination folder** | Where converted `.step` files and the batch reports are written. Defaults to `<repo>/output_step`. |
 | **If file exists** | Collision policy: Ask (prompt per file — Overwrite / Change Name / Skip buttons) / Auto-increment (`name_001.step`, …) / Overwrite / Skip. The Ask prompt and the Batch Complete summary are custom dialogs (a native messagebox can't relabel buttons or widen); messages render unwrapped so every line fits on one row. |
 | **Queue table** | One row per queued file: Input File, Status, Time (s), In (KB), Out (KB), Exit, Output/Error Snippet. Status/time/in/out/exit are deliberately narrow so the snippet column starts wide; only the snippet column stretches when the window is resized. |
+| **Paste Paths…** (button / Ctrl+V) | WSL2-friendly intake: paste paths copied from Windows Explorer (one per line or `;`-separated, quotes optional); Windows drive paths become `/mnt/<drive>/…`. Missing entries are counted in the status line, never silently dropped. |
 | **Hover tooltips** | Every config field has one (tkinter has no native tooltip; a small hover helper lives in this file). |
 
 Every config field also shows a hover tooltip explaining what it does.
@@ -80,5 +92,8 @@ reconstructable features is expected pipeline behavior, not a crash.
 - Drop zone says drag-and-drop unavailable → `tkinterdnd2` not
   installed; click **Install tkinterdnd2…** next to it (or
   `pip install tkinterdnd2` manually), then restart the GUI.
+- Red "no entry" circle when dragging from Windows Explorer (WSL2) →
+  WSLg doesn't bridge file drops; use **Paste Paths…** / Ctrl+V or
+  **Add Files…** instead (see the WSL2 caveat above).
 - Rows stuck at `Queued` → a batch is already running (Run button is
   disabled until it finishes or is cancelled).
