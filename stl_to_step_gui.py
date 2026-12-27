@@ -786,6 +786,100 @@ def _is_wsl() -> bool:
         return False
 
 
+def _parse_xrandr_monitors(output: str, listmonitors: bool = False) -> list[tuple]:
+    """Parse active monitors as (x, y, width, height, is_primary)."""
+    monitors = []
+    for line in output.splitlines():
+        if listmonitors:
+            m = re.match(
+                r"\s*\d+:\s+(\S+)\s+(\d+)(?:/\d+)?x(\d+)(?:/\d+)?"
+                r"([+-]\d+)([+-]\d+)(?:\s|$)", line)
+            if not m:
+                continue
+            flags = re.match(r"[+*]*", m.group(1)).group(0)
+            primary = "*" in flags
+            w, h, x, y = map(int, m.group(2, 3, 4, 5))
+        else:
+            m = re.match(r"^\S+\s+connected\s+(?:(primary)\s+)?"
+                         r"(\d+)x(\d+)([+-]\d+)([+-]\d+)(?:\s|$)", line)
+            if not m:
+                continue
+            primary = bool(m.group(1))
+            w, h, x, y = map(int, m.group(2, 3, 4, 5))
+        if w > 0 and h > 0:
+            monitors.append((x, y, w, h, primary))
+    return monitors
+
+
+def _detect_monitors(root) -> tuple[str, list[tuple]]:
+    """Return the detection source and monitor rectangles."""
+    if sys.platform.startswith("linux"):
+        for option in ("--query", "--listmonitors"):
+            try:
+                proc = subprocess.run(
+                    ["xrandr", option], capture_output=True, text=True, timeout=1.0)
+                if proc.returncode == 0:
+                    monitors = _parse_xrandr_monitors(
+                        proc.stdout, listmonitors=(option == "--listmonitors"))
+                    if monitors:
+                        return "xrandr", monitors
+            except FileNotFoundError:
+                break
+            except Exception:
+                continue
+    elif sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            rect = wintypes.RECT()
+            user32 = ctypes.windll.user32
+            # SPI_GETWORKAREA returns the primary monitor's area without the taskbar.
+            if user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+                w, h = rect.right - rect.left, rect.bottom - rect.top
+                if w > 0 and h > 0:
+                    return "win32", [(rect.left, rect.top, w, h, True)]
+        except Exception:
+            pass
+
+    try:
+        w = int(root.winfo_screenwidth())
+        h = int(root.winfo_screenheight())
+    except Exception:
+        w, h = 1024, 768
+    if w < 400 or h < 300:
+        w, h = 1024, 768
+    return "tk", [(0, 0, w, h, True)]
+
+
+def _is_combined_desktop(monitor: tuple) -> bool:
+    """Heuristic for WSLg reporting several monitors as one wide output."""
+    _, _, w, h, _ = monitor
+    return w > 2560 and h > 0 and w / h >= 2.5
+
+
+def _startup_geometry(monitors: list[tuple]) -> tuple:
+    """Choose the primary monitor and return (x, y, width, height)."""
+    monitor = next((m for m in monitors if m[4]), monitors[0])
+    mx, my, mw, mh, _ = monitor
+    if _is_combined_desktop(monitor):
+        # The combined output does not reveal individual monitor boundaries.
+        mw, mh = min(mw, 1920), min(mh, 1080)
+    width = min(980, max(1, mw - 80))
+    height = min(700, max(1, mh - 120))
+
+    def offset(available, size):
+        low = min(40, max(0, available - size))
+        high = max(low, available - size - 40)
+        return max(low, min(100, high))
+
+    return mx + offset(mw, width), my + offset(mh, height), width, height
+
+
+def _point_on_monitor(x: int, y: int, monitors: list[tuple]) -> bool:
+    return any(mx <= x < mx + mw and my <= y < my + mh
+               for mx, my, mw, mh, _ in monitors)
+
+
 def main():
     root = tk.Tk()
     try:
@@ -810,21 +904,17 @@ def main():
     # Persist column widths on the normal close path (window X button).
     root.protocol("WM_DELETE_WINDOW", lambda: (app._save_settings(), root.destroy()))
 
-    # Place the window near the upper-left corner. Centering against the
-    # reported screen size can put it between monitors under WSLg.
-    try:
-        screen_w = int(root.winfo_screenwidth())
-        screen_h = int(root.winfo_screenheight())
-    except (tk.TclError, TypeError, ValueError):
-        screen_w, screen_h = 1024, 768
-    if screen_w < 400 or screen_h < 300:
-        screen_w, screen_h = 1024, 768
-
-    width = min(980, screen_w - 20)
-    height = min(700, screen_h - 80)
-    x = min(60, max(0, screen_w - width - 10))
-    y = min(60, max(0, screen_h - height - 40))
+    # Place the window inside one detected monitor rather than centering it
+    # across a virtual desktop that may span several monitors.
+    monitor_source, monitors = _detect_monitors(root)
+    x, y, width, height = _startup_geometry(monitors)
+    # Tk uses +-N for an absolute negative coordinate.
     geometry = f"{width}x{height}+{x}+{y}"
+    chosen = next((m for m in monitors if m[4]), monitors[0])
+    monitor_summary = (
+        f"source={monitor_source}, monitors={monitors}, selected={chosen}, "
+        f"combined={_is_combined_desktop(chosen)}"
+    )
 
     def diagnostic(message):
         try:
@@ -835,7 +925,7 @@ def main():
         except tk.TclError as exc:
             details = f"window unavailable: {exc}"
         print(f"STL-to-STEP: {message}; platform={sys.platform}, "
-              f"WSL={_is_wsl()}, {details}", file=sys.stderr)
+              f"WSL={_is_wsl()}, {details}; {monitor_summary}", file=sys.stderr)
 
     def show_window():
         root.update_idletasks()
@@ -856,11 +946,7 @@ def main():
             if not root.winfo_exists():
                 return
             wx, wy = root.winfo_x(), root.winfo_y()
-            ww, wh = root.winfo_width(), root.winfo_height()
-            offscreen = (
-                wx + ww <= 0 or wy + wh <= 0
-                or wx >= screen_w or wy >= screen_h
-            )
+            offscreen = not _point_on_monitor(wx, wy, monitors)
             if (root.state() in ("iconic", "withdrawn")
                     or not root.winfo_ismapped() or offscreen):
                 diagnostic("restoring hidden or off-screen main window")
