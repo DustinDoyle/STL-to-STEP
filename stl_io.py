@@ -26,6 +26,12 @@ Contracts:
     and reconstruct.py guards boxes with the mesh volume (divergence theorem)
     in place of per-solid B-Rep volumes.
 
+3MF support: is_3mf()/is_mesh() identify mesh formats; .3mf inputs are
+conditioned by convert_3mf.load_3mf_meshes (unit scale, plate transforms,
+mirrored-winding repair) and rounded to float32 precision so the downstream
+noise floor matches binary STL exactly.  Pipeline call sites that branch on
+is_stl() still send .3mf to their non-STL branch -- use is_mesh() there.
+
 Usage: python stl_io.py file.stl [dec]
 """
 import os
@@ -40,6 +46,15 @@ def is_stl(path):
     return os.path.splitext(str(path))[1].lower() == ".stl"
 
 
+def is_3mf(path):
+    return os.path.splitext(str(path))[1].lower() == ".3mf"
+
+
+def is_mesh(path):
+    """True for triangle-mesh formats (.stl, .3mf) as opposed to B-Rep STEP."""
+    return os.path.splitext(str(path))[1].lower() in {".stl", ".3mf"}
+
+
 def read_faces(path):
     """STL -> list of cq.Face (one per triangle, in file order, unoriented)."""
     import cadquery as cq
@@ -51,13 +66,89 @@ def read_faces(path):
     return cq.Shape.cast(shp).Faces()
 
 
-def load_faces(path):
-    """Deterministic face list for a source file (STEP or STL).
+def _tris_from_3mf(path, *, local_coords=False, apply_negatives=False,
+                   plate=None, merge_bodies=True):
+    """Conditioned millimetre triangle soup (N, 3, 3) float64 from a .3mf.
 
-    STL faces come back orientation-normalised (see module docstring); STEP
-    faces come back in importStep order.
+    Delegates to convert_3mf.load_3mf_meshes: unit scaling, build-plate
+    transforms, mirrored-winding repair, degenerate/duplicate cleanup.
+    Vertices are rounded to float32 precision so the noise floor matches
+    binary STL exactly -- hinge.py's circle gates are calibrated for the
+    float32 STL noise floor (~1e-8..1e-7 rel) and reject fits that are
+    *too* exact (CLUSTER_RESID_FLOOR); see
+    work/STL_IO_3MF_INTEGRATION_PROPOSAL.md section 3.2.  Multiple
+    printable bodies are merged (with a warning): downstream treats a mesh
+    input as one part.  Returns None when no printable solid is present.
+    """
+    from convert_3mf import load_3mf_meshes
+
+    parts = load_3mf_meshes(
+        path,
+        split_bodies=True,
+        local_coords=local_coords,
+        apply_negatives=apply_negatives,
+        include_modifiers=False,
+        plate=plate,
+    )
+    if not parts:
+        return None
+
+    seen_warnings: set[str] = set()
+    for p in parts:
+        for w in p["warnings"]:
+            if w not in seen_warnings:
+                print(f"[3MF WARN] {w}", file=sys.stderr)
+                seen_warnings.add(w)
+
+    if len(parts) > 1 and merge_bodies:
+        names = ", ".join(f"[{i}] {p['name']}" for i, p in enumerate(parts))
+        print(f"[3MF WARN] Archive contains {len(parts)} printable bodies "
+              f"({names}); merging all printable bodies for pipeline "
+              "ingestion. Use convert_3mf.py to split them into separate "
+              ".stl files.", file=sys.stderr)
+        import trimesh
+        tris = np.asarray(
+            trimesh.util.concatenate([p["mesh"] for p in parts]).triangles,
+            dtype=np.float64)
+    else:
+        tris = np.asarray(parts[0]["mesh"].triangles, dtype=np.float64)
+
+    if len(tris) == 0:
+        return None
+    return tris.astype(np.float32).astype(np.float64)
+
+
+def read_3mf_faces(path):
+    """3MF -> list of cq.Face (one per triangle, in conditioned order).
+
+    The triangles come from _tris_from_3mf (convert_3mf.load_3mf_meshes);
+    they are serialised to a temporary binary STL and read back through
+    StlAPI_Reader, so the BRep faces are produced by exactly the same OCCT
+    code path read_faces uses for .stl files.
+    """
+    import tempfile
+    tris = _tris_from_3mf(path)
+    if tris is None or len(tris) == 0:
+        raise RuntimeError(f"No printable mesh geometry found in {path}")
+    fd, tmp = tempfile.mkstemp(suffix=".stl", prefix="stl_io_3mf_")
+    os.close(fd)
+    try:
+        write_binary_stl(tmp, tris.reshape(-1, 3),
+                         np.arange(len(tris) * 3, dtype=np.int64).reshape(-1, 3))
+        return read_faces(tmp)
+    finally:
+        os.unlink(tmp)
+
+
+def load_faces(path):
+    """Deterministic face list for a source file (STEP, STL, or 3MF).
+
+    STL/3MF faces come back orientation-normalised (see module docstring);
+    STEP faces come back in importStep order.
     """
     import cadquery as cq
+    if is_3mf(path):
+        return orient_faces(read_3mf_faces(path))[0]
     if is_stl(path):
         return orient_faces(read_faces(path))[0]
     return cq.importers.importStep(path).faces().vals()
@@ -344,13 +435,22 @@ def count_triangles(path):
 
 
 def try_load_binary_stl_arrays(path, dec=6, return_stats=False):
-    """Read a binary STL directly into (N, C, vids, vxyz), as hinge.load_faces.
+    """Read a binary STL (or .3mf) directly into (N, C, vids, vxyz).
+
+    .3mf inputs are conditioned by convert_3mf.load_3mf_meshes (unit scale,
+    plate transforms, mirrored-winding repair, float32 rounding so the noise
+    floor matches binary STL exactly) and then share this array pipeline.
 
     Returns None when the existing OCCT reader should handle the input
     (STEP, ASCII STL, malformed or numerically delicate input).
     With return_stats=True, append a dict containing the original triangle
     vertices, areas and diagnostics of the unoriented input mesh.
     """
+    if is_3mf(path):
+        tris = _tris_from_3mf(path)
+        if tris is None:
+            return None
+        return _arrays_from_triangles(tris, dec, return_stats)
     if not is_stl(path):
         return None
     try:
@@ -375,7 +475,19 @@ def try_load_binary_stl_arrays(path, dec=6, return_stats=False):
     tris = records["vertices"].astype(np.float64)
     if not np.isfinite(tris).all():
         return None
+    return _arrays_from_triangles(tris, dec, return_stats)
 
+
+def _arrays_from_triangles(tris, dec=6, return_stats=False, check_delicate=True):
+    """Array fast-path processing for a float64 triangle soup (N, 3, 3).
+
+    Shared by the binary-STL file reader and the .3mf reader: validity
+    filtering, welding, canonical orientation, per-component volume sign,
+    and diagnostics.  Returns the same tuples as
+    try_load_binary_stl_arrays -- (N, C, vids, vxyz), plus the extra dict
+    when return_stats=True -- or None when the input should be left to
+    the OCCT reader path.
+    """
     v0, v1, v2 = tris[:, 0], tris[:, 1], tris[:, 2]
     e1, e2, e3 = v1 - v0, v2 - v0, v2 - v1
     cross = _cross3(e1, e2)
@@ -391,7 +503,7 @@ def try_load_binary_stl_arrays(path, dec=6, return_stats=False):
     l3 = np.einsum("ij,ij->i", e3, e3)
     delicate = valid & ((np.minimum(np.minimum(l1, l2), l3) <= 1.21e-14)
                         | (norms * norms <= 1.21e-14 * l1 * l2))
-    if np.any(delicate):
+    if check_delicate and np.any(delicate):
         return None
 
     tris = tris[valid]
@@ -648,9 +760,10 @@ def mesh_stats(faces, dec=6):
 
 def main(path, dec=6):
     stl = is_stl(path)
+    mesh = stl or is_3mf(path)
     faces = read_faces(path) if stl else load_faces(path)
     st = mesh_stats(faces, dec)
-    kind = "STL" if stl else "STEP"
+    kind = "STL" if stl else ("3MF" if is_3mf(path) else "STEP")
     print(f"{kind}: {path}")
     print(f"  triangles={st['triangles']} (degenerate={st['degenerate']})  "
           f"vertices={st['vertices']}  edges={st['edges']}  "
@@ -658,7 +771,7 @@ def main(path, dec=6):
     print(f"  signed volume={st['volume']:.6f}  watertight={st['watertight']}  "
           f"non-manifold edges={st['non_manifold_edges']}  "
           f"edge-incidence hist={st['edge_incidence_hist']}")
-    if stl:
+    if mesh:
         oriented, n_flipped = orient_faces(faces, dec)
         ost = mesh_stats(oriented, dec)
         print(f"  oriented: flipped={n_flipped} dropped_degenerate={st['degenerate']} "

@@ -339,3 +339,131 @@ def test_cli_export_and_manifest(tmp_path: Path) -> None:
     assert manifest["source_3mf"] == "test_block.3mf"
     assert len(manifest["parts"]) == 1
     assert manifest["parts"][0]["is_watertight"] is True
+
+
+# ==========================================================================
+# stl_io .3mf routing integration (overnight 2026-12-27)
+#
+# Contract under test: stl_io accepts .3mf through the same entry points as
+# .stl -- is_3mf()/is_mesh() predicates, try_load_binary_stl_arrays/
+# try_load_binary_mesh fast path, load_faces/read path, mesh_stats(str).
+# The .3mf triangle soup is conditioned by convert_3mf.load_3mf_meshes and
+# rounded to the float32 grid inside stl_io._tris_from_3mf so the noise
+# floor matches binary STL exactly (hinge.py:124-129 calibrates its circle
+# gates for that floor; exact-float64 CAD coords measure machine-eps
+# residuals and are rejected as "algebraically degenerate" -- probed
+# 2026-12-27: 0 circles accepted for exact-f64 rim points, 1 for f32).
+# ==========================================================================
+
+import stl_io  # noqa: E402  (integration section, appended 2026-12-27)
+
+_FIXTURES_3MF = Path(__file__).resolve().parents[1] / "fixtures" / "3mf"
+SQUARES_3MF = _FIXTURES_3MF / "4_Squares_Medium_Difficulty.3mf"
+FUNNEL_3MF = _FIXTURES_3MF / "Funnel Cake Test.3mf"
+
+# Frozen topology of the tracked fixtures, probed read-only 2026-12-27:
+#   4_Squares:    4 watertight bodies, 27376 tris, V=708317.6127 mm^3, chi=2
+#   Funnel Cake:  1 watertight body,   4730 tris, V=363902.6857 mm^3, chi=-10
+_FIXTURE_TOPOLOGY = [
+    pytest.param(SQUARES_3MF, 27376, 708317.6127, 2, id="4_Squares"),
+    pytest.param(FUNNEL_3MF, 4730, 363902.6857, -10, id="FunnelCake"),
+]
+
+
+def test_stl_io_predicates():
+    assert stl_io.is_3mf("part.3mf")
+    assert stl_io.is_3mf("part.3MF")
+    assert not stl_io.is_3mf("part.stl")
+    assert not stl_io.is_stl("part.3mf")
+    assert stl_io.is_mesh("part.3mf")
+    assert stl_io.is_mesh("part.stl")
+    assert not stl_io.is_mesh("part.step")
+
+
+@pytest.mark.parametrize(("path", "n_tri", "raw_volume", "euler"), _FIXTURE_TOPOLOGY)
+def test_stl_io_reads_3mf_fixtures(path, n_tri, raw_volume, euler):
+    # numpy fast path
+    bm = stl_io.try_load_binary_mesh(str(path), 6)
+    assert bm is not None and bm.stats is not None
+    st = bm.stats
+    assert st["triangles"] == n_tri
+    assert st["watertight"] is True
+    assert st["euler"] == euler
+    assert st["volume"] == pytest.approx(raw_volume, rel=1e-6)
+
+    # OCCT path (load_faces -> read_3mf_faces -> temp STL -> StlAPI_Reader)
+    # agrees with the fast path to float64 accumulation noise.
+    st2 = stl_io.mesh_stats(stl_io.load_faces(str(path)), 6)
+    assert st2["triangles"] == n_tri
+    assert st2["watertight"] is True
+    assert st2["volume"] == pytest.approx(st["volume"], rel=1e-9)
+
+    # mesh_stats(str) routes through the fast path.
+    st3 = stl_io.mesh_stats(str(path), 6)
+    assert st3["triangles"] == n_tri
+    assert st3["watertight"] is True
+
+
+@pytest.mark.parametrize(("path", "n_tri", "raw_volume", "euler"), _FIXTURE_TOPOLOGY)
+def test_tris_from_3mf_rounds_to_float32_grid(path, n_tri, raw_volume, euler):
+    tris = stl_io._tris_from_3mf(str(path))
+    assert tris is not None
+    assert tris.shape[0] == n_tri
+    assert tris.dtype == np.float64
+    # Every coordinate sits exactly on the float32 grid: the noise floor
+    # hinge.py's circle gates expect from real (STL-class) circle data.
+    assert np.all(tris == tris.astype(np.float32).astype(np.float64))
+
+
+def test_hinge_circle_gate_sees_float32_noise_floor(tmp_path):
+    import hinge
+
+    cyl = trimesh.creation.cylinder(radius=10.0, height=20.0, sections=64)
+    model_xml = _mesh_to_3mf_xml(
+        "millimeter",
+        _trimesh_to_object_xml(cyl, 1, "cyl_probe"),
+        '    <item objectid="1" />',
+    )
+    archive = _write_3mf_archive(tmp_path / "cyl.3mf", model_xml)
+
+    fast = stl_io.try_load_binary_stl_arrays(str(archive), 6)
+    assert fast is not None
+    vxyz = np.asarray(fast[3])
+    assert np.all(vxyz == vxyz.astype(np.float32).astype(np.float64))
+
+    # The rim of the cylinder is one real circle: hinge must accept it.
+    rim = vxyz[np.isclose(np.abs(vxyz[:, 2]), 10.0)]
+    circles = hinge.split_circle_clusters(rim[:, :2])
+    assert len(circles) == 1
+    assert circles[0][2] == pytest.approx(10.0, abs=1e-3)
+
+
+@pytest.mark.parametrize(("path", "n_bodies", "raw_volume"), [
+    pytest.param(SQUARES_3MF, 4, 708317.6127, id="4_Squares"),
+    pytest.param(FUNNEL_3MF, 1, 363902.6857, id="FunnelCake"),
+])
+def test_convert_3mf_export_roundtrip(path, n_bodies, raw_volume, tmp_path):
+    # .3mf fixture -> converter CLI -> per-body binary STL -> trimesh:
+    # every exported body watertight, total volume matches the raw soup.
+    out_dir = tmp_path / "out"
+    rc = convert_3mf.main([str(path), "-o", str(out_dir)])
+    assert rc == 0
+    stls = sorted(out_dir.glob("*.stl"))
+    assert len(stls) == n_bodies
+    total = 0.0
+    for s in stls:
+        m = trimesh.load(s, force="mesh")
+        assert m.is_watertight
+        total += m.volume
+    assert total == pytest.approx(raw_volume, rel=1e-6)
+
+
+def test_empty_archive_error_contract(tmp_path):
+    # An archive with no printable geometry: the fast path declines (None)
+    # so hinge.load_faces would fall back; the OCCT path raises a clear
+    # RuntimeError instead of silently returning zero faces.
+    model_xml = _mesh_to_3mf_xml("millimeter", "", "    <!-- no build items -->")
+    archive = _write_3mf_archive(tmp_path / "empty.3mf", model_xml)
+    assert stl_io.try_load_binary_stl_arrays(str(archive), 6) is None
+    with pytest.raises(RuntimeError, match="No printable mesh geometry"):
+        stl_io.load_faces(str(archive))
