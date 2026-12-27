@@ -2,7 +2,7 @@
 """cadrev pipeline entry point: input mesh/STEP -> reconstructed STEP.
 
 Usage:
-    python main.py INPUT OUTPUT [reserved flags]
+    python main.py INPUT OUTPUT [flags]
 
   INPUT   .stl | .step | .stp | .3mf
   OUTPUT  .step path; written on success, removed up front so a declined
@@ -25,6 +25,12 @@ Exit codes -- one place to change (STATE.md 7):
   2  DECLINED  pipeline ran but produced no reconstructable solids
   3  USAGE     bad arguments or unsupported input extension
 
+Flags:
+  --min-fam N   minimum faces per hinge family.  Omitted -> density
+                heuristic: 20 below 20k input triangles, else 50
+                (matches the test_fixtures per-level policy: coarse 20,
+                medium/fine 50).  STEP sources always default to 50 --
+                a B-Rep face count is not a tessellation density.
 Reserved flags (accepted, ignored for now -- GUI design-brief
 placeholders; real knobs land later):
   --units U   --tolerance T   --schema S
@@ -33,6 +39,7 @@ Run from the repo root (or point the GUI's Working dir at it); main.py
 puts its own directory on sys.path so imports work from anywhere.
 """
 
+import argparse
 import json
 import os
 import sys
@@ -49,6 +56,15 @@ EXIT_USAGE = 3
 SUPPORTED_EXT = {".stl", ".step", ".stp", ".3mf"}
 RESERVED_FLAGS = ("--units", "--tolerance", "--schema")
 
+# min_fam policy (STATE.md 7 #17).  The harness passes min_fam per
+# tessellation level (coarse 20, medium/fine 50); coarse chord strips
+# give thin families that only clear the gate at 20.  With --min-fam
+# given we use it verbatim; otherwise a sparse triangle mesh gets the
+# coarse value so coarse inputs work from the CLI without the harness.
+MIN_FAM_DEFAULT = 50          # hinge.py's own default; STEP + dense meshes
+MIN_FAM_COARSE = 20           # harness coarse level (test_fixtures 7 #17)
+COARSE_FACE_THRESHOLD = 20000  # below this triangle count -> MIN_FAM_COARSE
+
 
 def _usage(msg):
     print(f"usage error: {msg}", file=sys.stderr)
@@ -56,22 +72,35 @@ def _usage(msg):
     sys.exit(EXIT_USAGE)
 
 
+class _Parser(argparse.ArgumentParser):
+    """ argparse that exits with main.py's own USAGE code, not argparse's
+    2, so the documented exit-code contract stays true for bad flags. """
+
+    def error(self, message):  # pragma: no cover - exercised via CLI
+        self.print_usage(sys.stderr)
+        print(f"usage error: {message}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+
+
 def parse_args(argv):
-    positional = []
-    for i, a in enumerate(argv):
-        if a in ("-h", "--help"):
-            print(__doc__)
-            sys.exit(EXIT_OK)
-        if a in RESERVED_FLAGS:
-            if i + 1 >= len(argv):
-                _usage(f"{a} needs a value")
-            continue  # reserved: value accepted, ignored for now
-        if a.startswith("-") and a != "-":
-            _usage(f"unknown flag {a!r}")
-        positional.append(a)
-    if len(positional) != 2:
-        _usage(f"expected INPUT OUTPUT, got {len(positional)} argument(s)")
-    return positional[0], positional[1]
+    p = _Parser(prog="main.py", add_help=False,
+                 description="cadrev pipeline entry point: "
+                           "input mesh/STEP -> reconstructed STEP")
+    p.add_argument("input", help=".stl | .step | .stp | .3mf")
+    p.add_argument("output", help="output .step path")
+    p.add_argument("-h", "--help", action="help", default=argparse.SUPPRESS,
+                   help="show this help and exit 0")
+    p.add_argument("--min-fam", type=int, default=None, metavar="N",
+                   help="minimum faces per hinge family (default: "
+                        f"{MIN_FAM_COARSE} below {COARSE_FACE_THRESHOLD} "
+                        f"input triangles, else {MIN_FAM_DEFAULT})")
+    for flag in RESERVED_FLAGS:
+        p.add_argument(flag, default=None, metavar="V",
+                       help="reserved, accepted and ignored for now")
+    args = p.parse_args(argv)
+    if args.min_fam is not None and args.min_fam < 1:
+        _usage("--min-fam must be >= 1")
+    return args.input, args.output, args.min_fam
 
 
 def _count_patches(json_path):
@@ -82,7 +111,7 @@ def _count_patches(json_path):
         return 0
 
 
-def run(in_path, out_path):
+def run(in_path, out_path, min_fam=None):
     import hinge
     import planes
     import reconstruct
@@ -102,17 +131,32 @@ def run(in_path, out_path):
 
     with tempfile.TemporaryDirectory(prefix="cadrev_main_") as td:
         work = in_path
+        n_faces = None
         if ext == ".3mf":
             import io3mf
             verts, faces = io3mf.load(in_path)
             if len(faces) == 0:
                 print(f"DECLINED: {in_path}: 3MF carries no triangles")
                 return EXIT_DECLINED
+            n_faces = len(faces)
             work = os.path.join(td, "input.stl")
             stl_io.write_binary_stl(work, verts, faces)
+        elif ext == ".stl":
+            n_faces = stl_io.count_triangles(in_path)
+        if min_fam is None:  # density heuristic (STATE.md 7 #17)
+            if n_faces is not None and n_faces < COARSE_FACE_THRESHOLD:
+                min_fam, fam_src = MIN_FAM_COARSE, f"auto: {n_faces} tris"
+            elif n_faces is None:
+                min_fam = MIN_FAM_DEFAULT  # STEP: B-Rep count != density
+                fam_src = "auto: B-Rep source"
+            else:
+                min_fam, fam_src = MIN_FAM_DEFAULT, f"auto: {n_faces} tris"
+        else:
+            fam_src = "flag"
+        print(f"main: min_fam={min_fam} ({fam_src})")
         hinge_json = os.path.join(td, "hinge_patches.json")
         planes_json = os.path.join(td, "plane_patches.json")
-        hinge.main(work, json_out=hinge_json)
+        hinge.main(work, json_out=hinge_json, min_fam=min_fam)
         planes.main(work, json_out=planes_json)
         n_cyl = _count_patches(hinge_json)
         n_pln = _count_patches(planes_json)
@@ -141,9 +185,9 @@ def run(in_path, out_path):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    in_path, out_path = parse_args(argv)
+    in_path, out_path, min_fam = parse_args(argv)
     try:
-        return run(in_path, out_path)
+        return run(in_path, out_path, min_fam)
     except SystemExit:
         raise
     except Exception:

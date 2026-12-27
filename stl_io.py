@@ -320,6 +320,29 @@ def write_binary_stl(path, verts, faces):
         rec.tofile(fh)
 
 
+def count_triangles(path):
+    """Triangle count of an .stl without loading the mesh.
+
+    Binary: the header count at offset 80, accepted only when the file
+    size matches exactly (84 + 50*n -- the same consistency rule
+    try_load_binary_stl_arrays uses).  ASCII: stream-count 'facet'
+    lines.  Raises OSError when unreadable.
+    """
+    size = os.path.getsize(path)
+    if size >= 84:
+        with open(path, "rb") as fh:
+            head = fh.read(84)
+        (n,) = struct.unpack_from("<I", head, 80)
+        if 84 + 50 * n == size:
+            return n
+    n = 0
+    with open(path, "rb") as fh:
+        for line in fh:
+            if line.strip()[:5] == b"facet":
+                n += 1
+    return n
+
+
 def try_load_binary_stl_arrays(path, dec=6, return_stats=False):
     """Read a binary STL directly into (N, C, vids, vxyz), as hinge.load_faces.
 
