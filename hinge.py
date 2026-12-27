@@ -131,8 +131,40 @@ CLUSTER_RESID_SAFETY = 100.0
 CLUSTER_RESID_FLOOR = 1e-12
 
 
+def _trim_circle_cluster(P2, ids, cu, cv, R, min_count, max_rel_resid):
+    """Recover a circle contaminated by a minority of junction vertices.
+
+    Iteratively keep residuals consistent with the cluster's median error and
+    refit. The normal strict residual and degeneracy gates still apply.
+    """
+    gate = max_rel_resid / CLUSTER_RESID_SAFETY
+    Q = P2[ids]
+    cur = np.ones(len(ids), dtype=bool)
+    need = max(min_count, int(np.ceil(0.75 * len(ids))))
+    for _ in range(8):
+        d = np.abs(np.hypot(Q[:, 0] - cu, Q[:, 1] - cv) - R)
+        med = float(np.median(d[cur]))
+        # Absolute floor covers float32 STL and vertex-welding noise.
+        tol = min(max(1e-3, max_rel_resid * R),
+                  max(3e-6, 4.0 * med, 0.5 * gate * R))
+        new = d <= tol
+        if new.sum() < need:
+            return None
+        cu, cv, R, res = circle_fit(Q[new])
+        if not (np.isfinite(cu) and np.isfinite(cv)
+                and np.isfinite(R) and 0 < R <= 1e6):
+            return None
+        if np.array_equal(cur, new):
+            break
+        cur = new
+    rel = res / max(R, 1e-12)
+    if CLUSTER_RESID_FLOOR < rel < gate and not cur.all():
+        return float(cu), float(cv), float(R), ids[cur]
+    return None
+
+
 def split_circle_clusters(P2, min_count=12, max_rel_resid=1e-4, seed=0,
-                          max_attempts=400):
+                          max_attempts=400, recovered_out=None):
     """Iterative RANSAC-style circle extraction from 2D points.
 
     A band component around axis `a` can hold SEVERAL cylindrical surfaces
@@ -156,6 +188,7 @@ def split_circle_clusters(P2, min_count=12, max_rel_resid=1e-4, seed=0,
     remaining = np.ones(n, dtype=bool)
     out = []
     fails = 0
+    deferred = []
     for _ in range(max_attempts):
         if remaining.sum() < min_count:
             break
@@ -183,6 +216,10 @@ def split_circle_clusters(P2, min_count=12, max_rel_resid=1e-4, seed=0,
                   and rel2 > CLUSTER_RESID_FLOOR
                   and (max_rel_resid is None
                        or rel2 < max_rel_resid / CLUSTER_RESID_SAFETY))
+            if (not ok and max_rel_resid is not None
+                    and np.isfinite(R2) and R2 > 0
+                    and max_rel_resid / CLUSTER_RESID_SAFETY <= rel2 < max_rel_resid):
+                deferred.append((np.flatnonzero(inl), cu2, cv2, R2))
             if ok:
                 out.append((float(cu2), float(cv2), float(R2),
                             np.flatnonzero(inl)))
@@ -192,6 +229,23 @@ def split_circle_clusters(P2, min_count=12, max_rel_resid=1e-4, seed=0,
         fails += 1
         if fails > max_attempts // 4:
             break
+    # Preserve the original extraction and its random sampling. Only after
+    # it finishes, revisit rejected candidates on vertices still unclaimed.
+    for ids, cu, cv, R in deferred:
+        avail = ids[remaining[ids]]
+        if len(avail) < max(min_count, int(np.ceil(0.75 * len(ids)))):
+            continue
+        if len(avail) != len(ids):
+            cu, cv, R, res = circle_fit(P2[avail])
+            if not (np.isfinite(R) and R > 0):
+                continue
+        recovered = _trim_circle_cluster(P2, avail, cu, cv, R,
+                                         min_count, max_rel_resid)
+        if recovered is not None:
+            out.append(recovered)
+            if recovered_out is not None:
+                recovered_out.append(recovered[3])
+            remaining[recovered[3]] = False
     out.sort(key=lambda t: -t[2])
     return out
 
@@ -578,10 +632,12 @@ def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
         # Recover the individual circles via RANSAC-style clustering; flat
         # side walls project to line segments and are never cluster-accepted
         # (planes.py owns those).
+        recovered_ids = []
         clusters = split_circle_clusters(np.column_stack([u, v]),
                                          min_count=min_circle_verts,
                                          max_rel_resid=max_rel_resid,
-                                         seed=split_seed)
+                                         seed=split_seed,
+                                         recovered_out=recovered_ids)
         for cu2, cv2, R2, inl in clusters:
             res2 = float(np.sqrt(np.mean(
                 (np.hypot(u[inl] - cu2, v[inl] - cv2) - R2) ** 2)))
@@ -607,6 +663,39 @@ def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
             # and the residual gate alone cannot catch it: byproducts sit right
             # at the gate by selection bias (CLUSTER_RESID_SAFETY comment).
             if len(fids2) * 2 < len(inl):
+                continue
+            if any(inl is x for x in recovered_ids):
+                # Restore boundary strips omitted by trimming, growing only
+                # through connected faces that lie tightly on the refined
+                # circle. Disconnected arcs sharing the projected circle must
+                # not widen the recovered patch.
+                tight = max(1e-5, 3.0 * max_rel_resid / CLUSTER_RESID_SAFETY * R2)
+                on_tight = np.abs(np.hypot(u - cu2, v - cv2) - R2) <= tight
+                cand = [int(i) for i in fids
+                        if on_tight[np.searchsorted(vun, vids[i])].all()]
+                cand_ids = np.asarray(cand, dtype=np.int64)
+                seed_ids = set(fids2)
+                if len(cand):
+                    E2 = adjacency([vids[i] for i in cand])
+                    lab2 = components(len(cand), E2)
+                    seed_labs = {int(lab2[j]) for j, i in enumerate(cand)
+                                 if i in seed_ids}
+                    fids2 = [int(cand_ids[j]) for j in range(len(cand))
+                             if int(lab2[j]) in seed_labs]
+                if not fids2:
+                    continue
+                support = np.searchsorted(vun, np.unique(np.concatenate(
+                    [vids[i] for i in fids2])))
+                if len(support) < min_circle_verts:
+                    continue
+                cu3, cv3, R3, res3 = circle_fit(
+                    np.column_stack([u[support], v[support]]))
+                if not (np.isfinite(R3) and R3 > 0
+                        and CLUSTER_RESID_FLOOR < res3 / R3
+                        < max_rel_resid / CLUSTER_RESID_SAFETY):
+                    continue
+                emit(cu3, cv3, R3, res3, support, fids2,
+                     rows_extent=support)
                 continue
             # angular extent from EVERY component vertex on this circle
             # (same tolerance band split_circle_clusters used), not just the
