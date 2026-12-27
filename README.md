@@ -75,13 +75,19 @@ slowest single task (`filleted_box_all__fine`).
 |---|---|
 | `hinge.py` | segmentation CLI (cylindrical bands, planes, STL dispatch) |
 | `planes.py` | plane patch extraction; per-solid split |
-| `stl_io.py` | STL I/O: load, orientation, mesh volume/stats |
+| `main.py` | CLI entry point: mesh/3MF/STEP input → reconstructed STEP |
+| `stl_io.py` | STL I/O: load, orientation, mesh volume/stats; routes `.3mf` |
+| `io3mf.py` | stdlib `.3mf` reader (zip+XML, units → mm, item transforms) |
+| `convert_3mf.py` | `.3mf` → `.stl` converter CLI (inspect / batch export) |
+| `stl_to_step_gui.py` | tkinter batch GUI front-end for `main.py` |
 | `reconstruct.py` | additive B-Rep reconstruction + validation |
 | `assemble.py` | subtractive reconstruction (option B) |
+| `primitives.py` | sphere/torus detection (seed-based primitive fitting) |
 | `cone_fit.py`, `feature_classify.py`, `feature_tree.py`, `hybrid.py` | experimental analysis tools |
 | `make_fixtures.py` | ground-truth fixture generator |
 | `test_fixtures.py` | standalone parallel fixture suite |
 | `tests/test_pipeline.py` | pytest unit tests |
+| `tests/test_3mf.py` | pytest: 3MF reader/converter + stl_io `.3mf` routing |
 | `fixtures/` | ground-truth STEP + STL + manifest |
 | `work/` | internal engineering notes (`STATE.md`, `FILLETS.md`) |
 | `inbox/` | gitignored drop zone for user-supplied parts (not in the repo) |

@@ -78,11 +78,21 @@ winding kept outward) and fed through the same mesh pipeline; STEP goes
 through the B-Rep face path. Honest DECLINED (exit 2) on inputs with no
 reconstructable features is expected pipeline behavior, not a crash.
 
+**`.3mf` → `.stl` conversion (no GUI mode yet):** the standalone CLI
+`convert_3mf.py` at the repo root converts a `.3mf` plate to conditioned
+binary `.stl` meshes (one per body by default, or `--merge-plate` for a
+single soup; `--inspect` for metadata, `--batch DIR` for a whole folder,
+`--emit-manifest` for a JSON part report). The GUI's own conversion mode
+remains a future feature (STATE 7 #16); until then use the CLI or the
+GUI's **Extra args** field with a custom command template.
+
 ## Future (Dustin, 2026-12-27 — not started)
 
 - **Options window** (more options to be added later)
 - **Dark mode**
-- `.3mf` → `.stl` conversion *mode* (STATE 7 #16; the reader exists)
+- `.3mf` → `.stl` conversion *mode* in the GUI (STATE 7 #16; the CLI
+  `convert_3mf.py` covers the conversion since 2026-12-27 night — GUI
+  mode still not started)
 - Possibly: distinct Status for DECLINED (exit 2) vs ERROR
 
 ## Troubleshooting

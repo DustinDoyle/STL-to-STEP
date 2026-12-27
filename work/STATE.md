@@ -208,7 +208,9 @@ source to run deviation checks — JSONs are not valid across source edits.
   main.py entry point live (exit codes 0/1/2/3 at top of file;
   --min-fam + density heuristic, §7 #17 RESOLVED); io3mf.py 3MF reader
   verified against Dustin's real fixtures (4_Squares → 4 solids
-  748656.07 mm³, Funnel Cake → 1 solid 279820.49 mm³);
+  748656.07 mm³ [STALE as of the 2026-12-27 night entry: pipeline
+  commits since moved the assembled volume to 708413.35; raw soup is
+  708317.61], Funnel Cake → 1 solid 279820.49 mm³);
   stl_io.count_triangles added; GUI: shlex posix=True fix, filetypes
   accept .step/.stp/.3mf, batch-table widths retuned (status/time/
   in/out/exit narrow 75/60/60/60/40, error-snippet 400 + stretch-only),
@@ -247,6 +249,34 @@ source to run deviation checks — JSONs are not valid across source edits.
   agent: LOCAL COMMITS ONLY — no `git push`/fetch/pull until Dustin
   clears it in the morning. His morning review artifact:
   work/OVERNIGHT_REPORT_<TS>.md.
+- 2026-12-27 (night, overnight agent): .3mf → .stl converter BUILT +
+  integrated (§7 #16) — LOCAL COMMITS ONLY, **NOT pushed** pending
+  Dustin's morning review. Promoted Dustin's WIP to repo root
+  (24826ac as-is via git mv; a384286 string repair — `\n` escapes
+  inside non-triple-quoted strings had become real newlines; both files
+  py_compile clean after). stl_io.py .3mf routing (5d0d4ce):
+  is_3mf()/is_mesh() predicates (is_stl untouched), _tris_from_3mf
+  (convert_3mf.load_3mf_meshes conditioning + float32 rounding — the
+  rounding is MANDATORY: exact-float64 rim coords measure machine-eps
+  circle residuals that hinge's CLUSTER_RESID_FLOOR gate rejects as
+  "algebraically degenerate" (probed: 0 circles for exact-f64, 1 for
+  f32); f32 matches main.py's own temp-STL precision contract),
+  read_3mf_faces (temp binary STL → StlAPI_Reader → orient_faces),
+  load_faces/mesh_stats/try_load_binary_stl_arrays accept .3mf;
+  array processing refactored into shared _arrays_from_triangles.
+  Suite 34/34 GREEN (14 pipeline + 20 test_3mf). E2E verified:
+  4_Squares .3mf → main.py RC=0, 4 watertight/manifold solids,
+  assembled vol 708413.35 (the 748656.07 in the entry above is STALE —
+  pipeline commits 19e304d..8445bcd moved it toward the raw soup
+  708317.61; version trajectory in the morning report); Funnel Cake
+  RC=4 = per-body fidelity gate (error 23.1%, Euler -10→0), pre-existing
+  since 7b2ec5a, unchanged by this work. Mystery untracked
+  fixtures/3mf/tetris_T__fine.3mf (4.4 MB PrusaSlicer plate, 12 bodies,
+  appeared 03:27:30, no crontab/sync explanation): converter handles it
+  (12/12 watertight STLs, 350,982 tris, vol sum 317239.10); main.py
+  RC=1 at assemble.py:334 (17.09° fillet span ≠ 90 unsupported) —
+  pipeline limitation, logged not fixed. Left UNTRACKED on purpose;
+  no test references it. Report: work/OVERNIGHT_REPORT_20261227-0301.md.
 - 2026-12-26/27: seed-floor fix cf81620 (Dustin) pulled and VERIFIED:
   full fixture matrix GREEN 76 OK / 0 FAIL, 183 s wall TF_WORKERS=8;
   fcyl-fine detects the rim torus (EXPECT_PRIMS fcyl = (0,1) all levels).
@@ -831,6 +861,19 @@ source to run deviation checks — JSONs are not valid across source edits.
     UPDATE 2026-12-27 (night): Dustin assigned the build to a fresh
     overnight agent — LOCAL COMMITS ONLY, no push until he reviews it
     in the morning. See the §6 handoff entry above.
+    UPDATE 2026-12-27 (night, overnight agent): **BUILT — pending
+    Dustin review, NOT pushed.** convert_3mf.py at repo root (CLI:
+    --inspect / --batch DIR / -o OUT / --no-split-bodies / --merge-plate /
+    --plate / --local-coords / --center / --apply-negatives /
+    --include-modifiers / --include-non-model / --emit-manifest /
+    --strict-watertight); stl_io.py routes .3mf through the same
+    readers (commit 5d0d4ce); tests/test_3mf.py 20/20. Conversion is
+    per-body STL by default (splits disconnected bodies), which is what
+    the downstream hinge/planes/reconstruct stages consume. GUI
+    conversion MODE still not started (scope boundary): the GUI already
+    reconstructs .3mf inputs via main.py; pure mesh export stays a CLI
+    route this round. Full evidence: work/OVERNIGHT_REPORT_
+    20261227-0301.md.
 17. **min_fam policy at the entry point (2026-12-27): RESOLVED**
     (Dustin's design). main.py takes `--min-fam N` (explicit value
     wins; <1 → exit 3); when omitted, a density heuristic picks
