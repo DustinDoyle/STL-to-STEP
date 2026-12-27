@@ -225,6 +225,34 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True):
                         print("main: accepted subtractive fallback")
                 except Exception as exc:
                     print(f"main: subtractive fallback skipped: {exc}")
+            if (not faithful and decision
+                    and decision.get("route") == "reconstruct"
+                    and ext in (".stl", ".3mf")):
+                # Rotation can prevent hinge segmentation from recognizing
+                # holes, sending a revolved part down the additive route.
+                try:
+                    import revolved_axes
+                    patches = reconstruct.load_patches(route_jsons)
+                    axes = [p["axis"] for p in patches
+                            if p.get("type") in ("cylinder", "torus", "cone")
+                            and "axis" in p]
+                    if any(not revolved_axes.is_axis_aligned(a) for a in axes):
+                        print("main: additive result failed fidelity; "
+                              "trying rotated revolved assembly")
+                        import assemble
+                        fallback = os.path.join(td, "rotated_fallback.step")
+                        assemble.assemble_main(route_jsons, out_path=fallback)
+                        alt = (cq.importers.importStep(fallback).solids().vals()
+                               if os.path.isfile(fallback) else [])
+                        if alt and fidelity.check(work, alt):
+                            import shutil
+                            shutil.copyfile(fallback, out_path)
+                            solids = alt
+                            vol = sum(s.Volume() for s in solids)
+                            faithful = True
+                            print("main: accepted rotated revolved fallback")
+                except Exception as exc:
+                    print(f"main: rotated revolved fallback skipped: {exc}")
             if not faithful:
                 print(f"RESULT: FIDELITY_FAILED exit={EXIT_FIDELITY} in={in_path} "
                       f"out={out_path} solids={len(solids)} volume={vol:.4f} "

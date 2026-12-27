@@ -180,6 +180,19 @@ source to run deviation checks — JSONs are not valid across source edits.
 
 ## 6. Current status (verified)
 
+- 2026-12-27: Extended revolved recovery to coaxial through, blind and stepped
+  bores and to arbitrarily rotated solids (revolved.py, revolved_axes.py,
+  assemble.py, main.py). Verified: pytest 29 passed / 8 skipped (missing inbox
+  stocks and out/ exports), including 7 new tests in tests/test_revolved.py;
+  filleted_box_all coarse fixture test passed. CLI checks passed for the new
+  bore cases, rotated Funnel_Cake (0.0184 mm), original Funnel_Cake,
+  4_Squares, rotated_cyl and two synthetic plates. Existing fixture outputs
+  matched 41ef154 in exit code, volume and surface types.
+  Still open: an axis-aligned solid revolved part without holes is routed to
+  additive reconstruction; closed internal cavities and multiple nested
+  meridional loops are not supported by the revolved profile builder.
+
+
 - 2026-12-27 (night, TEST-ONLY session — no code changes): .3mf → .stl
   functionality tested end-to-end on the handoff tree (59e4990). Results:
   (1) pytest 34/34 GREEN (20 test_3mf + 14 test_pipeline). (2) CLI E2E

@@ -3474,8 +3474,74 @@ def _build_perimeter_fillets(base, faces, comp_fids, bbox, classes):
     return None
 
 
+def _recover_rotated_revolved(pt_list, faces, bbox, base, comp_fids,
+                              spheres=None, tori=None, cones=None):
+    """Last-resort revolved recovery using axes fitted directly to the mesh."""
+    import revolved
+    import revolved_axes
+    from reconstruct import check_manifold
+
+    component = _component_triangles(faces, comp_fids)
+    if component is None:
+        return None
+    T, N = component
+    try:
+        before = revolved.compare(T, base)
+    except ValueError:
+        before = None
+    if before is not None and before["passed"]:
+        return None
+
+    for tiers, patches in revolved_axes.recover_rotated_patches(
+            pt_list, T, N, comp_fids, tori=tori):
+        largest = max(tiers, key=lambda t: float(t["radius"]))
+        axis = revolved._unit(largest["axis"])
+        origin = np.asarray(largest["point"], float)
+        holes = [p for p in patches if classify_patch(p, faces) == "hole"]
+        profile_base = revolved.build_revolved_base(
+            tiers, holes, T, comp_fids, preserve_caps=True)
+        if profile_base is None:
+            continue
+
+        def accepted(shape):
+            if shape is None:
+                return False
+            try:
+                after = revolved.compare(T, shape)
+            except ValueError:
+                return False
+            return bool(after is not None and after["passed"]
+                        and shape.isValid() and check_manifold(shape) == 0)
+
+        # A fully axisymmetric profile already contains its central bore.
+        if accepted(profile_base):
+            report = {
+                "base": "revolved profile (%d coaxial tiers)" % len(tiers),
+                "boss": len(tiers),
+                "cuts": 0,
+                "corner_triples": 0,
+                "volume": profile_base.Volume(),
+                "manifold_bad_edges": 0,
+            }
+            if holes:
+                report["hole"] = len(holes)
+            return profile_base, report
+
+        try:
+            candidate, report = assemble_component(
+                patches, faces, bbox, spheres=spheres, tori=tori,
+                comp_fids=comp_fids, cones=cones,
+                _revolved_base=profile_base, _revolved_axis=(axis, origin))
+        except Exception as exc:
+            print(f"  rotated revolved cuts skipped: {exc}")
+            continue
+        if accepted(candidate):
+            return candidate, report
+    return None
+
+
 def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None,
-                      _revolved_base=None):
+                      _revolved_base=None, _revolved_axis=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
     pt_list: cylinder patches whose face_ids fall in this component.
@@ -3536,8 +3602,16 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         report["base"] = "none"
         return None, report
 
+    def included_in_profile(feature):
+        if _revolved_axis is None:
+            return False
+        import revolved
+        return revolved.is_coaxial(feature, *_revolved_axis)
+
     n_cut = 0
     for pt in classes.get("hole", []):
+        if included_in_profile(pt):
+            continue
         base = base.cut(build_hole_tool(pt), tol=FUZZ_TOL)
         n_cut += 1
     n_planar_holes = 0
@@ -3569,6 +3643,8 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     n_cone_cuts = 0
     for rec in (cones or []):
         if classify_cone(rec, faces) != "concave":
+            continue
+        if included_in_profile(rec):
             continue
         try:
             tool = build_cone_cut_tool(rec, bbox)
@@ -3615,6 +3691,14 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         n_cut += 1
     spheres = list(spheres or [])
     tori = list(tori or [])
+    if _revolved_axis is not None:
+        # The revolved profile already contains coaxial rim fillets and caps.
+        # Reapplying them can create invalid faces or refill a central bore.
+        tori = [t for t in tori if not (
+            _torus_is_rim(t) and included_in_profile(
+                {"axis": t["axis"], "point": t["center"]}))]
+        spheres = [sp for sp in spheres if not (
+            len(bosses) == 1 and match_cap_sphere(sp, bosses[0]) is not None)]
     if spheres or tori:
         base, n_prim = _apply_primitives(base, bosses, bbox, triples,
                                          spheres, tori, report)
@@ -3636,7 +3720,14 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     report["manifold_bad_edges"] = check_manifold(base)
     # Tier stacks approximate transitions with straight cones. Only retry
     # a single coaxial family when the completed assembly fails fidelity.
-    if (_revolved_base is None and len(bosses) >= 2
+    single_hollow = False
+    if _revolved_base is None and len(bosses) == 1 and classes.get("hole"):
+        import revolved
+        boss = bosses[0]
+        single_hollow = any(
+            revolved.is_coaxial(h, boss["axis"], boss["point"])
+            for h in classes["hole"])
+    if (_revolved_base is None and (len(bosses) >= 2 or single_hollow)
             and comp_fids is not None and len(comp_fids)):
         fams = coaxial_families(bosses)
         if len(fams) == 1:
@@ -3645,15 +3736,27 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                 component = _component_triangles(faces, comp_fids)
                 if component is not None:
                     T = component[0]
-                    before = revolved.compare(T, base)
+                    try:
+                        before = revolved.compare(T, base)
+                    except ValueError:
+                        # An initial assembly that cannot be tessellated is
+                        # still eligible for the revolved fallback.
+                        before = None
                     if before is None or not before["passed"]:
                         profile_base = revolved.build_revolved_base(
                             fams[0], classes.get("hole", []), T, comp_fids)
                         if profile_base is not None:
+                            largest = max(fams[0], key=lambda t: float(t["radius"]))
+                            axis_info = (revolved._unit(largest["axis"]),
+                                         np.asarray(largest["point"], float))
+                            has_bore = any(
+                                revolved.is_coaxial(h, *axis_info)
+                                for h in classes.get("hole", []))
                             candidate, candidate_report = assemble_component(
                                 pt_list, faces, bbox, spheres=spheres, tori=tori,
                                 comp_fids=comp_fids, cones=cones,
-                                _revolved_base=profile_base)
+                                _revolved_base=profile_base,
+                                _revolved_axis=axis_info if has_bore else None)
                             if candidate is not None:
                                 after = revolved.compare(T, candidate)
                                 if (after is not None and after["passed"]
@@ -3662,6 +3765,20 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                                     return candidate, candidate_report
             except Exception as exc:
                 print(f"  revolved profile skipped: {exc}")
+    if _revolved_base is None and comp_fids is not None and len(comp_fids):
+        import revolved_axes
+        axes = [p["axis"] for p in pt_list
+                if "axis" in p and p.get("type") != "plane"]
+        axes += [t["axis"] for t in (tori or []) if "axis" in t]
+        if any(not revolved_axes.is_axis_aligned(a) for a in axes):
+            try:
+                recovered = _recover_rotated_revolved(
+                    pt_list, faces, bbox, base, comp_fids,
+                    spheres=spheres, tori=tori, cones=cones)
+                if recovered is not None:
+                    return recovered
+            except Exception as exc:
+                print(f"  rotated revolved profile skipped: {exc}")
     return base, report
 
 

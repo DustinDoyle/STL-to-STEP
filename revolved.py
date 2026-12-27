@@ -49,8 +49,8 @@ def _section(T, origin, axis, radial):
     return np.asarray(clipped, float).reshape(-1, 2, 2), np.asarray(kept, int)
 
 
-def _ordered(segs, ids, tol):
-    """Order a single profile running from the axis back to the axis."""
+def _ordered(segs, ids, tol, allow_closed=False):
+    """Order an axis-to-axis profile or, optionally, a closed hollow profile."""
     from scipy.spatial import cKDTree
 
     if len(segs) < 3:
@@ -83,11 +83,35 @@ def _ordered(segs, ids, tol):
             adj[i].append((int(j), e))
             adj[j].append((int(i), e))
     ends = [i for i, neighbors in enumerate(adj) if len(neighbors) == 1]
-    if len(ends) != 2 or any(len(neighbors) > 2 for neighbors in adj):
-        return None
-    if any(abs(coords[e, 0]) > max(tol, 1e-4) for e in ends):
-        return None
-    cur = min(ends, key=lambda e: coords[e, 1])
+    active = [i for i, neighbors in enumerate(adj) if neighbors]
+    closed = (allow_closed and len(active) >= 3
+              and all(len(adj[i]) == 2 for i in active))
+    if closed:
+        # Start at a sharp corner so a line or arc is not split across the
+        # beginning and end of the cyclic profile.
+        def turn(i):
+            a = coords[adj[i][0][0]] - coords[i]
+            b = coords[adj[i][1][0]] - coords[i]
+            na, nb = np.linalg.norm(a), np.linalg.norm(b)
+            if na <= 0 or nb <= 0:
+                return 0.0
+            c = float(np.clip(-np.dot(a, b) / (na * nb), -1.0, 1.0))
+            return float(np.arccos(c))
+        turns = {i: turn(i) for i in active}
+        sharp = [i for i in active if turns[i] > np.radians(20.0)]
+        if sharp:
+            # Deterministic choice across meridional sections.
+            cur = min(sharp, key=lambda i: (round(float(coords[i, 1]), 3),
+                                            round(float(coords[i, 0]), 3)))
+        else:
+            cur = min(active, key=lambda i: (float(coords[i, 1]),
+                                             float(coords[i, 0])))
+    else:
+        if len(ends) != 2 or any(len(neighbors) > 2 for neighbors in adj):
+            return None
+        if any(abs(coords[e, 0]) > max(tol, 1e-4) for e in ends):
+            return None
+        cur = min(ends, key=lambda e: coords[e, 1])
     path, triangles, used = [coords[cur].copy()], [], set()
     while True:
         nxt = [(j, e) for j, e in adj[cur] if e not in used]
@@ -101,7 +125,12 @@ def _ordered(segs, ids, tol):
     if len(used) != sum(len(neighbors) for neighbors in adj) // 2:
         return None
     path = np.asarray(path)
-    path[0, 0] = path[-1, 0] = 0.0
+    if closed:
+        path[-1] = path[0].copy()
+        if np.min(path[:, 0]) <= max(tol, 1e-4):
+            return None
+    else:
+        path[0, 0] = path[-1, 0] = 0.0
     return path, np.asarray(triangles, int)
 
 
@@ -229,10 +258,19 @@ def _vertex_arc(verts, pts, tol, diag):
     return fit
 
 
-def _segment(path, groups, vertex_rz, tol, diag):
+def _segment(path, groups, vertex_rz, tol, diag, preserve_caps=False):
     """Find a minimal sequence of lines and arcs fitted to source vertices."""
     n = len(path) - 1
     gv = [vertex_rz[g].reshape(-1, 2) for g in groups]
+    cap_levels = []
+    for i, g in enumerate(gv):
+        level = None
+        if (preserve_caps and len(g)
+                and np.ptp(g[:, 1]) <= tol
+                and abs(path[i + 1, 0] - path[i, 0]) > tol
+                and abs(path[i + 1, 1] - path[i, 1]) <= tol):
+            level = float(np.median(g[:, 1]))
+        cap_levels.append(level)
     cost = [np.inf] * (n + 1)
     cost[0] = 0.0
     previous = [None] * (n + 1)
@@ -257,6 +295,23 @@ def _segment(path, groups, vertex_rz, tol, diag):
             pts = path[i:j + 1]
             if line_ok:
                 fit = _vertex_line(verts, pts, tol, diag)
+                if preserve_caps and fit is not None:
+                    levels = [z for z in cap_levels[i:j] if z is not None]
+                    if levels:
+                        z = levels[0]
+                        # A flat cap's vertices may all lie on its rim. Do not
+                        # join it to the last facet of an adjacent fillet:
+                        # those two rings define a tilted line that would
+                        # turn the cap into a cone.
+                        if (np.max(np.abs(verts[:, 1] - z)) > tol
+                                or np.max(np.abs(pts[:, 1] - z)) > max(3 * tol, diag * 1e-4)):
+                            fit = None
+                        else:
+                            fit = {
+                                "kind": "line",
+                                "point": np.array([float(np.median(verts[:, 0])), z]),
+                                "dir": np.array([1.0 if pts[-1, 0] > pts[0, 0] else -1.0, 0.0]),
+                            }
                 if fit is None:
                     line_ok = False
                 else:
@@ -356,12 +411,52 @@ def _junction(a, b, original, limit):
     return p
 
 
-def _fit_analytic(path, triangles, vertex_rz, tiers, diag):
+def _split_planar_caps(path, triangles, p, groups, vertex_rz, tol):
+    """Keep axial planar caps separate from adjacent curved profile segments."""
+    v = vertex_rz[triangles]
+    axial_flat = np.ptp(v[:, :, 1], axis=1) <= tol
+    seg = np.diff(path, axis=0)
+    length = np.linalg.norm(seg, axis=1)
+    caps = axial_flat & (length > 0) & (np.abs(seg[:, 1]) <= np.maximum(tol, 1e-3 * length))
+
+    out = [path[0]]
+    new_groups = []
+    offset = 0
+    for g in groups:
+        start = offset
+        end = offset + len(g)
+        for k in range(start + 1, end):
+            if caps[k] != caps[k - 1]:
+                out.append(path[k])
+                new_groups.append(triangles[start:k])
+                start = k
+        out.append(path[end])
+        new_groups.append(triangles[start:end])
+        offset = end
+    return np.asarray(out), new_groups
+
+
+def _fit_analytic(path, triangles, vertex_rz, tiers, diag, preserve_caps=False):
     # Section points lie on tessellation chords. Source vertices lie on the
     # original analytic surfaces and are used to recover the exact profile.
     tol = max(1e-4, diag * 2e-5)
     p, groups = _simplify(path, triangles, tol)
-    segments = _segment(p, groups, vertex_rz, tol, diag)
+    if preserve_caps:
+        p, groups = _split_planar_caps(path, triangles, p, groups, vertex_rz, tol)
+    segments = _segment(p, groups, vertex_rz, tol, diag, preserve_caps=preserve_caps)
+    if preserve_caps:
+        for seg in segments:
+            v = vertex_rz[seg["triangles"]].reshape(-1, 2)
+            pts = seg["points"]
+            if (len(v) and np.ptp(v[:, 1]) <= tol
+                    and np.ptp(pts[:, 1]) <= max(tol * 3.0, diag * 1e-4)
+                    and abs(pts[-1, 0] - pts[0, 0]) > tol):
+                seg["fit"] = {
+                    "kind": "line",
+                    "point": np.array([float(np.median(v[:, 0])),
+                                       float(np.median(v[:, 1]))]),
+                    "dir": np.array([1.0 if pts[-1, 0] > pts[0, 0] else -1.0, 0.0]),
+                }
     for seg in segments:
         fit = seg["fit"]
         if fit["kind"] == "line" and abs(fit["dir"][0]) < 1e-12:
@@ -393,13 +488,39 @@ def _fit_analytic(path, triangles, vertex_rz, tiers, diag):
         merged.append(seg)
     segments = merged
 
+    closed = bool(np.linalg.norm(path[0] - path[-1]) <= 1e-9
+                  and path[0, 0] > tol)
     axis_fit = {"kind": "line", "point": np.zeros(2), "dir": np.array([0.0, 1.0])}
     limit = max(0.1, diag * 0.01)
-    joints = [_junction(axis_fit, segments[0]["fit"], p[0], limit)]
-    for a, b in zip(segments, segments[1:]):
-        joints.append(_junction(a["fit"], b["fit"], a["end"], limit))
-    joints.append(_junction(segments[-1]["fit"], axis_fit, p[-1], limit))
-    joints[0][0] = joints[-1][0] = 0.0
+    if closed:
+        if len(segments) < 2:
+            return None
+        first, last = segments[0], segments[-1]
+        a, b = last["fit"], first["fit"]
+        same = False
+        if a["kind"] == b["kind"] == "line":
+            same = (abs(_cross(a["dir"], b["dir"])) < 1e-4
+                    and _distance(a, b["point"]) <= tol * 5)
+        elif a["kind"] == b["kind"] == "arc":
+            same = (np.linalg.norm(a["center"] - b["center"]) <= max(tol * 10, 1e-3)
+                    and abs(a["radius"] - b["radius"]) <= max(tol * 10, 1e-3))
+        if same and len(segments) > 2:
+            last["end"] = first["end"]
+            last["points"] = np.vstack([last["points"], first["points"][1:]])
+            last["triangles"] = np.concatenate([last["triangles"], first["triangles"]])
+            segments = segments[1:]
+        start = _junction(segments[-1]["fit"], segments[0]["fit"],
+                          segments[0]["start"], limit)
+        joints = [start]
+        for a, b in zip(segments, segments[1:]):
+            joints.append(_junction(a["fit"], b["fit"], a["end"], limit))
+        joints.append(start.copy())
+    else:
+        joints = [_junction(axis_fit, segments[0]["fit"], p[0], limit)]
+        for a, b in zip(segments, segments[1:]):
+            joints.append(_junction(a["fit"], b["fit"], a["end"], limit))
+        joints.append(_junction(segments[-1]["fit"], axis_fit, p[-1], limit))
+        joints[0][0] = joints[-1][0] = 0.0
 
     profile = []
     for i, seg in enumerate(segments):
@@ -432,7 +553,17 @@ def _fit_analytic(path, triangles, vertex_rz, tiers, diag):
     return profile
 
 
-def build_revolved_base(tiers, holes, T, comp_fids):
+def is_coaxial(feature, axis, origin, angular_tol=1e-6, offset_tol=1e-3):
+    """Whether a cylindrical or conical feature shares the revolution axis."""
+    axis = _unit(axis)
+    ha = _unit(feature["axis"])
+    hp = np.asarray(feature["point"], float) - np.asarray(origin, float)
+    offset = np.linalg.norm(hp - np.dot(hp, axis) * axis)
+    return bool(abs(abs(float(np.dot(ha, axis))) - 1.0) < angular_tol
+                and offset < offset_tol)
+
+
+def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False):
     """Build a revolved base from source triangles, excluding cut holes.
 
     Returns None unless a clean meridional profile can be recovered.
@@ -450,14 +581,13 @@ def build_revolved_base(tiers, holes, T, comp_fids):
 
     ids = np.asarray(comp_fids, dtype=np.int64)
     excluded = set()
+    coaxial = []
     for hole in holes:
-        ha = _unit(hole["axis"])
-        hp = np.asarray(hole["point"], float) - origin
-        offset = np.linalg.norm(hp - np.dot(hp, axis) * axis)
-        if abs(abs(float(np.dot(ha, axis))) - 1.0) < 1e-6 and offset < 1e-3:
-            # A coaxial bore needs a hollow profile; retain the existing path.
-            return None
-        excluded.update(int(i) for i in hole["face_ids"])
+        if is_coaxial(hole, axis, origin):
+            # Central bores are part of the meridional profile.
+            coaxial.append(hole)
+        else:
+            excluded.update(int(i) for i in hole["face_ids"])
     keep = np.array([int(i) not in excluded for i in ids], dtype=bool)
     source = T[keep]
     if len(source) < 4:
@@ -474,10 +604,13 @@ def build_revolved_base(tiers, holes, T, comp_fids):
         angle = 0.137 + k * 2.0 * np.pi / 16.0
         u = np.cos(angle) * e1 + np.sin(angle) * e2
         segs, tri = _section(source, origin, axis, u)
-        ordered = _ordered(segs, tri, max(1e-5, diag * 1e-7))
+        ordered = _ordered(segs, tri, max(1e-5, diag * 1e-7),
+                           allow_closed=True)
         if ordered is None:
             continue
-        profile = _fit_analytic(ordered[0], ordered[1], vertex_rz, tiers, diag)
+        profile = _fit_analytic(ordered[0], ordered[1], vertex_rz,
+                                list(tiers) + coaxial, diag,
+                                preserve_caps=preserve_caps)
         if not profile:
             continue
         profiles.append((profile, u))
@@ -516,7 +649,8 @@ def build_revolved_base(tiers, holes, T, comp_fids):
         else:
             edges.append(cq.Edge.makeThreePointArc(
                 world(seg[1]), world(seg[2]), world(seg[3])))
-    edges.append(cq.Edge.makeLine(world(profile[-1][-1]), world(profile[0][1])))
+    if np.linalg.norm(np.asarray(profile[-1][-1]) - np.asarray(profile[0][1])) > 1e-7:
+        edges.append(cq.Edge.makeLine(world(profile[-1][-1]), world(profile[0][1])))
     wire = cq.Wire.assembleEdges(edges)
     if not wire.IsClosed():
         return None
@@ -527,6 +661,41 @@ def build_revolved_base(tiers, holes, T, comp_fids):
         solid = cq.Solid(solid.wrapped.Reversed())
     if not solid.isValid() or len(solid.Solids()) != 1:
         return None
+    # OCCT can label a flat cap revolved about an oblique axis as a generic
+    # surface of revolution. Build the same profile about Z, where OCCT
+    # recognizes elementary surfaces, and rigidly move it into place.
+    if any(f.geomType() == "REVOLUTION" for f in solid.Faces()):
+        def local(q):
+            return cq.Vector(float(q[0]), 0.0, float(q[1]))
+
+        local_edges = []
+        for seg in profile:
+            if seg[0] == "line":
+                local_edges.append(cq.Edge.makeLine(local(seg[1]), local(seg[2])))
+            else:
+                local_edges.append(cq.Edge.makeThreePointArc(
+                    local(seg[1]), local(seg[2]), local(seg[3])))
+        if np.linalg.norm(np.asarray(profile[-1][-1]) - np.asarray(profile[0][1])) > 1e-7:
+            local_edges.append(cq.Edge.makeLine(
+                local(profile[-1][-1]), local(profile[0][1])))
+        from OCP.gp import gp_Trsf
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+
+        v = np.cross(axis, u)
+        M = np.column_stack([u, v, axis])
+        tr = gp_Trsf()
+        tr.SetValues(
+            float(M[0, 0]), float(M[0, 1]), float(M[0, 2]), float(origin[0]),
+            float(M[1, 0]), float(M[1, 1]), float(M[1, 2]), float(origin[1]),
+            float(M[2, 0]), float(M[2, 1]), float(M[2, 2]), float(origin[2]))
+        canonical = cq.Solid.revolve(
+            cq.Wire.assembleEdges(local_edges), [], 360.0,
+            cq.Vector(0, 0, 0), cq.Vector(0, 0, 1))
+        if canonical.Volume() < 0:
+            canonical = cq.Solid(canonical.wrapped.Reversed())
+        moved = cq.Solid(BRepBuilderAPI_Transform(canonical.wrapped, tr, True).Shape())
+        if moved.isValid() and len(moved.Solids()) == 1 and moved.Volume() > 0:
+            solid = moved
     return solid
 
 
