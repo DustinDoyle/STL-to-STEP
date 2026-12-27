@@ -9,6 +9,8 @@ __pycache__/
 # Scratch output / logs
 out/
 *.out
+# profiling artifacts (hinge_fine.prof etc. — per Dustin 2026-12-26)
+*.prof
 .pytest_cache/
 
 # Incoming user parts (drop zone, same policy as out/ — ground truth
