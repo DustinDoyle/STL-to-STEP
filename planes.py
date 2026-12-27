@@ -108,14 +108,8 @@ def draft_angle_deg(n, near_vertical_deg=NEAR_VERTICAL_DEG):
     return float(tilt)
 
 
-def _cluster_normals(items, angle_tol_deg):
-    """Group (index, face, normal) items whose canonical directions lie
-    within angle_tol_deg of a cluster's seed direction.
-
-    Seed-based (not chained) so a cluster cannot drift past the tolerance
-    along a curved surface.  Items are visited largest-area first so the
-    seed is the dominant face of the cluster.  -> list of (mean_dir, items)
-    """
+def _cluster_normals_linear(items, angle_tol_deg):
+    """Original linear scan, used for small inputs and unusual tolerances."""
     import math
     cos_tol = math.cos(math.radians(angle_tol_deg))
     order = sorted(range(len(items)),
@@ -142,7 +136,120 @@ def _cluster_normals(items, angle_tol_deg):
     return out
 
 
-def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG):
+def _cluster_normals(items, angle_tol_deg):
+    """Group (index, face, normal) items whose canonical directions lie
+    within angle_tol_deg of a cluster's seed direction.
+
+    Seed-based (not chained) so a cluster cannot drift past the tolerance
+    along a curved surface.  Items are visited largest-area first so the
+    seed is the dominant face of the cluster.  -> list of (mean_dir, items)
+    """
+
+    import math
+    if len(items) < 64 or not (0.0 <= angle_tol_deg <= 180.0):
+        return _cluster_normals_linear(items, angle_tol_deg)
+    try:
+        import numpy as np
+        from scipy.spatial import cKDTree
+    except ImportError:
+        return _cluster_normals_linear(items, angle_tol_deg)
+
+    cos_tol = math.cos(math.radians(angle_tol_deg))
+    order = sorted(range(len(items)),
+                   key=lambda k: (-float(val(items[k][1].Area)), items[k][0]))
+    dirs = [_canon_dir(items[k][2]) for k in order]
+    if not all(math.isfinite(c) for d in dirs for c in d):
+        return _cluster_normals_linear(items, angle_tol_deg)
+
+    # Slightly enlarge the search radius; the original scalar dot product
+    # below makes the final, bit-exact membership decision.
+    radius = 2.0 * math.sin(math.radians(angle_tol_deg) / 2.0) + 1e-10
+
+    # Logarithmic collection of trees: each cluster is indexed a logarithmic
+    # number of times, while every query checks only a few trees.
+    clusters = []
+    trees = []  # (cKDTree, start, end), consecutive ranges
+    tail_start = 0
+
+    def flush_tail():
+        nonlocal tail_start
+        start, end = tail_start, len(clusters)
+        if start == end:
+            return
+        while trees:
+            _, a, b = trees[-1]
+            if (b - a) <= (end - start):
+                trees.pop()
+                start = a
+            else:
+                break
+        pts = np.asarray([cl[0] for cl in clusters[start:end]], dtype=float)
+        trees.append((cKDTree(pts, balanced_tree=False, compact_nodes=False), start, end))
+        tail_start = end
+
+    # Cache assignments for repeated identical directions. A cached result
+    # remains valid until a later cluster seed could improve the match.
+    cache = {}
+    for k, d in zip(order, dirs):
+        it = items[k]
+        best, best_dot = None, cos_tol
+        cached = cache.get(d)
+        checked = 0
+        if cached is not None:
+            best, best_dot, checked = cached
+
+        if cached is None:
+            if len(clusters) <= 16:
+                candidates = range(len(clusters))
+            else:
+                candidates = []
+                for tree, start, end in trees:
+                    for j in tree.query_ball_point(d, radius, workers=1):
+                        candidates.append(start + j)
+                candidates.sort()
+                candidates.extend(range(tail_start, len(clusters)))
+        else:
+            candidates = []
+            for tree, start, end in trees:
+                if end <= checked:
+                    continue
+                for j in tree.query_ball_point(d, radius, workers=1):
+                    idx = start + j
+                    if idx >= checked:
+                        candidates.append(idx)
+            candidates.sort()
+            candidates.extend(range(max(checked, tail_start), len(clusters)))
+
+        for idx in candidates:
+            cl = clusters[idx]
+            dot = sum(a * b for a, b in zip(d, cl[0]))
+            if dot >= best_dot:
+                best, best_dot = cl, dot
+
+        if best is None:
+            best = [d, [it], list(d)]
+            clusters.append(best)
+            # The new cluster itself is the best match for this exact
+            # direction only if its self-dot is >= cos_tol. Do not cache
+            # until a subsequent occurrence recomputes it.
+            cache.pop(d, None)
+            if len(clusters) - tail_start >= 16:
+                flush_tail()
+        else:
+            best[1].append(it)
+            for j in range(3):
+                best[2][j] += d[j]
+            cache[d] = (best, best_dot, len(clusters))
+
+    out = []
+    for seed, members, acc in clusters:
+        members.sort(key=lambda t: t[0])
+        out.append((_canon_dir(acc), members))
+    return out
+
+
+def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG,
+                  *, faces=None):
     """Group faces by canonical normal, cluster plane offsets -> patch dicts.
 
     Strictly axis-aligned faces (dominant |n| >= AXIS_STRICT = 0.999) keep
@@ -166,7 +273,8 @@ def plane_patches(path, offset_tol=0.05, min_faces=1, angle_tol=ANGLE_TOL_DEG):
     """
     import stl_io
     if stl_io.is_stl(path):
-        faces = stl_io.load_faces(path)
+        if faces is None:
+            faces = stl_io.load_faces(path)
         f2s = [-1] * len(faces)          # STL meshes carry no solids
     else:
         import cadquery as cq
@@ -287,8 +395,10 @@ def main(path, json_out=None):
     print(f"faceted fraction: {fac_area/(flat_area+fac_area):.1%}")
 
     if json_out:
-        patches, n_groups = plane_patches(path)
-        import stl_io
+        if stl_io.is_stl(path):
+            patches, n_groups = plane_patches(path, faces=faces)
+        else:
+            patches, n_groups = plane_patches(path)
         if stl_io.is_stl(path):
             n_solids = 0                     # STL meshes carry no solids
         else:
