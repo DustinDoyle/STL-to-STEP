@@ -46,9 +46,10 @@ missing or corrupt file simply falls back to the built-in defaults.
 `main.py` exit codes (defined at the top of `main.py`, one place to
 change): **0** OK · **1** ERROR (crash/unreadable) · **2** DECLINED
 (pipeline ran, 0 reconstructable solids) · **3** USAGE (bad args/
-extension). The GUI maps exit 0 → `OK`, any nonzero → `ERROR`; a
-DECLINED (2) therefore shows as ERROR with the pipeline's own
-`DECLINED: …` line in the snippet column.
+extension) · **4** FIDELITY_FAILED (output didn't meet the per-body
+fidelity gate; `--no-fidelity-check` disables it). The GUI maps exit 0
+→ `OK`, any nonzero → `ERROR`; a DECLINED (2) therefore shows as ERROR
+with the pipeline's own `DECLINED: …` line in the snippet column.
 
 ## Reports
 

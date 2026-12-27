@@ -66,9 +66,11 @@ accepted intermediate step.
 - Regenerate fixtures: `.venv/bin/python make_fixtures.py`.
 - Entry point (GUI backend): `.venv/bin/python main.py INPUT OUTPUT`,
   INPUT = .stl/.step/.stp/.3mf, OUTPUT = .step path. Exit codes 0 OK /
-  1 ERROR / 2 DECLINED / 3 USAGE, defined at main.py top (one place to
-  change). Flags: --min-fam N (omitted: 20 below 20k input tris, else
-  50; STEP → 50); reserved no-op: --units/--tolerance/--schema.
+  1 ERROR / 2 DECLINED / 3 USAGE / 4 FIDELITY_FAILED (Dustin's
+  per-body fidelity gate, fidelity.py), defined at main.py top (one
+  place to change). Flags: --min-fam N (omitted: 20 below 20k input
+  tris, else 50; STEP → 50); --no-fidelity-check (7b2ec5a); reserved
+  no-op: --units/--tolerance/--schema.
 
 ## 3. Architecture / data flow
 
