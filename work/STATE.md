@@ -27,8 +27,8 @@ perf commits (5eb5db2..cc3c9df:
 primitives.py shared-mesh dedup + detect_primitives, hinge.adjacency
 packed-edge vectorization, planes.py cKDTree clustering + cached OCCT face
 geometry) — clean merge e973b5f, no conflicts; post-merge re-verification
-GREEN 76/0, ~143 s wall (vs 183 s pre-merge). Local main is now 2 commits
-AHEAD of origin (docs 203f4f4 + merge) — push awaits Dustin's go-ahead.
+GREEN 76/0, ~143 s wall (vs 183 s pre-merge). PUSHED 2026-12-27 with
+Dustin's go-ahead: local main == origin/main == 1dfd8b9, tree clean.
 All probe evidence in /tmp/opencode/probe_*.log — EPHEMERAL; durable copy
 = handoff §12.)_
 
@@ -196,8 +196,8 @@ source to run deviation checks — JSONs are not valid across source edits.
   risk #2 CONFIRMED (sphere prefilter dots.min()≥0.9995 is a hard
   threshold at n_u≈180-200, early-returns before seeding/fallback).
   Post-merge re-verification after pulling the 4 upstream perf commits
-  (merge e973b5f): GREEN 76/0, ~143 s wall. Local 2 commits AHEAD of
-  origin (docs + merge) — push awaits Dustin's go-ahead.
+  (merge e973b5f): GREEN 76/0, ~143 s wall. PUSHED 2026-12-27 with
+  Dustin's go-ahead: local main == origin/main == 1dfd8b9, tree clean.
 - 2026-12-26 NIGHT: prims pins landed (§7 #15 Phase 2, Dustin approved
   all-levels coverage): test_fixtures.py adds EXPECT_PRIMS ((spheres,
   tori) counts for all 15 families x 3 levels; filleted_cyl is the one
