@@ -249,6 +249,12 @@ source to run deviation checks — JSONs are not valid across source edits.
   agent: LOCAL COMMITS ONLY — no `git push`/fetch/pull until Dustin
   clears it in the morning. His morning review artifact:
   work/OVERNIGHT_REPORT_<TS>.md.
+- 2026-12-27 (morning, session verification): overnight agent's work
+  INDEPENDENTLY RE-VERIFIED — full suite re-run green (34/34: 14
+  pipeline + 20 test_3mf), local main 5 commits ahead of origin/main
+  (42db105..5bd7908), nothing pushed/fetched/pulled, tree clean except
+  untracked fixtures/3mf/tetris_T__fine.3mf (flagged for Dustin, md5 in
+  report). Report: work/OVERNIGHT_REPORT_20261227-0301.md.
 - 2026-12-27 (night, overnight agent): .3mf → .stl converter BUILT +
   integrated (§7 #16) — LOCAL COMMITS ONLY, **NOT pushed** pending
   Dustin's morning review. Promoted Dustin's WIP to repo root
