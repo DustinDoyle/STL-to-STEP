@@ -477,6 +477,14 @@ def _sanitize_filename(name: str) -> str:
     return cleaned or "part"
 
 
+def _strip_mesh_ext(name: str) -> str:
+    """Part names may already carry a file extension (STL-derived .3mf archives
+    name objects e.g. "foo.stl"); don't double it when composing output names."""
+    if name.lower().endswith(".stl"):
+        return name[: -len(".stl")]
+    return name
+
+
 def _estimate_min_fam_hint(mesh: trimesh.Trimesh) -> int:
     return 20 if len(mesh.faces) < 1500 else 50
 
@@ -827,7 +835,7 @@ def _process_single_file(src: Path, args: argparse.Namespace) -> int:
         if not p["is_watertight"]:
             non_watertight_found = True
 
-        safe_name = _sanitize_filename(p["name"])
+        safe_name = _strip_mesh_ext(_sanitize_filename(p["name"]))
         if len(parts) == 1 and safe_name.lower() == src.stem.lower():
             out_name = f"{src.stem}.stl"
         elif len(parts) == 1:
@@ -883,6 +891,27 @@ def _process_single_file(src: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+# Expected failure modes when opening a .3mf: missing file, not-a-zip,
+# corrupt/unexpected XML, malformed transform/attributes. The CLI reports
+# these as clean [ERROR] lines (exit 1) instead of raw tracebacks; anything
+# unexpected still propagates (fail loudly on genuine bugs).
+_EXPECTED_OPEN_ERRORS = (
+    FileNotFoundError,
+    zipfile.BadZipFile,
+    ET.ParseError,
+    ValueError,
+    KeyError,
+)
+
+
+def _process_guarded(src: Path, args: argparse.Namespace) -> int:
+    try:
+        return _process_single_file(src, args)
+    except _EXPECTED_OPEN_ERRORS as exc:
+        print(f"[ERROR] {src}: {exc}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _build_cli()
     args = parser.parse_args(argv)
@@ -897,10 +926,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         rc = 0
         for f in files:
-            rc = max(rc, _process_single_file(f, args))
+            rc = max(rc, _process_guarded(f, args))
         return rc
 
-    return _process_single_file(args.input, args)
+    return _process_guarded(args.input, args)
 
 
 if __name__ == "__main__":
