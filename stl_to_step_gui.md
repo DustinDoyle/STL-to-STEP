@@ -11,13 +11,10 @@ Activate the venv, then from the repo root:
 python stl_to_step_gui.py
 ```
 
-Optional native drag-and-drop: the `tkinterdnd2` package. If it's not
-installed, the drop zone shows an **Install tkinterdnd2…** button —
-clicking it asks for confirmation (what will be installed, from PyPI,
-into this app's Python environment, restart required), then runs
-`pip install tkinterdnd2` in the background and offers to exit for the
-restart. Without drag-and-drop the **Add Files…** button still works
-(standard file selection).
+Drag-and-drop was removed on 2026-12-27 (Dustin, "for now"): the GUI no
+longer imports `tkinterdnd2` and has no drop zone. File intake is via
+**Add Files…** (standard parented file dialog), **Paste Paths…**, or
+**Ctrl+V** anywhere outside a text field (see the WSL2 note below).
 
 **WSL2 caveat:** under WSLg, dragging files from Windows Explorer into
 the GUI shows Explorer's red "no entry" circle — WSLg does not bridge
@@ -99,11 +96,9 @@ GUI's **Extra args** field with a custom command template.
 
 - `python: can't open file '...main.py'` → Working dir doesn't point at
   the repo root (the folder containing `main.py`).
-- Drop zone says drag-and-drop unavailable → `tkinterdnd2` not
-  installed; click **Install tkinterdnd2…** next to it (or
-  `pip install tkinterdnd2` manually), then restart the GUI.
 - Red "no entry" circle when dragging from Windows Explorer (WSL2) →
   WSLg doesn't bridge file drops; use **Paste Paths…** / Ctrl+V or
-  **Add Files…** instead (see the WSL2 caveat above).
+  **Add Files…** instead (see the WSL2 caveat above). Drag-and-drop was
+  removed from the GUI entirely on 2026-12-27 for this reason.
 - Rows stuck at `Queued` → a batch is already running (Run button is
   disabled until it finishes or is cancelled).

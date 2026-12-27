@@ -171,9 +171,22 @@ medium/fine hit the Q5 tessellation leak) and requires the
    false-negative risk. DUSTIN: is the asymmetry acceptable, or should the
    corner-exclusion fix be scheduled?
 
+   **UPDATE 2026-12-27 (moot — superseded by c3ae43e + wave 2).** Dustin's
+   own trim-and-refit recovery (c3ae43e, hinge.py +91/−2) lifted the leak
+   effect: medium now recovers all 12 true bands (4/4/4 per axis, h exact)
+   and fine recovers 15 (4 X + 6 Y + 5 Z — 3 duplicate clusters with
+   corner-vert-inflated spans, R off ≤7e-5, deterministic). The old pinned
+   baseline {12,2,2} was therefore too pessimistic, NOT a regression; on
+   Dustin's call the test expectations were re-baselined 2026-12-27 to
+   {coarse:12, medium:12, fine:15} (see test_fixtures.py comments). The
+   fine-level 3-cluster over-count remains a documented deficiency; the
+   corner-sphere-aware exclusion above is still the clean-fix candidate if
+   it ever matters.
+
 ## 5. Characterization matrix (measured 2026-12-24, post-fix code;
    box-family rows refreshed 2026-12-25 evening after the cluster-path +
-   face-band-support-check work)
+   face-band-support-check work; filleted_box_all rows refreshed
+   2026-12-27 post-c3ae43e + Grok wave 2)
 
 Run: `.venv/bin/python work/characterize.py <shapes...>` (per-case
 subprocess isolation; scratch artifacts in /tmp/opencode/ch_*.json).
@@ -194,7 +207,8 @@ min_fam: coarse=20, medium/fine=50 (production defaults otherwise).
 | twobody_cyl | STL c/m/f | 5 cyl | 10 + 4×4 | 30 + 4×10 | True | 346.2→359.4 | 11435.397 (= π·100·30 + 4·π·16·10), WATERTIGHT |
 | filleted_box_all | STEP | 0 | — | — | — | — | EMPTY (5.0% removal > guard; 12 cyl + 8 sphere faces invisible) |
 | filleted_box_all | STL coarse | 12 cyl | 5.0000 | 10/30/50 (4 each: Z/X/Y axes) | False | 90.0 | 12 disjoint sector prisms, sum vol 2250π=7068.584 (measured 7068.5842), MANIFOLD |
-| filleted_box_all | STL medium/fine | 2 cyl | 5.0000 | 10.0000 (Z-axis only) | False | 90.0 | 2 sector prisms, sum vol 125π=392.699, MANIFOLD — X/Y families rejected: sphere-corner tessellation leak (§4 Q5) |
+| filleted_box_all | STL medium | 12 cyl | 5.0000 | 10/30/50 (4 each: Z/X/Y axes) | False | 90.0 | 12 disjoint sector prisms, sum vol 2250π=7068.583 (measured 7068.5825), MANIFOLD — post-c3ae43e, §4 Q5 update |
+| filleted_box_all | STL fine | 15 cyl | ~5.0000 | 10/30/50 (Z×5, Y×6, X×4) | False | 90.0 | 15 sector prisms, sum vol 6989.6901 (pinned; ~1.1% under 2250π — 3 duplicate clusters, documented deficiency) |
 | filleted_cyl | STEP | 0 | — | — | — | — | EMPTY |
 | filleted_cyl | STL c/m/f | 1 cyl | 10.0000 | **27.0000** | True | 346.2→359.4 | 8482.30 (= π·100·27), ratio 0.920→0.911 |
 

@@ -1,30 +1,19 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-27 night→morning (this session: overnight
-verification of Grok's 4 incoming commits + PUSH. Pulled Grok's commits
-ede9eda..a9e02ce via `git pull --rebase origin main` — all authored as
-DustinDoyle (Grok operated under Dustin's GitHub account); 6 local commits
-rebased cleanly on top. pytest 34/34 green on the rebased tree. Full
-matrix: 73 OK / 2 FAIL — both filleted_box_all failures are PRE-EXISTING,
-bisected to c3ae43e (Dustin's own "Recover contaminated fillet clusters"
-commit, already on origin/main; reproduces identically on a pristine
-9192da0 worktree) → not caused by Grok or local commits; the "matrix
-GREEN 76/0" claim is stale as of c3ae43e (§7 #19; second wave changed the
-signature but did not fix it). Grok's 8 synthetic plates: 0/8 via the STEP
-path (0 cylinder patches — known limitation §7 #8, "by design"); STL/mesh
-path: 5/8 pre-second-wave (matching Grok's documented failure set exactly),
-8/8 post-second-wave (9aac80d fixes the last 3 — pockets/steps/fillets now
-cut, volumes = manifest EXACT). Plates regenerate byte-identically from
-make_synthetic_plates.py; left untouched. make_fixtures.py regeneration
-mutates 15 tracked .step fixtures — PRE-EXISTING (identical on 9192da0:
-committed fixtures came from an older generator state). Mystery
-fixtures/3mf/tetris_T__fine.3mf RESOLVED (derived export of a tracked
-fixture shape; deliberately left untracked). .3mf E2E re-verified
-post-rebase (4_Squares rc=0, 708450.92 mm³; Funnel Cake rc=4 pre-existing).
-A SECOND WAVE of 4 more upstream commits (c94d19a..9aac80d, assemble.py
-+1128 / hinge.py +156, also DustinDoyle, 15:47–16:10) arrived mid-session:
-second clean rebase, pytest 34/34, matrix STILL 73/2 (§7 #19), plates now
-8/8 via STL. PUSHED local main → origin/main with Dustin's authorization.)_
+_Last updated: 2026-12-27 evening (this session: matrix RE-BASELINE +
+Dustin's GUI DnD removal. §7 #19 RESOLVED by re-baselining the
+filleted_box_all expectations on Dustin's call ("pin current behavior,
+note deficiencies"): c3ae43e's trim/refit recovery had improved the
+pipeline past the stale 2026-12-24 baseline — medium now recovers all 12
+true bands (4/4/4 per axis, h exact), fine 15 (3 duplicate clusters).
+test_fixtures.py pinned to {12,12,15} + recon-vol pins (medium 2250π
+closed form, fine measured 6989.6901) + per-level EXPECT_STL_CYL_H;
+matrix now 75 OK / 0 FAIL, pytest 34/34. Fine-level 3-cluster over-count
+documented as a deficiency (FILLETS.md §4 Q5 update; corner-sphere-aware
+exclusion remains the clean-fix candidate). Pulled Dustin's 4af2c58
+(GUI: drag-and-drop removed "for now", standard parented file dialog;
+paste-based intake unchanged; stl_to_step_gui.md updated to match).
+PUSHED.)_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -180,6 +169,18 @@ source to run deviation checks — JSONs are not valid across source edits.
   volumes in `fixtures/manifest.json` (`shapes` + `stl_exports` sections).
 
 ## 6. Current status (verified)
+
+- 2026-12-27 (evening): Re-baselined filleted_box_all matrix expectations
+  (Dustin's call — §7 #19 RESOLVED): c3ae43e's trim/refit recovery had
+  improved the pipeline past the stale 2026-12-24 baseline (medium now
+  recovers all 12 true bands 4/4/4 h-exact; fine 15 = 3 duplicate
+  clusters, documented deficiency). test_fixtures.py: EXPECT_STL_CYLS
+  {12,12,15}, recon-vol pins (medium 2250π closed form, fine measured
+  6989.6901), per-level EXPECT_STL_CYL_H (fine patches[0] = X-band
+  h=50.02367; harness now resolves dict entries there). Matrix 75 OK /
+  0 FAIL, pytest 34/34. Pulled Dustin's 4af2c58: GUI drag-and-drop
+  removed ("for now"), paste-based intake unchanged; stl_to_step_gui.md
+  updated to match.
 
 - 2026-12-27: Added three more synthetic plates to `make_synthetic_plates.py`;
   the original five fixtures regenerate byte-identically. `plate_slot_hole`
@@ -958,23 +959,24 @@ source to run deviation checks — JSONs are not valid across source edits.
     stl_to_step_gui.md §Future. Candidate alongside: distinct Status for
     DECLINED (exit 2) vs ERROR (GUI currently maps every nonzero exit to
     ERROR).
-19. **filleted_box_all matrix regression — bisected 2026-12-27 night to
-    c3ae43e (Dustin, "Recover contaminated fillet clusters by trimming and
-    refitting", hinge.py +91/−2; already on origin/main).** Matrix is
-    73 OK / 2 FAIL since that commit: filleted_box_all__medium (patches=10
-    want 2, recon vol 5497.7864) + __fine (patches=14 want 2, 6007.9425);
-    reproduces identically on a pristine 9192da0 worktree, so NOT a Grok or
-    local-commit artifact — do not wait for it to self-heal. The second-wave
-    upstream commits (c94d19a..9aac80d, arrived 15:47–16:10) SHIFTED the
-    failure signature (medium patches 10→12, recon vol
-    5497.7864→7068.5825; fine 14→15, 6007.9425→6989.6901) but did not fix
-    it. Dustin's call:
-    accept the new counts as the baseline (update EXPECT_RECON_VOL / patch
-    expectations in test_fixtures.py — his file) or tune the trim/refit
-    recovery in hinge.py. Related pre-existing drift: `make_fixtures.py`
-    regeneration mutates 15 tracked .step fixtures (identical on 9192da0 —
-    committed fixtures came from an older generator state); if the generator
-    is the source of truth, regenerate + commit once (Dustin's call).
+19. **filleted_box_all matrix "regression" — RESOLVED 2026-12-27 by
+    re-baseline (Dustin's call: pin current behavior, note deficiencies).**
+    Was 73 OK / 2 FAIL since c3ae43e (Dustin, "Recover contaminated fillet
+    clusters by trimming and refitting", hinge.py +91/−2): the pinned
+    expectations {medium:2, fine:2} date to 2026-12-24 and predate c3ae43e's
+    trim/refit recovery — medium now recovers all 12 true bands (4/4/4 per
+    axis, topologically correct) and fine 15 (3 duplicate clusters). The
+    harness was flagging an improvement, not a regression. Re-baselined
+    test_fixtures.py to {coarse:12, medium:12, fine:15} + recon-vol pins
+    (medium 2250π closed form, fine measured 6989.6901) + per-level
+    EXPECT_STL_CYL_H (fine patches[0] is now an X-band, h=50.02367; harness
+    resolves dicts there). Documented deficiency: fine's 3-cluster over-count
+    + corner-vert span inflation (FILLETS.md §4 Q5 update); corner-sphere-
+    aware exclusion remains the clean-fix candidate if it ever matters.
+    Related pre-existing drift (UNCHANGED, still Dustin's call):
+    `make_fixtures.py` regeneration mutates 15 tracked .step fixtures
+    (identical on 9192da0 — committed fixtures came from an older generator
+    state); if the generator is the source of truth, regenerate + commit once.
 
 ## 8. Gotchas
 
