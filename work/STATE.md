@@ -12,8 +12,9 @@ suite wall ~564 s -> ~171 s; the prims pins add only ~50 s. (3)
 Root-caused the filleted_cyl-fine 0-torus miss: primitives.py's seed floor
 (wN[2] < 1e-4, :257/:792) is ABSOLUTE while median wN[2] scales ~1/n_faces
 — fixer handoff: work/HANDOFF_primitives_seed_scale_20261226.md.
-Local main now 5 commits ahead of origin/main (intentionally NOT pushed —
-Dustin's call).)_
+Local main PUSHED to origin/main 2026-12-26 night (Dustin go-ahead):
+fast-forward 5e4dacc..5de9242, 6 commits (410fb79..5de9242); branch in
+sync with origin. *.prof gitignored (hinge_fine.prof stays local)._)
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
