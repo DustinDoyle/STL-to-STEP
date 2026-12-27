@@ -1,8 +1,9 @@
 # HANDOFF: primitives.py mesh seed criterion is tessellation-scale dependent
 
 - **Date:** 2026-12-26
-- **Status:** OPEN — fix is Dustin's call (primitives.py is his ported wave;
-  no pipeline changes without his go-ahead)
+- **Status:** RESOLVED 2026-12-26/27 — fix landed upstream as cf81620
+  (density-scaled fallback seeds), pulled locally and verified on the full
+  fixture matrix (76 OK / 0 FAIL). See §12 Resolution; residual risks there.
 - **Severity:** real detection miss (user-visible wrong volume), plus latent
   fragility in both detectors
 - **Repo:** /home/dustin/cadrev (local `main` canonical; origin =
@@ -250,17 +251,19 @@ and all-at-once (setup as in repro above); every variant returns [].
   inbox/MP5_Stock_A3_*.step (18 MB). `out/` and `inbox/` are gitignored.
 - Flat repo layout is load-bearing — do not move modules.
 - Read work/STATE.md at session start; update it and commit locally before
-  handing off. test_fixtures.py is the fixture suite (76 checks, ~8 min,
-  TF_WORKERS=8); tests/test_pipeline.py is pytest (14 checks).
+  handing off. test_fixtures.py is the fixture suite (76 checks, ~3 min wall
+  post-upstream perf commits, TF_WORKERS=8); tests/test_pipeline.py is pytest
+  (14 checks).
 - primitives.py and test_fixtures.py changes: Dustin's approval required
   (both are his files / adopted upstream).
 
 ## 11. Related state
 
-- work/STATE.md §7 #15: the fixture pinning work (this session) will record
+- work/STATE.md §7 #15: the fixture pinning work (this session) recorded
   measured detection counts per family×level in test_fixtures.py
-  (EXPECT_PRIMS). filleted_cyl fine will be pinned (0,0) WITH a pointer to
-  this handoff; if §7 option A/B lands, that one table entry flips to (0,1).
+  (EXPECT_PRIMS). filleted_cyl fine was pinned (0,0) WITH a pointer to
+  this handoff; cf81620 landed and flipped that entry to bare (0,1) —
+  §12 Resolution below.
 - FILLETS.md §4 Q5: the hinge-side analog of the tessellation leak
   (filleted_box_all medium/fine hinge finds only 2 Z-band patches). Same
   root phenomenon (tessellation density changes what the segmenters see),
@@ -269,3 +272,92 @@ and all-at-once (setup as in repro above); every variant returns [].
 - This session's raw measurement data: /tmp/opencode/pin_prims_results.json
   (45 detection rows + 15 assemble rows) — EPHEMERAL; the tables in §4 are
   the durable copy.
+
+## 12. Resolution (2026-12-26/27)
+
+**Fix:** `cf81620` (Dustin, upstream): "Add density-scaled fallback seeds
+for dense sphere and torus meshes" (55+/18- across primitives.py +
+test_fixtures.py). Mechanism verified in code (primitives.py):
+
+- `_dense_seed_floor(n) = min(1e-4, 1/max(n,1))` (:105-112).
+- Torus seed loop (:804-842): the RATIO test `wN[1] >= 0.05*wN[2]` is
+  applied first (:816); ratio-passers with `wN[2] < 1e-4` are collected as
+  fallback candidates only when `wN[2] >= fallback_floor` (:818-821); the
+  fallback engages only `if not seeds` (:823-824), and when spheres exist
+  the fallback rings are re-checked excluding sphere faces (:825-834). The
+  fallback relaxes ONLY the absolute floor — never the ratio test. The
+  sphere detector got the analogous fallback in the same commit.
+- Test pins: EXPECT_PRIMS filleted_cyl = (0,1) at all levels
+  (test_fixtures.py:248).
+
+**Verification:** full fixture matrix pulled at cf81620 → GREEN 76 OK /
+0 FAIL, 183 s wall TF_WORKERS=8 (/tmp/opencode/suite_cf81620.log).
+fcyl-fine (201,276 faces) now detects the rim torus; the §1 fine-level
+miss is gone.
+
+**Probe program** (Dustin-approved synthetic mixed-density probes; scratch
+scripts/logs in /tmp/opencode/ — EPHEMERAL, the tables/facts below are the
+durable copy):
+
+### Risk #1 (mixed-density meshes can still miss dense curved regions)
+
+Empirically CONFIRMED as a risk, but the boundary is numerical, not a face
+count:
+
+- Probe matrix (probe_mixed_density.py/.log): T0/T1/T2/T2b MATCH (both
+  tori detected, order-independent); T3 DIFFERS — B2=(25,12.5)@128k
+  detected with only 2,351/128k faces + a near-duplicate
+  (24.4244,12.4723)/447 faces (rel=6.3e-5, survives `_dedup_tori` because
+  d_center=0.8063 > 0.75 tol); T4 (1M torus alone) → 0 tori; T5/T6
+  (mixed with 1M B) miss B; T7/T7b/T7c (500k alone/mixed) → 0 tori.
+- Seed-gate frac scan (probe_density_scan.py/.log, R10/r5): frac≥1e-4 =
+  1.000 @250k faces, 0.299 @500k, 0.000 @1M. At 250k frac=1.0 yet
+  detection still fails → the miss is DOWNSTREAM of seeding, not seed
+  starvation. T4 trace (probe_t4_trace.py): the fallback DID fire (838,502
+  fallback seeds ≥ floor) — fallback suppression is ruled out; the final
+  residual gate (rel = rms/r ≤ 1e-4) kills every candidate (degenerate
+  fits: R0≈0.1-0.7, one negative R0=−19.98 vs truth 15).
+- NEW — detection flips on ABSOLUTE GEOMETRY SCALE, not BLAS threading
+  (probe_blas_scale.py/.log, 2×2 @500×200=200k faces): R15/r7.5 → 1 torus
+  100% coverage, identical with BLAS pinned (=1) and default; R10/r5 → 0
+  tori in BOTH modes. All detector tolerances scale with r, so the
+  detector is mathematically scale-invariant — the flip is float rounding
+  noise deciding a borderline outcome. (probe_real_density.py with BLAS=1
+  showed 0 tori at 125k-1M for R10/r5 while the unpinned R15/r7.5 matrix
+  detected 200k: consistent, the earlier "BLAS sensitivity" was this scale
+  effect misattributed.)
+- B2's partial coverage is intrinsic, not a body-body interaction
+  (probe_t3_alone.py: B2 alone → 5 fragments, 882/128k faces = 0.7%).
+- CONCLUSION: every mixing variant missed the dense body (≥500k faces), so
+  risk #1 is real — but there is NO clean face-count threshold: detection
+  at ≳128k faces is chaotic in (face count × absolute geometry scale ×
+  face ordering). It is a numerical-stability boundary in the
+  fit/refine/residual stage; no seed-stage fix (cf81620 included) can or
+  should chase it, and fixture pins cannot encode it.
+
+### Risk #2 (sphere prefilter upstream of fallback)
+
+CONFIRMED mechanistically AND empirically:
+
+- Code: the prefilter (primitives.py:239-241, `dots.min() >= 0.9995`)
+  rejects a face when any adjacent-normal angle ≤ acos(0.9995) = 1.812°.
+  When no face passes, `curved=[]` → early `return []` BEFORE seeding /
+  fallback — the cf81620 fallback lives downstream and can never fire.
+- Empirical (probe_sphere_prefilter.py/.log): S0 (60×30 sphere): all
+  3,480 faces pass the prefilter → detected. S1 (400×200): 0 faces pass
+  (min-dot 0.999877) → 0 spheres. Boundary at n_u ≈ 180-200 (180×90 all
+  pass, 200×100 all rejected): a HARD threshold, not density-gradual.
+- CONCLUSION: dense sphere meshes (≳190 u-segments) are missed regardless
+  of mixing. Latent (no current fixture hits it); it is a prefilter design
+  question for Dustin — do not change primitives.py without his go-ahead.
+
+### Residual risks / open items after the fix
+
+- Risk #1's boundary is chaotic by nature; nothing to pin. If dense-body
+  misses ever surface on real parts, the lever is the fit/refine stage
+  (Dustin's file), not the seed gates.
+- Risk #2 prefilter: hard threshold at n_u≈180-200; only matters for
+  sphere meshes finer than ~190 u-segments.
+- STATE §7 open items #1/#4/#7/#8/#13/#14 remain awaiting Dustin's
+  decisions.
+

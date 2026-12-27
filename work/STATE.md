@@ -1,20 +1,27 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-26 NIGHT (this session: (1) STATE §7 #15 Phase 2 —
-test_fixtures.py now pins the primitives.py detector matrix (EXPECT_PRIMS:
-all 15 families x 3 levels) and the prims-augmented assemble volumes
-(EXPECT_ASSEMBLE_PRIMS_VOL: pill x3, filleted_cyl coarse/medium,
-filleted_box_all coarse); full suite GREEN 76 OK / 0 FAIL, 222 s wall
-TF_WORKERS=8. (2) Pulled+merged 3 upstream perf commits (bcd2e2d..5e4dacc:
-NumPy binary-STL fast paths + hot-path opts) — clean merge, no conflicts;
-post-merge re-verification GREEN (suite + pytest 14). Those commits cut
-suite wall ~564 s -> ~171 s; the prims pins add only ~50 s. (3)
-Root-caused the filleted_cyl-fine 0-torus miss: primitives.py's seed floor
-(wN[2] < 1e-4, :257/:792) is ABSOLUTE while median wN[2] scales ~1/n_faces
-— fixer handoff: work/HANDOFF_primitives_seed_scale_20261226.md.
-Local main PUSHED to origin/main 2026-12-26 night (Dustin go-ahead):
-fast-forward 5e4dacc..5de9242, 6 commits (410fb79..5de9242); branch in
-sync with origin. *.prof gitignored (hinge_fine.prof stays local)._)
+_Last updated: 2026-12-26/27 (this session: (1) Pulled+verified cf81620 —
+Dustin's density-scaled fallback-seed fix for primitives.py (both detectors).
+Full fixture matrix GREEN 76 OK / 0 FAIL, 183 s wall TF_WORKERS=8
+(/tmp/opencode/suite_cf81620.log); fcyl-fine now detects the rim torus,
+EXPECT_PRIMS fcyl pinned (0,1) all levels. Handoff doc §12 Resolution
+appended with the full mechanism + verification. (2) Dustin-approved
+synthetic mixed-density probe program COMPLETE. Risk #1 (dense-region
+miss) empirically CONFIRMED: every mixing variant missed the dense body
+(T4 1M-alone, T5/T6 mixed-1M, T7 500k → 0 tori); mechanism = downstream
+fit degeneracy + final residual gate (fallback DID fire: 838,502 T4 seeds
+≥ floor — suppression ruled out; seed-gate frac = 1.0 @250k yet detection
+fails → miss is downstream of seeding). NEW: at ~200k faces detection flips
+on ABSOLUTE geometry scale, not BLAS (R15/r7.5 detects 100%, R10/r5 → 0,
+both BLAS modes) — the dense-miss boundary is a numerical cliff chaotic in
+(face count × scale × face ordering), not a face-count threshold; no seed-
+stage fix can chase it. Risk #2 (sphere prefilter) CONFIRMED mechanistically
++ empirically: hard threshold at n_u≈180-200 (dots.min()≥0.9995 →
+early return [] before seeding/fallback; S1 400×200: 0 faces pass).
+(3) NOTED: untracked stl_to_step_gui.py at repo root (509-line tkinter GUI,
+2026-12-26 22:03) — authorship unknown, left untouched/uncommitted for
+Dustin. Local main in sync with origin (cf81620). All probe evidence in
+/tmp/opencode/probe_*.log — EPHEMERAL; durable copy = handoff §12.)_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -164,6 +171,21 @@ source to run deviation checks — JSONs are not valid across source edits.
 
 ## 6. Current status (verified)
 
+- 2026-12-26/27: seed-floor fix cf81620 (Dustin) pulled and VERIFIED:
+  full fixture matrix GREEN 76 OK / 0 FAIL, 183 s wall TF_WORKERS=8;
+  fcyl-fine detects the rim torus (EXPECT_PRIMS fcyl = (0,1) all levels).
+  Mechanism: `_dense_seed_floor(n) = min(1e-4, 1/n)`; ratio test applied
+  FIRST, fallback relaxes only the absolute floor and engages only when the
+  original gate yields zero seeds (primitives.py:105-112, :804-842).
+  Dustin-approved mixed-density probe program complete; durable record in
+  work/HANDOFF_primitives_seed_scale_20261226.md §12. Key findings:
+  risk #1 CONFIRMED but the dense-miss boundary is a numerical cliff
+  (chaotic in face count × absolute geometry scale × face ordering —
+  R15/r7.5@200k detects, R10/r5@200k misses, BLAS-independent; ≥500k
+  always misses via downstream fit degeneracy + final residual gate,
+  fallback fires but cannot save it; mixing never rescues the dense body);
+  risk #2 CONFIRMED (sphere prefilter dots.min()≥0.9995 is a hard
+  threshold at n_u≈180-200, early-returns before seeding/fallback).
 - 2026-12-26 NIGHT: prims pins landed (§7 #15 Phase 2, Dustin approved
   all-levels coverage): test_fixtures.py adds EXPECT_PRIMS ((spheres,
   tori) counts for all 15 families x 3 levels; filleted_cyl is the one
@@ -701,6 +723,14 @@ source to run deviation checks — JSONs are not valid across source edits.
     stages committed; full suite GREEN 76/0, 222 s wall TF_WORKERS=8.
     #15 CLOSED for the pinning scope; the seed-floor fix itself stays
     open (handoff doc §7 options A/B/C — Dustin's call).
+    **UPDATE 2026-12-26/27:** the seed-floor fix landed upstream as
+    cf81620 (Dustin's density-scaled fallback seeds, both detectors);
+    pulled + verified GREEN 76/0, 183 s wall. #15 FULLY CLOSED.
+    Post-fix mixed-density probe program complete; durable record =
+    handoff doc §12 Resolution (risk #1 = numerical cliff at ≳128k
+    faces, chaotic in face count × absolute geometry scale × face
+    ordering; risk #2 = sphere prefilter hard threshold n_u≈180-200,
+    early-returns before seeding/fallback).
 
 ## 8. Gotchas
 
@@ -736,22 +766,37 @@ source to run deviation checks — JSONs are not valid across source edits.
   asserts on EVERY file present. Keep its per-axis bounds part-agnostic
   (now 1–1000 mm) — part-specific floors false-fail pytest as soon as a
   smaller legitimate part is staged (the 2026-12-26 evening failure).
-- **primitives.py's seed floor is tessellation-scale dependent** (both
-  detectors, primitives.py:257/:792): `wN[2] < 1e-4` is ABSOLUTE, but
-  median wN[2] of the 2-ring normal covariance scales ~1/n_faces, so
-  above ~1e5 faces every patch falls under the floor → 0 seeds → 0
-  detections (filleted_cyl-fine, 201,276 faces: 0 tori vs 1 at
-  coarse/medium). Measured: median(wN[2])·n_faces ≈ 10-11.5 constant
-  across three density decades. Pinned as measured behavior in
-  EXPECT_PRIMS (fcyl fine = (0,0) with a pointer to
-  work/HANDOFF_primitives_seed_scale_20261226.md); the fix is Dustin's
-  call — do NOT tune max_rel_resid/min_faces/etc. to chase it, they are
-  unreachable from the seed stage.
+- **primitives.py's seed floor WAS tessellation-scale dependent** (FIXED by
+  cf81620, Dustin, 2026-12-26/27): the absolute `wN[2] < 1e-4` vs median
+  wN[2] ~ 1/n_faces gave 0 detections above ~1e5 faces (fcyl-fine). Fix:
+  `_dense_seed_floor(n) = min(1e-4, 1/n)` fallback seeds (primitives.py:
+  :105-112); ratio test applied FIRST, fallback relaxes only the absolute
+  floor and engages only when the original gate yields zero seeds.
+  EXPECT_PRIMS fcyl now (0,1) all levels. Measurement history
+  (median(wN[2])·n_faces ≈ 10-11.5) in the handoff doc §1. Do NOT tune
+  max_rel_resid/min_faces/etc. — unreachable from the seed stage; the
+  residual dense-mesh cliff is the next bullet.
 - **Markdown policy (Dustin, 2026-12-26): all `*.md` in the repo are
   tracked and pushed to GitHub.** `.gitignore` carries an explicit `!*.md`
   negation so no future rule can start swallowing them. Verified: every
   tracked .md is un-ignored; the only untracked .md files are pytest-cache
   junk inside the ignored `.pytest_cache/`.
+- **Dense-mesh detection is a numerical cliff, not a face-count threshold**
+  (2026-12-26/27 probes; durable record = handoff §12): uniform-torus
+  detection at ~200k faces flips on ABSOLUTE geometry scale (R15/r7.5
+  detects 100%, R10/r5 → 0 — identical with BLAS pinned or default; the
+  detector is mathematically scale-invariant, so the flip is float-rounding
+  noise deciding a borderline outcome); ≥500k faces always misses (fit
+  degeneracy + final residual gate rel ≤ 1e-4; the cf81620 fallback fires
+  but cannot save it); mixing never rescues the dense body. Sphere prefilter
+  (primitives.py:239-241, `dots.min() >= 0.9995`) is a hard threshold at
+  n_u≈180-200 — denser sphere meshes early-return [] BEFORE seeding.
+  Consequence: do not quote a single "safe face count"; a dense body failing
+  on a real part is a fit/refine-stage issue (Dustin's file).
+- **Untracked stl_to_step_gui.py at repo root** (509-line tkinter GUI,
+  2026-12-26 22:03, authorship unknown — likely Dustin or a parallel
+  session). Left untouched and UNCOMMITTED; do not delete or commit it
+  without Dustin's say-so.
 
 ## 9. Overnight continuation protocol (2026-12-25)
 
