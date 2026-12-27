@@ -2905,6 +2905,197 @@ def _one_sided_prism(axis, low, high, poly, opening_sign):
     ext[axis] = end - start
     return cq.Solid.extrudeLinear(face, cq.Vector(*ext))
 
+def _inner_loops_match(lp0, lp1):
+    """Whether two projected inner loops describe the same opening."""
+    bb0, bb1 = lp0["bbox"], lp1["bbox"]
+    dim0 = max(bb0[2] - bb0[0], bb0[3] - bb0[1], 1e-6)
+    pos_tol = max(0.05, 0.02 * dim0)
+    if max(abs(bb0[k] - bb1[k]) for k in range(4)) > pos_tol:
+        return False
+    if abs(lp0["area"] - lp1["area"]) > max(
+            1e-2, 0.05 * max(lp0["area"], lp1["area"])):
+        return False
+    return np.hypot(lp0["centroid"][0] - lp1["centroid"][0],
+                    lp0["centroid"][1] - lp1["centroid"][1]) <= pos_tol
+
+
+def _loop_matches_cone(lp, axis, level, cones):
+    """True if a cap loop is the opening of an already-detected concave cone."""
+    pts = np.asarray(lp["pts"], float)
+    axes = [j for j in range(3) if j != axis]
+    for rec in cones or []:
+        a = unit(rec["axis"])
+        p0 = np.asarray(rec["point"], float)
+        if abs(float(a[axis])) < 0.99:
+            continue
+        t = (float(level) - float(p0[axis])) / float(a[axis])
+        c = (p0 + t * a)[axes]
+        radii = np.linalg.norm(pts - c, axis=1)
+        r0 = float(rec["radius_start"])
+        r1 = float(rec["radius_end"])
+        R = float(np.median(radii))
+        rmax = max(r0, r1)
+        tol = max(0.1, 0.05 * rmax)
+        if float(np.max(np.abs(radii - R))) > tol:
+            continue
+        if min(r0, r1) - tol <= R <= rmax + tol:
+            return True
+    return False
+
+
+def _planar_blind_pocket_loops(faces, comp_fids, bbox, cyl_holes,
+                               cones=None, data=None):
+    """Find one-sided cap loops closed by a flat floor inside the component.
+
+    Returns (axis, opening_sign, floor_level, simplified_pts_2d) tuples.
+    """
+    if bbox is None or comp_fids is None or len(comp_fids) == 0:
+        return []
+    if data is None:
+        data = _component_triangles(faces, comp_fids)
+    if data is None:
+        return []
+    T, N = data
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    dims = hi - lo
+    if np.any(dims <= 1e-6):
+        return []
+    tol = max(1e-3, 2e-5 * float(dims.max()))
+    found = []
+    for axis in range(3):
+        axes = [j for j in range(3) if j != axis]
+        centers = T[:, :, axis].mean(axis=1)
+        intermediate = ((np.abs(N[:, axis]) > 0.999)
+                        & (centers > lo[axis] + tol)
+                        & (centers < hi[axis] - tol)
+                        & (np.ptp(T[:, :, axis], axis=1) <= tol))
+        if not np.any(intermediate):
+            continue
+        tol_plane = max(1e-2, 1e-4 * float(dims[axis]))
+        caps = []
+        for side in (0, 1):
+            val = float(lo[axis] if side == 0 else hi[axis])
+            sign = -1.0 if side == 0 else 1.0
+            mask = ((N[:, axis] * sign > 0.999)
+                    & np.all(np.abs(T[:, :, axis] - val) <= tol_plane, axis=1))
+            caps.append(_extract_planar_inner_loops(T[mask][:, :, axes]))
+
+        for side in (0, 1):
+            val = float(lo[axis] if side == 0 else hi[axis])
+            sign = -1.0 if side == 0 else 1.0
+            for lp in caps[side]:
+                if any(_inner_loops_match(lp, other) for other in caps[1 - side]):
+                    continue
+                if _loop_matches_cyl_hole(lp, axis, cyl_holes):
+                    continue
+                if _loop_matches_cone(lp, axis, val, cones):
+                    continue
+                poly = _simplify_collinear_2d(lp["pts"])
+                if len(poly) < 3 or _poly_area_2d(poly) <= tol * tol:
+                    continue
+                pmin, pmax = poly.min(axis=0), poly.max(axis=0)
+                mask = intermediate & (N[:, axis] * sign > 0.999)
+                for j, ax in enumerate(axes):
+                    mask &= ((T[:, :, ax].min(axis=1) >= pmin[j] - tol)
+                             & (T[:, :, ax].max(axis=1) <= pmax[j] + tol))
+                ids = np.flatnonzero(mask)
+                if len(ids) == 0:
+                    continue
+                verts, inv = np.unique(T[ids][:, :, axes].reshape(-1, 2),
+                                       axis=0, return_inverse=True)
+                inside, _ = _polygon_relation_2d(verts, poly, tol)
+                tri_inside = np.all(
+                    inside[np.asarray(inv).reshape(-1, 3)], axis=1)
+                ids = ids[tri_inside]
+                if len(ids) == 0:
+                    continue
+                # Concave openings: a triangle's vertices can all be inside
+                # while its centroid lies outside the polygon.
+                cent_in, _ = _polygon_relation_2d(
+                    T[ids].mean(axis=1)[:, axes], poly, tol)
+                ids = ids[cent_in]
+                if len(ids) == 0:
+                    continue
+                areas = 0.5 * np.linalg.norm(np.cross(
+                    T[ids, 1] - T[ids, 0], T[ids, 2] - T[ids, 0]), axis=1)
+                order = np.argsort(centers[ids])
+                groups = []
+                start = 0
+                for j in range(1, len(order) + 1):
+                    if (j == len(order) or
+                            centers[ids[order[j]]] - centers[ids[order[j - 1]]] > tol):
+                        groups.append(order[start:j])
+                        start = j
+                best = max(groups, key=lambda g: float(areas[g].sum()))
+                floor_area = float(areas[best].sum())
+                area = _poly_area_2d(poly)
+                # Only extrude pockets whose flat floor fills the opening.
+                if floor_area <= 0 or abs(floor_area - area) > max(
+                        0.01, 0.01 * area):
+                    continue
+                level = float(np.average(centers[ids[best]], weights=areas[best]))
+                if not (lo[axis] + tol < level < hi[axis] - tol):
+                    continue
+                low, high = ((float(lo[axis]), level) if side == 0
+                             else (level, float(hi[axis])))
+                if _column_contains_source(T, axis, poly, low, high, tol):
+                    continue
+                found.append((axis, sign, level, poly))
+    return found
+
+
+def _cut_planar_blind_pockets(base, faces, comp_fids, bbox, cyl_holes,
+                              cones=None):
+    """Cut validated flat-bottomed pockets opening on one outer cap."""
+    from reconstruct import check_manifold
+
+    if bbox is None or comp_fids is None or len(comp_fids) == 0:
+        return base, 0
+    data = _component_triangles(faces, comp_fids)
+    if data is None:
+        return base, 0
+    concave = []
+    for rec in cones or []:
+        try:
+            if classify_cone(rec, faces) == "concave":
+                concave.append(rec)
+        except Exception:
+            continue
+    pockets = _planar_blind_pocket_loops(
+        faces, comp_fids, bbox, cyl_holes, cones=concave, data=data)
+    if not pockets:
+        return base, 0
+    T, _ = data
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    source_vol = abs(float(np.einsum(
+        "ij,ij->i", T[:, 0] - lo,
+        np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
+    count = 0
+    for axis, sign, level, poly in pockets:
+        try:
+            low, high = ((level, float(hi[axis])) if sign > 0
+                         else (float(lo[axis]), level))
+            tool = _one_sided_prism(axis, low, high, poly, sign)
+            cand = base.cut(tool, tol=FUZZ_TOL)
+            solids = cand.Solids()
+            if len(solids) != 1:
+                continue
+            cand = solids[0]
+            before, after = float(base.Volume()), float(cand.Volume())
+            if (before - after <= max(1e-6, 1e-7 * before)
+                    or abs(after - source_vol) >= abs(before - source_vol)
+                    or after < source_vol - max(0.01, 0.002 * source_vol)
+                    or not cand.isValid() or check_manifold(cand) != 0):
+                continue
+            base = cand
+            count += 1
+        except Exception as exc:
+            print(f"  blind pocket skipped: {exc}")
+    return base, count
+
+
 def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
@@ -2992,6 +3183,16 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         except Exception as exc:
             print(f"  cone cut tool skipped: {exc}")
     report["cone_cuts"] = n_cone_cuts
+    if bbox is not None and comp_fids is not None and len(comp_fids):
+        try:
+            base, n_pockets = _cut_planar_blind_pockets(
+                base, faces, comp_fids, bbox, classes.get("hole", []),
+                cones=cones)
+            if n_pockets:
+                report["blind_pockets"] = n_pockets
+                n_cut += n_pockets
+        except Exception as exc:
+            print(f"  blind pockets skipped: {exc}")
     for pt in classes.get("fillet", []):
         base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
         base = _clean_fillet_cut_result(base)
@@ -3147,6 +3348,8 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
                     cc_str += f" rounded_corners={rc}"
                 if rep.get("edge_steps"):
                     cc_str += f" edge_steps={rep['edge_steps']}"
+                if rep.get("blind_pockets"):
+                    cc_str += f" blind_pockets={rep['blind_pockets']}"
                 print(f"  component {c}: base={rep['base']} "
                       f"holes={rep.get('hole', 0)}{ph_str}{cc_str} fillets={rep.get('fillet', 0)} "
                       f"concave_fillets={rep.get('concave_fillet', 0)} "
