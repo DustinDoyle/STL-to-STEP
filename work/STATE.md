@@ -667,6 +667,16 @@ source to run deviation checks — JSONs are not valid across source edits.
     runs feeding *.spheres.json on fbox_all/filleted_cyl/pill were not
     pinned in /tmp/opencode/smoke_new.py. Extend the harness if those
     paths need regression coverage.
+    **UPDATE 2026-12-26 evening:** Dustin approved Option A — pin in
+    root test_fixtures.py (new EXPECT_PRIMS table + prims-augmented
+    assemble stage). Phase 1 measurement COMPLETE (45 detection rows +
+    15 assemble rows): pill 2/0 and fba 8/0 are level-stable across all
+    3 levels; prims-path assemble hits manifest volume EXACTLY for pill
+    ×3, fcyl coarse/medium, fba coarse; fba medium/fine prims-assemble
+    = 47416.30 (+4% — Q5 incomplete base through the prims route, not a
+    sphere-cut error); fcyl fine detects 0 tori = seed-floor bug, see
+    work/HANDOFF_primitives_seed_scale_20261226.md (Dustin's decision
+    needed on the fix). Phase 2 (harness edit + full suite re-run) pending.
 
 ## 8. Gotchas
 
