@@ -774,49 +774,111 @@ class STLToSTEPGui:
         return [csv_path, json_path, md_path]
 
 
+def _is_wsl() -> bool:
+    if not sys.platform.startswith("linux"):
+        return False
+    if os.environ.get("WSL_DISTRO_NAME") or os.environ.get("WSL_INTEROP"):
+        return True
+    try:
+        return "microsoft" in Path("/proc/version").read_text(
+            encoding="utf-8", errors="replace").lower()
+    except OSError:
+        return False
+
+
 def main():
     root = tk.Tk()
-    app = STLToSTEPGui(root)
+    try:
+        app = STLToSTEPGui(root)
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        try:
+            messagebox.showerror(
+                "STL-to-STEP startup failed",
+                f"The interface could not be built:\n\n{type(exc).__name__}: {exc}",
+                parent=root,
+            )
+        except tk.TclError:
+            pass
+        try:
+            root.destroy()
+        except tk.TclError:
+            pass
+        raise
+
     # Persist column widths on the normal close path (window X button).
     root.protocol("WM_DELETE_WINDOW", lambda: (app._save_settings(), root.destroy()))
 
-    # Place the main window on the primary screen, leaving room for the
-    # window decorations and taskbar.
-    root.update_idletasks()
-    screen_w = root.winfo_screenwidth()
-    screen_h = root.winfo_screenheight()
-    width = min(980, max(1, screen_w - 20))
-    height = min(700, max(1, screen_h - 80))
-    root.minsize(min(820, width), min(580, height))
-    x = max(0, (screen_w - width) // 2)
-    y = max(0, (screen_h - height - 40) // 2)
-    root.geometry(f"{width}x{height}+{x}+{y}")
+    # Place the window near the upper-left corner. Centering against the
+    # reported screen size can put it between monitors under WSLg.
+    try:
+        screen_w = int(root.winfo_screenwidth())
+        screen_h = int(root.winfo_screenheight())
+    except (tk.TclError, TypeError, ValueError):
+        screen_w, screen_h = 1024, 768
+    if screen_w < 400 or screen_h < 300:
+        screen_w, screen_h = 1024, 768
+
+    width = min(980, screen_w - 20)
+    height = min(700, screen_h - 80)
+    x = min(60, max(0, screen_w - width - 10))
+    y = min(60, max(0, screen_h - height - 40))
+    geometry = f"{width}x{height}+{x}+{y}"
+
+    def diagnostic(message):
+        try:
+            details = (
+                f"state={root.state()}, mapped={root.winfo_ismapped()}, "
+                f"viewable={root.winfo_viewable()}, geometry={root.geometry()}"
+            )
+        except tk.TclError as exc:
+            details = f"window unavailable: {exc}"
+        print(f"STL-to-STEP: {message}; platform={sys.platform}, "
+              f"WSL={_is_wsl()}, {details}", file=sys.stderr)
 
     def show_window():
+        root.update_idletasks()
+        root.geometry(geometry)
+        root.state("normal")
         root.deiconify()
         root.lift()
         root.update_idletasks()
 
-    show_window()
-
-    def release_topmost():
-        try:
-            root.attributes("-topmost", False)
-        except tk.TclError:
-            pass
-
-    def bring_to_front():
-        # Repeat once the event loop is running, when the window manager
-        # (especially WSLg) has had a chance to map the window.
+    try:
+        root.minsize(min(820, width), min(580, height))
         show_window()
-        try:
-            root.attributes("-topmost", True)
-        except tk.TclError:
-            pass
-        root.after(200, release_topmost)
-        root.focus_force()
+    except tk.TclError as exc:
+        diagnostic(f"initial window display failed ({exc})")
 
-    root.after(100, bring_to_front)
+    def check_window(final=False):
+        try:
+            if not root.winfo_exists():
+                return
+            wx, wy = root.winfo_x(), root.winfo_y()
+            ww, wh = root.winfo_width(), root.winfo_height()
+            offscreen = (
+                wx + ww <= 0 or wy + wh <= 0
+                or wx >= screen_w or wy >= screen_h
+            )
+            if (root.state() in ("iconic", "withdrawn")
+                    or not root.winfo_ismapped() or offscreen):
+                diagnostic("restoring hidden or off-screen main window")
+                show_window()
+            else:
+                root.update_idletasks()
+            if final:
+                diagnostic("startup window check")
+        except tk.TclError as exc:
+            diagnostic(f"window display check failed ({exc})")
+        if not final:
+            try:
+                if root.winfo_exists():
+                    root.after(750, lambda: check_window(final=True))
+            except tk.TclError as exc:
+                diagnostic(f"could not schedule final window check ({exc})")
+
+    root.after(250, check_window)
     root.mainloop()
 
 
