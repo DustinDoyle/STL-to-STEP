@@ -293,11 +293,13 @@ def _weld_arrays(tris, dec):
     return unique[keep].copy(), welded[inv].reshape(-1, 3).astype(np.int64, copy=False)
 
 
-def try_load_binary_stl_arrays(path, dec=6):
+def try_load_binary_stl_arrays(path, dec=6, return_stats=False):
     """Read a binary STL directly into (N, C, vids, vxyz), as hinge.load_faces.
 
     Returns None when the existing OCCT reader should handle the input
     (STEP, ASCII STL, malformed or numerically delicate input).
+    With return_stats=True, append a dict containing the original triangle
+    vertices, areas and diagnostics of the unoriented input mesh.
     """
     if not is_stl(path):
         return None
@@ -355,9 +357,11 @@ def try_load_binary_stl_arrays(path, dec=6):
     # stl_io.load_faces always orients STL topology at six decimals; the
     # caller's dec only controls the vertices returned by hinge.load_faces.
     topo_xyz, ids = _weld_arrays(tris, 6)
+    raw_complete = True
     distinct = ((ids[:, 0] != ids[:, 1]) & (ids[:, 1] != ids[:, 2])
                 & (ids[:, 2] != ids[:, 0]) & (areas > 0.0))
     if not np.all(distinct):
+        raw_complete = False
         tris, N, C, areas = tris[distinct], N[distinct], C[distinct], areas[distinct]
         if len(tris) == 0:
             return None
@@ -429,6 +433,11 @@ def try_load_binary_stl_arrays(path, dec=6):
                     q.append(j)
         comps.append(comp)
 
+    raw_volume = None
+    if return_stats and raw_complete:
+        raw_contrib = (C[:, 0] * N[:, 0] + C[:, 1] * N[:, 1] + C[:, 2] * N[:, 2]) * areas
+        raw_volume = float(np.cumsum(raw_contrib)[-1]) / 3.0
+
     flipped = np.asarray(flip, dtype=bool)
     N[flipped] *= -1.0
     contrib = (C[:, 0] * N[:, 0] + C[:, 1] * N[:, 1] + C[:, 2] * N[:, 2]) * areas
@@ -457,7 +466,78 @@ def try_load_binary_stl_arrays(path, dec=6):
     else:
         vids = [np.array(sorted(set(row)), dtype=np.int64) for row in out_ids.tolist()]
     N /= np.linalg.norm(N, axis=1, keepdims=True)
+    if return_stats:
+        stats = None
+        # read_faces() retains triangles that only become degenerate after
+        # welding. Let the original reader diagnose those uncommon inputs.
+        if raw_complete:
+            counts = ends - starts
+            if dec != 6:
+                counts = _edge_counts(out_ids)
+            stats = _array_stats(vxyz, len(tris), counts, raw_volume)
+        extra = {"triangles": tris, "areas": areas, "stats": stats}
+        return N, C, vids, vxyz, extra
     return N, C, vids, vxyz
+
+
+def _edge_counts(ids):
+    ids = np.asarray(ids, dtype=np.int64).reshape(-1, 3)
+    u = ids[:, [0, 1, 2]]
+    v = ids[:, [1, 2, 0]]
+    edges = np.stack([np.minimum(u, v), np.maximum(u, v)], axis=2).reshape(-1, 2)
+    if len(edges) == 0:
+        return np.zeros(0, dtype=np.int64)
+    _, counts = np.unique(edges, axis=0, return_counts=True)
+    return counts
+
+
+def _array_stats(vxyz, n_faces, counts, volume):
+    vals, nums = np.unique(counts, return_counts=True)
+    hist = {int(k): int(c) for k, c in zip(vals, nums)}
+    V, E, F = len(vxyz), len(counts), n_faces
+    bb = None
+    if V:
+        lo, hi = vxyz.min(axis=0), vxyz.max(axis=0)
+        bb = [float(x) for x in lo] + [float(x) for x in hi]
+    return {"triangles": F, "degenerate": 0,
+            "vertices": V, "edges": E,
+            "volume": volume, "watertight": all(k == 2 for k in hist),
+            "edge_incidence_hist": hist,
+            "non_manifold_edges": sum(k * c for k, c in hist.items() if k != 2),
+            "euler": V - E + F, "bbox": bb}
+
+
+class BinaryMesh:
+    """Array-backed source mesh shared by assembly and reconstruction."""
+    def __init__(self, N, C, vids, vxyz, extra=None, dec=6):
+        self.N, self.C, self.vids, self.vxyz = N, C, vids, vxyz
+        self.dec = dec
+        self.triangles = None if extra is None else extra["triangles"]
+        self.areas = None if extra is None else extra["areas"]
+        self.stats = None if extra is None else extra["stats"]
+        self._ids = None
+
+    def __len__(self):
+        return len(self.N)
+
+    def index_array(self):
+        if self._ids is None:
+            self._ids = np.asarray(self.vids, dtype=np.int64)
+        return self._ids
+
+    def face_vertices(self, fids=None):
+        """Original per-face vertex coordinates, including shared vertices."""
+        if self.triangles is not None:
+            return self.triangles if fids is None else self.triangles[fids]
+        ids = self.index_array()
+        return self.vxyz[ids if fids is None else ids[fids]]
+
+
+def try_load_binary_mesh(path, dec=6):
+    fast = try_load_binary_stl_arrays(path, dec, return_stats=True)
+    if fast is None:
+        return None
+    return BinaryMesh(*fast, dec=dec)
 
 
 def cq_face_reversed(f):
@@ -470,6 +550,25 @@ def mesh_stats(faces, dec=6):
     signed volume, watertight (all edges have exactly 2 faces),
     non-manifold edge count, Euler characteristic, bbox, degenerate count.
     Degenerate (zero-area) faces are excluded from topology counts."""
+    if isinstance(faces, (str, os.PathLike)):
+        mesh = try_load_binary_mesh(faces, dec)
+        if mesh is not None and mesh.stats is not None:
+            return dict(mesh.stats, edge_incidence_hist=dict(mesh.stats["edge_incidence_hist"]),
+                        bbox=None if mesh.stats["bbox"] is None else list(mesh.stats["bbox"]))
+        faces = read_faces(faces) if is_stl(faces) else load_faces(faces)
+    if isinstance(faces, BinaryMesh):
+        if dec == faces.dec and faces.stats is not None:
+            st = dict(faces.stats)
+            st["edge_incidence_hist"] = dict(faces.stats["edge_incidence_hist"])
+            st["bbox"] = None if faces.stats["bbox"] is None else list(faces.stats["bbox"])
+            return st
+        if faces.stats is not None and faces.triangles is not None:
+            vxyz, ids = _weld_arrays(faces.triangles, dec)
+            # Different welding tolerances can collapse additional triangles.
+            if np.all((ids[:, 0] != ids[:, 1]) & (ids[:, 1] != ids[:, 2])
+                      & (ids[:, 2] != ids[:, 0])):
+                return _array_stats(vxyz, len(ids), _edge_counts(ids), faces.stats["volume"])
+        raise ValueError("binary mesh diagnostics require the original OCCT faces")
     vxyz, fidx = _weld(faces, dec)
     edge_cnt = Counter()
     n_degen = 0
