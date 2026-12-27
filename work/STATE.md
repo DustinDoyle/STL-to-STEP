@@ -4,6 +4,13 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
+_2026-12-27 night (test-only session): .3mf → .stl functionality
+FULLY VERIFIED end-to-end on the handoff tree — pytest 34/34, all 3
+fixture .3mf files convert to watertight STLs with volumes matching
+the ledger to float32 precision, main.py 4_Squares rc=0 / Funnel Cake
+rc=4 (documented pre-existing). No code changes; two cosmetic notes in
+§6 (CLI error tracebacks, double .stl.stl extension)._
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,
@@ -172,6 +179,28 @@ source to run deviation checks — JSONs are not valid across source edits.
   volumes in `fixtures/manifest.json` (`shapes` + `stl_exports` sections).
 
 ## 6. Current status (verified)
+
+- 2026-12-27 (night, TEST-ONLY session — no code changes): .3mf → .stl
+  functionality tested end-to-end on the handoff tree (59e4990). Results:
+  (1) pytest 34/34 GREEN (20 test_3mf + 14 test_pipeline). (2) CLI E2E
+  (convert_3mf.py --strict-watertight --emit-manifest): all 3 fixture
+  .3mf → watertight STLs — 4_Squares 4 bodies sum vol 708317.61 /
+  27376 tris; Funnel Cake 1 body 4730 tris euler=-10 (genus 6);
+  tetris_T 12 bodies sum 350982 tris / 317239.09 mm³ — every total
+  matches the §6 ledger numbers exactly. (3) Round-trip validation:
+  every exported STL watertight after vertex merge; volume vs source
+  ≤9.0e-7 rel (float32 STL precision); bboxes exact; euler numbers
+  topologically correct (Funnel -10, twobody -6+2=-4). (4) main.py
+  integration: 4_Squares rc=0 (4 solids, 708450.92, fidelity 4/4 PASS
+  ≤0.033%); Funnel Cake rc=4 279820.4881 = documented pre-existing
+  fidelity gate, unchanged. (5) Edge cases: missing file / STL-renamed
+  .3mf / empty zip / no-.model zip → rc=1 (correct codes; raw
+  tracebacks — cosmetic); --inspect / --batch / --merge-plate /
+  --no-split-bodies / --center all OK; stl_io predicates + load_faces +
+  mesh_stats + try_load_binary_stl_arrays route .3mf correctly with the
+  multi-body warning. COSMETIC notes (Dustin's files, not fixed): CLI
+  error paths print raw tracebacks instead of clean [ERROR] lines; part
+  names containing ".stl" yield double-extension outputs (.stl.stl).
 
 - 2026-12-27 (evening): Re-baselined filleted_box_all matrix expectations
   (Dustin's call — §7 #19 RESOLVED): c3ae43e's trim/refit recovery had
