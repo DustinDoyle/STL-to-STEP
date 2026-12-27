@@ -198,7 +198,8 @@ source to run deviation checks — JSONs are not valid across source edits.
   batch-table column widths persist between runs via gui_settings.json
   (git-ignored); tkinterdnd2-less installs get an "Install
   tkinterdnd2…" button with confirm dialog + background pip install
-  (verified live: tkinterdnd2 0.7.0 landed in .venv during testing).
+  (paths verified via mocked tests; note: tkinterdnd2 0.7.0 in this
+  .venv was installed manually by Dustin, not via the button).
   tests/test_pipeline.py 14/14 GREEN twice (pre-rebase and post-rebase
   onto upstream a7b6554). PUSHED 2026-12-27 per Dustin's request.
 - 2026-12-26/27: seed-floor fix cf81620 (Dustin) pulled and VERIFIED:
