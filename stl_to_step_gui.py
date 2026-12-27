@@ -12,15 +12,6 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-# Optional native Windows drag-and-drop support
-try:
-    from tkinterdnd2 import DND_FILES, TkinterDnD
-    HAS_DND = True
-except ImportError:
-    HAS_DND = False
-    DND_FILES = None
-
-
 # -----------------------------------------------------------------------------
 # DEFAULT CLI CONFIGURATION (Update to match your repo's exact entry point)
 # Placeholders available: {input}, {output}, {units}, {tolerance}, {schema}, {extra}
@@ -41,52 +32,14 @@ def unique_output_path(dest_dir: Path, stem: str, suffix: str = ".step") -> Path
     return candidate
 
 
-def parse_dnd_paths(raw: str) -> list[str]:
-    """Parse TkinterDnD file drop string (handles spaces wrapped in braces)."""
-    if not raw:
-        return []
-    result = []
-    i = 0
-    n = len(raw)
-    while i < n:
-        if raw[i] == "{":
-            j = raw.find("}", i + 1)
-            if j == -1:
-                result.append(raw[i + 1:])
-                break
-            result.append(raw[i + 1:j])
-            i = j + 1
-        elif raw[i].isspace():
-            i += 1
-        else:
-            j = i
-            while j < n and not raw[j].isspace():
-                j += 1
-            result.append(raw[i:j])
-            i = j
-    return result
-
-
 # -----------------------------------------------------------------------------
 # WSL / pasted-path intake helpers
 #
-# Under WSL2/WSLg, drag-and-drop from Windows File Explorer is NOT bridged
-# into the Linux display server (Explorer draws its own red "no entry"
-# circle because no XDND drop target exists across the RDP boundary).  The
-# text clipboard IS bridged, so "copy paths in Explorer → paste here" is the
-# reliable intake on WSL; these helpers make that painless.
+# Under WSL2/WSLg, the text clipboard is bridged between Windows and Linux,
+# so paths copied in Explorer can be pasted here.
 # -----------------------------------------------------------------------------
 MESH_SUFFIXES = {".stl", ".step", ".stp", ".3mf"}
 _WIN_DRIVE_RE = re.compile(r"^([A-Za-z]):[\\/](.*)$", re.DOTALL)
-
-
-def is_wsl() -> bool:
-    """True when running inside WSL (WSL1/WSL2/WSLg)."""
-    try:
-        with open("/proc/version", encoding="utf-8", errors="replace") as fh:
-            return "microsoft" in fh.read().lower()
-    except OSError:
-        return False
 
 
 def win_to_posix_path(win_path: str) -> str:
@@ -106,7 +59,7 @@ def parse_pasted_paths(text: str) -> list[Path]:
 
     Accepts the shapes Windows produces: Explorer "Copy as path" (one
     quoted path per line), address-bar copies (semicolon-separated), and
-    plain POSIX paths.  Duplicate and empty entries are dropped; existence
+    plain POSIX paths.  Duplicate and empty entries are ignored; existence
     checking is left to the caller (the queue insert does that).
     """
     if not text:
@@ -285,48 +238,7 @@ class STLToSTEPGui:
 
         out_frame.columnconfigure(1, weight=1)
 
-        # --- Drop Zone & Queue Controls ---
-        drop_frame = ttk.Frame(self.root)
-        drop_frame.pack(fill="x", **pad)
-        if HAS_DND and is_wsl():
-            # WSLg does not bridge Explorer's file drops (OLE/CF_HDROP) into
-            # the Linux display — the red "no entry" circle comes from
-            # Explorer itself.  Point users at the intake paths that work.
-            drop_text = (
-                "Drag-and-drop from Windows Explorer is not bridged by WSLg —\n"
-                "use 'Add Files…', 'Paste Paths…' (or Ctrl+V), or Browse below"
-            )
-        elif HAS_DND:
-            drop_text = (
-                "Drag and drop .stl / .step / .3mf files here\n(or use 'Add Files…' below)"
-            )
-        else:
-            drop_text = ("Drag-and-drop unavailable — tkinterdnd2 is not installed\n"
-                         "(Use 'Add Files…' below, or click Install →)")
-        self.drop_label = ttk.Label(
-            drop_frame,
-            text=drop_text,
-            anchor="center",
-            relief="groove",
-            padding=14,
-        )
-        self.drop_label.pack(side="left", fill="x", expand=True)
-
-        if HAS_DND:
-            self.drop_label.drop_target_register(DND_FILES)
-            self.drop_label.dnd_bind("<<Drop>>", self._on_drop)
-        else:
-            self.install_btn = ttk.Button(
-                drop_frame, text="Install tkinterdnd2…",
-                command=self._install_tkinterdnd2,
-            )
-            self.install_btn.pack(side="left", padx=(8, 0))
-            ToolTip(self.install_btn,
-                    "Downloads and installs the tkinterdnd2 package from\n"
-                    "PyPI into this app's Python environment, so the drop\n"
-                    "zone above accepts files. Requires internet; the app\n"
-                    "must be restarted afterwards.")
-
+        # --- Queue Controls ---
         btn_bar = ttk.Frame(self.root)
         btn_bar.pack(fill="x", padx=8, pady=2)
         ttk.Button(btn_bar, text="Add Files…", command=self._add_files).pack(side="left", padx=(0, 6))
@@ -405,63 +317,6 @@ class STLToSTEPGui:
         except (OSError, ValueError, tk.TclError) as exc:
             self.status_var.set(f"Could not save window settings: {exc}")
 
-    # --- optional drag-and-drop support (tkinterdnd2) ---
-    def _install_tkinterdnd2(self):
-        """Confirm, then pip-install tkinterdnd2 into this app's Python."""
-        if not messagebox.askyesno(
-            "Install tkinterdnd2?",
-            "This will run:\n\n"
-            f"    \"{sys.executable}\" -m pip install tkinterdnd2\n\n"
-            "What happens if you agree:\n"
-            "  • Downloads the tkinterdnd2 package from PyPI\n"
-            "    (an internet connection is required)\n"
-            "  • Installs it into the Python environment running this GUI\n"
-            "  • Changes nothing else in that environment\n"
-            "  • Drag-and-drop only becomes available after you\n"
-            "    restart this application\n\n"
-            "Install now?",
-            icon="question",
-            default=messagebox.YES,
-        ):
-            return
-        self.install_btn.config(state="disabled")
-        self.status_var.set("Installing tkinterdnd2… (needs an internet connection)")
-        threading.Thread(target=self._pip_install_worker, daemon=True).start()
-
-    def _pip_install_worker(self):
-        try:
-            proc = subprocess.run(
-                [sys.executable, "-m", "pip", "install", "tkinterdnd2"],
-                capture_output=True, text=True, timeout=300,
-            )
-            ok = proc.returncode == 0
-            detail = (proc.stderr or proc.stdout or "").strip()
-        except subprocess.TimeoutExpired:
-            ok, detail = False, "pip timed out after 300 s — check your connection and retry."
-        except Exception as exc:  # noqa: BLE001 — surface anything to the user
-            ok, detail = False, f"{type(exc).__name__}: {exc}"
-        self.root.after(0, lambda: self._pip_install_done(ok, detail))
-
-    def _pip_install_done(self, ok, detail):
-        self.install_btn.config(state="normal")
-        if ok:
-            self.status_var.set("tkinterdnd2 installed — restart the GUI to enable drag-and-drop.")
-            if messagebox.askyesno(
-                "Install complete",
-                "tkinterdnd2 was installed successfully.\n\n"
-                "Drag-and-drop will be available after you restart this\n"
-                "application.\n\nExit now to restart?",
-                icon="information",
-                default=messagebox.YES,
-            ):
-                self.root.destroy()
-        else:
-            self.status_var.set("tkinterdnd2 install failed (see error).")
-            messagebox.showerror(
-                "Install failed",
-                "pip install tkinterdnd2 failed:\n\n" + (detail[-2000:] or "(no output)"),
-            )
-
     def _browse_cwd(self):
         d = filedialog.askdirectory(title="Select the folder containing main.py (repo root)")
         if d:
@@ -472,12 +327,9 @@ class STLToSTEPGui:
         if d:
             self.dest_var.set(d)
 
-    def _on_drop(self, event):
-        paths = parse_dnd_paths(event.data)
-        self._enqueue_paths(paths)
-
     def _add_files(self):
         paths = filedialog.askopenfilenames(
+            parent=self.root,
             title="Select Input File(s)",
             filetypes=[("Mesh/CAD inputs", "*.stl *.step *.stp *.3mf"),
                        ("STL files", "*.stl"),
@@ -485,7 +337,20 @@ class STLToSTEPGui:
                        ("3MF files", "*.3mf"),
                        ("All files", "*.*")],
         )
-        self._enqueue_paths(list(paths))
+        if not paths:
+            return
+        if isinstance(paths, str):
+            # Older Tk versions may return a single path or a Tcl list.
+            if Path(paths).is_file():
+                paths = (paths,)
+            else:
+                try:
+                    paths = self.root.tk.splitlist(paths)
+                except tk.TclError:
+                    paths = (paths,)
+        selected = [str(p) for p in paths if p]
+        if selected:
+            self._enqueue_paths(selected)
 
     def _on_ctrl_v(self, _event=None):
         """Ctrl+V outside a text field opens the paste-paths box, prefilled
@@ -678,7 +543,7 @@ class STLToSTEPGui:
     # -------------------------------------------------------------------------
     def _start_batch(self):
         if not self.files:
-            messagebox.showinfo("No Files", "Add or drop at least one file first.")
+            messagebox.showinfo("No Files", "Add at least one file first.")
             return
         dest = Path(self.dest_var.get().strip())
         if not dest:
@@ -905,7 +770,7 @@ class STLToSTEPGui:
 
 
 def main():
-    root = TkinterDnD.Tk() if HAS_DND else tk.Tk()
+    root = tk.Tk()
     app = STLToSTEPGui(root)
     # Persist column widths on the normal close path (window X button).
     root.protocol("WM_DELETE_WINDOW", lambda: (app._save_settings(), root.destroy()))
