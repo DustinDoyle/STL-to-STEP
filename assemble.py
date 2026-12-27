@@ -1158,6 +1158,168 @@ def _planar_through_hole_loops(faces, comp_fids, bbox, cyl_holes):
     return found
 
 
+def _arc_contour_solid(axis, low, high, poly, tol=0.005):
+    """Extrude a closed contour, replacing circular facet chains with arcs.
+
+    Return None when no circular chain is found or the analytic solid is
+    invalid, allowing the caller to retain the original polygonal prism.
+    """
+    import cadquery as cq
+
+    try:
+        p = np.asarray(poly, float)
+        n = len(p)
+        if n < 6:
+            return None
+        incoming = p - np.roll(p, 1, axis=0)
+        outgoing = np.roll(p, -1, axis=0) - p
+        l0 = np.linalg.norm(incoming, axis=1)
+        l1 = np.linalg.norm(outgoing, axis=1)
+        if np.any(l0 <= 1e-9):
+            return None
+        cross = incoming[:, 0] * outgoing[:, 1] - incoming[:, 1] * outgoing[:, 0]
+        dot = np.sum(incoming * outgoing, axis=1)
+        turn = np.degrees(np.arctan2(cross, dot))
+        ratio = np.maximum(l0, l1) / np.minimum(l0, l1)
+        smooth = (np.abs(turn) > 0.05) & (np.abs(turn) < 35.0) & (ratio < 3.0)
+
+        def linked(i, j):
+            return bool(smooth[i] and smooth[j] and turn[i] * turn[j] > 0)
+
+        start = next((i for i in range(n) if not linked((i - 1) % n, i)), None)
+        arcs = {}
+        if start is None:
+            fit = _fit_corner_circle(p)
+            if fit is None or fit[2] > tol:
+                return None
+            c, r, _ = fit
+            v = (p[0] - c) / np.linalg.norm(p[0] - c)
+            orient = 1.0 if _signed_poly_area_2d(p) > 0 else -1.0
+            w = orient * np.array([-v[1], v[0]])
+            segments = [
+                ("arc", [c + r * v, c + r * w, c - r * v]),
+                ("arc", [c - r * v, c - r * w, c + r * v]),
+            ]
+        else:
+            p = np.roll(p, -start, axis=0)
+            turn = np.roll(turn, -start)
+            smooth = np.roll(smooth, -start)
+
+            i = 0
+            while i < n:
+                j = i
+                if smooth[i]:
+                    while j + 1 < n and linked(j, j + 1):
+                        j += 1
+                chain = p[i:j + 1]
+                if len(chain) >= 4:
+                    fit = _fit_corner_circle(chain)
+                    if fit is not None and fit[2] <= tol:
+                        c, r, _ = fit
+                        typical = float(np.median(np.linalg.norm(
+                            np.diff(chain, axis=0), axis=1)))
+                        direction = np.sign(turn[i])
+
+                        def extends(end, neighbor):
+                            a, b = p[end % n], p[neighbor % n]
+                            length = float(np.linalg.norm(b - a))
+                            if length > 1.5 * typical or length < typical / 3.0:
+                                return False
+                            if abs(float(np.linalg.norm(b - c)) - r) > tol:
+                                return False
+                            # The added vertex must continue around the same
+                            # circle in the same direction.
+                            va, vb = a - c, b - c
+                            cr = va[0] * vb[1] - va[1] * vb[0]
+                            signed = cr if neighbor > end else -cr
+                            return bool(signed * direction > 0)
+
+                        left, right = i, j
+                        # Include the tangent junctions with adjacent straight
+                        # edges, which are not themselves smooth-chain vertices.
+                        if extends(i, i - 1):
+                            left -= 1
+                        if extends(j, j + 1):
+                            right += 1
+                        idx = np.arange(left, right + 1) % n
+                        chain = p[idx]
+                        refit = _fit_corner_circle(chain)
+                        if refit is not None and refit[2] <= tol:
+                            c, r, _ = refit
+                        else:
+                            left, right = i, j
+                            chain = p[i:j + 1]
+                            c, r, _ = fit
+                        angles = np.unwrap(np.arctan2(
+                            chain[:, 1] - c[1], chain[:, 0] - c[0]))
+                        span = float(angles[-1] - angles[0])
+                        if (abs(span) < np.radians(350.0)
+                                and np.all(np.diff(angles) * direction > 0)):
+                            amid = 0.5 * (angles[0] + angles[-1])
+                            mid = c + r * np.array([np.cos(amid), np.sin(amid)])
+                            arcs[left % n] = (
+                                right - left, [chain[0], mid, chain[-1]])
+                i = j + 1
+
+            if not arcs:
+                return None
+            segments = []
+            covered = set()
+            for begin, (count, _) in arcs.items():
+                for t in range(count):
+                    edge = (begin + t) % n
+                    if edge in covered:
+                        return None
+                    covered.add(edge)
+            # Start walking at an edge that is not inside an arc.
+            walk = next((k for k in range(n) if k not in covered), None)
+            if walk is None:
+                return None
+            done = 0
+            k = walk
+            while done < n:
+                if k in arcs:
+                    count, pts = arcs[k]
+                    segments.append(("arc", pts))
+                else:
+                    count = 1
+                    segments.append(("line", [p[k], p[(k + 1) % n]]))
+                k = (k + count) % n
+                done += count
+            if done != n:
+                return None
+
+        axes = [j for j in range(3) if j != axis]
+
+        def vec(q):
+            v = [0.0, 0.0, 0.0]
+            v[axis] = float(low)
+            v[axes[0]] = float(q[0])
+            v[axes[1]] = float(q[1])
+            return cq.Vector(*v)
+
+        edges = []
+        for kind, pts in segments:
+            if kind == "arc":
+                edges.append(cq.Edge.makeThreePointArc(*[vec(q) for q in pts]))
+            else:
+                edges.append(cq.Edge.makeLine(vec(pts[0]), vec(pts[1])))
+        wire = cq.Wire.assembleEdges(edges)
+        if not wire.IsClosed():
+            return None
+        face = cq.Face.makeFromWires(wire)
+        ext = [0.0, 0.0, 0.0]
+        ext[axis] = float(high - low)
+        solid = cq.Solid.extrudeLinear(face, cq.Vector(*ext))
+        if not solid.isValid() or len(solid.Solids()) != 1:
+            return None
+        if solid.Volume() < 0:
+            solid = cq.Solid(solid.wrapped.Reversed())
+        return solid
+    except Exception:
+        return None
+
+
 def build_planar_hole_tool(axis, lo_val, hi_val, pts_2d, eps=PRIM_EPS):
     """Build an extruded prismatic through-hole tool from a 2D closed polygon."""
     import cadquery as cq
@@ -3378,9 +3540,23 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     for axis, lo_val, hi_val, pts_2d in _planar_through_hole_loops(
             faces, comp_fids, bbox, classes.get("hole", [])):
         try:
-            tool = build_planar_hole_tool(axis, lo_val, hi_val, pts_2d)
-            base = base.cut(tool, tol=FUZZ_TOL)
-            base = _clean_fillet_cut_result(base)
+            tool = _arc_contour_solid(
+                axis, lo_val - PRIM_EPS, hi_val + PRIM_EPS, pts_2d)
+            cut = None
+            if tool is not None:
+                try:
+                    candidate = _clean_fillet_cut_result(
+                        base.copy().cut(tool, tol=FUZZ_TOL))
+                    if (len(candidate.Solids()) == 1 and candidate.isValid()
+                            and check_manifold(candidate) == 0
+                            and candidate.Volume() < base.Volume()):
+                        cut = candidate
+                except Exception:
+                    cut = None
+            if cut is None:
+                tool = build_planar_hole_tool(axis, lo_val, hi_val, pts_2d)
+                cut = _clean_fillet_cut_result(base.cut(tool, tol=FUZZ_TOL))
+            base = cut
             n_cut += 1
             n_planar_holes += 1
         except Exception as exc:
