@@ -700,6 +700,9 @@ source to run deviation checks — JSONs are not valid across source edits.
   8 plates). But full regeneration mutates 15 tracked .step fixtures —
   PRE-EXISTING (identical on base tree 9192da0; binary diffs): committed
   fixtures were generated from an older generator state. Not fixed tonight.
+  [CORRECTION 2026-12-27 evening: controlled regen experiment shows the
+  15-file diff is exactly one line per file — the STEP header FILE_NAME
+  write-timestamp only; geometry/STLs/manifest byte-identical. See §7 #19.]
   (5) Mystery fixtures/3mf/tetris_T__fine.3mf RESOLVED: tetris_T is an
   existing tracked fixture shape (make_fixtures.py:101); the .3mf is a
   derived export (Dec 27 03:27, Grok era); no test references it → left
@@ -973,10 +976,16 @@ source to run deviation checks — JSONs are not valid across source edits.
     resolves dicts there). Documented deficiency: fine's 3-cluster over-count
     + corner-vert span inflation (FILLETS.md §4 Q5 update); corner-sphere-
     aware exclusion remains the clean-fix candidate if it ever matters.
-    Related pre-existing drift (UNCHANGED, still Dustin's call):
-    `make_fixtures.py` regeneration mutates 15 tracked .step fixtures
-    (identical on 9192da0 — committed fixtures came from an older generator
-    state); if the generator is the source of truth, regenerate + commit once.
+    Related pre-existing drift RESOLVED 2026-12-27 evening (controlled
+    regen experiment): `make_fixtures.py` regeneration "mutates" 15 tracked
+    .step fixtures, but the diff is EXACTLY ONE LINE per file — the OCCT
+    STEP header `FILE_NAME(...,'<write-timestamp>',...)` (committed files
+    carry 2026-12-24T14:59:32, a fresh regen stamps today). Geometry is
+    bit-identical: volumes match to the last bit, all 45 STLs + manifest.json
+    regenerate byte-identically, and the full matrix passes on the regen tree
+    (75/0). NOT an older-generator-state issue; purely a header timestamp.
+    Cosmetic only — leave fixtures as committed, or normalize the FILE_NAME
+    line in the generator if byte-stable regen is ever wanted (Dustin's call).
 
 ## 8. Gotchas
 
