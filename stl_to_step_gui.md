@@ -45,10 +45,12 @@ Every config field also shows a hover tooltip explaining what it does.
 
 ## Settings persistence
 
-Batch-table column widths are saved to `gui_settings.json` next to this
-script when the window closes normally, and reloaded on the next open
-(stdlib `json`, no extra dependencies; the file is git-ignored). A
-missing or corrupt file simply falls back to the built-in defaults.
+Batch-table column widths and main-window position/size are saved to
+`gui_settings.json` next to this script when the window closes normally,
+and reloaded on the next open (stdlib `json`, no extra dependencies; the
+file is git-ignored). A missing or corrupt file simply falls back to the
+built-in defaults; saved window geometry is validated against the
+currently detected monitors before being restored.
 
 ## Status column ↔ exit codes
 

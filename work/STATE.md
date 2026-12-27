@@ -1,19 +1,22 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-27 evening (this session: matrix RE-BASELINE +
-Dustin's GUI DnD removal. §7 #19 RESOLVED by re-baselining the
-filleted_box_all expectations on Dustin's call ("pin current behavior,
+_**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
+current session handoff (verified baseline, ground rules, open items,
+gotchas). This file remains the full historical ledger._
+
+_Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
++ drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
+the filleted_box_all expectations on Dustin's call ("pin current behavior,
 note deficiencies"): c3ae43e's trim/refit recovery had improved the
 pipeline past the stale 2026-12-24 baseline — medium now recovers all 12
 true bands (4/4/4 per axis, h exact), fine 15 (3 duplicate clusters).
 test_fixtures.py pinned to {12,12,15} + recon-vol pins (medium 2250π
 closed form, fine measured 6989.6901) + per-level EXPECT_STL_CYL_H;
-matrix now 75 OK / 0 FAIL, pytest 34/34. Fine-level 3-cluster over-count
-documented as a deficiency (FILLETS.md §4 Q5 update; corner-sphere-aware
-exclusion remains the clean-fix candidate). Pulled Dustin's 4af2c58
-(GUI: drag-and-drop removed "for now", standard parented file dialog;
-paste-based intake unchanged; stl_to_step_gui.md updated to match).
-PUSHED.)_
+matrix 75 OK / 0 FAIL, pytest 34/34. make_fixtures regen "drift" RESOLVED:
+header FILE_NAME write-timestamp only, geometry byte-identical (§7 #19).
+Pulled Dustin's GUI commits 4af2c58 (DnD removed "for now"), 7aee3c8,
+7712136, 256cd0a, ed294f8 (window visibility/placement/persistence —
+his active iteration, pull before GUI work). All pushed; local == origin.)_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
