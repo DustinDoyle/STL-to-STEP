@@ -62,6 +62,56 @@ def parse_dnd_paths(raw: str) -> list[str]:
     return result
 
 
+class ToolTip:
+    """Hover tooltip (tkinter has no native one).
+
+    Shows `text` below the widget after `delay` ms; hides on mouse-leave
+    or click.  Bindings use add="+" so existing widget bindings survive.
+    """
+
+    def __init__(self, widget, text, delay=550):
+        self.widget = widget
+        self.text = text
+        self.delay = delay
+        self._after_id = None
+        self._tip = None
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+
+    def _schedule(self, _event=None):
+        self._cancel()
+        self._after_id = self.widget.after(self.delay, self._show)
+
+    def _cancel(self):
+        if self._after_id is not None:
+            self.widget.after_cancel(self._after_id)
+            self._after_id = None
+
+    def _show(self):
+        self._after_id = None
+        if self._tip is not None:
+            return
+        x = self.widget.winfo_rootx() + 10
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        tip = tk.Toplevel(self.widget)
+        tip.wm_overrideredirect(True)
+        try:
+            tip.wm_attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        tip.wm_geometry(f"+{x}+{y}")
+        ttk.Label(tip, text=self.text, relief="solid", borderwidth=1,
+                  padding=(6, 3), justify="left", wraplength=420).pack()
+        self._tip = tip
+
+    def _hide(self, _event=None):
+        self._cancel()
+        if self._tip is not None:
+            self._tip.destroy()
+            self._tip = None
+
+
 class STLToSTEPGui:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -85,31 +135,54 @@ class STLToSTEPGui:
 
         ttk.Label(cfg_frame, text="Command template:").grid(row=0, column=0, sticky="w", padx=6, pady=4)
         self.cmd_var = tk.StringVar(value=DEFAULT_CMD_TEMPLATE)
-        ttk.Entry(cfg_frame, textvariable=self.cmd_var).grid(row=0, column=1, columnspan=5, sticky="ew", padx=6, pady=4)
+        self.cmd_entry = ttk.Entry(cfg_frame, textvariable=self.cmd_var)
+        self.cmd_entry.grid(row=0, column=1, columnspan=5, sticky="ew", padx=6, pady=4)
+        ToolTip(self.cmd_entry,
+                "Command run once per queued file, from the Working dir.\n"
+                "Placeholders: {input} {output} {units} {tolerance} "
+                "{schema} {extra}\n"
+                "{units}/{tolerance}/{schema} are reserved: main.py accepts\n"
+                "and ignores them for now.")
 
-        ttk.Label(cfg_frame, text="Working dir:").grid(row=1, column=0, sticky="w", padx=6, pady=4)
-        self.cwd_var = tk.StringVar(value=str(Path.cwd()))
-        ttk.Entry(cfg_frame, textvariable=self.cwd_var).grid(row=1, column=1, columnspan=4, sticky="ew", padx=6, pady=4)
+        ttk.Label(cfg_frame, text="Working dir (main.py folder):").grid(row=1, column=0, sticky="w", padx=6, pady=4)
+        # Default to the folder this script lives in (= repo root, where
+        # main.py is), not wherever python happened to be launched from.
+        self.cwd_var = tk.StringVar(value=str(Path(__file__).resolve().parent))
+        self.cwd_entry = ttk.Entry(cfg_frame, textvariable=self.cwd_var)
+        self.cwd_entry.grid(row=1, column=1, columnspan=4, sticky="ew", padx=6, pady=4)
         ttk.Button(cfg_frame, text="Browse…", command=self._browse_cwd).grid(row=1, column=5, padx=6, pady=4)
+        ToolTip(self.cwd_entry,
+                "The folder the batch command runs in.\n"
+                "Point this at the cadrev repo folder — the one containing\n"
+                "main.py.  Defaults to this script's own folder.")
 
         # Optional flags
         ttk.Label(cfg_frame, text="Units:").grid(row=2, column=0, sticky="w", padx=6, pady=4)
         self.units_var = tk.StringVar(value="")
-        ttk.Entry(cfg_frame, textvariable=self.units_var, width=10).grid(row=2, column=1, sticky="w", padx=6, pady=4)
+        self.units_entry = ttk.Entry(cfg_frame, textvariable=self.units_var, width=10)
+        self.units_entry.grid(row=2, column=1, sticky="w", padx=6, pady=4)
+        ToolTip(self.units_entry, "Reserved: main.py accepts --units but ignores it for now.")
 
         ttk.Label(cfg_frame, text="Tolerance:").grid(row=2, column=2, sticky="e", padx=6, pady=4)
         self.tol_var = tk.StringVar(value="")
-        ttk.Entry(cfg_frame, textvariable=self.tol_var, width=10).grid(row=2, column=3, sticky="w", padx=6, pady=4)
+        self.tol_entry = ttk.Entry(cfg_frame, textvariable=self.tol_var, width=10)
+        self.tol_entry.grid(row=2, column=3, sticky="w", padx=6, pady=4)
+        ToolTip(self.tol_entry, "Reserved: main.py accepts --tolerance but ignores it for now.")
 
         ttk.Label(cfg_frame, text="STEP Schema:").grid(row=2, column=4, sticky="e", padx=6, pady=4)
         self.schema_var = tk.StringVar(value="")
-        ttk.Combobox(cfg_frame, textvariable=self.schema_var, values=["", "AP203", "AP214", "AP242"], width=10).grid(
-            row=2, column=5, sticky="w", padx=6, pady=4
-        )
+        self.schema_box = ttk.Combobox(cfg_frame, textvariable=self.schema_var,
+                                       values=["", "AP203", "AP214", "AP242"], width=10)
+        self.schema_box.grid(row=2, column=5, sticky="w", padx=6, pady=4)
+        ToolTip(self.schema_box, "Reserved: main.py accepts --schema but ignores it for now.")
 
         ttk.Label(cfg_frame, text="Extra args:").grid(row=3, column=0, sticky="w", padx=6, pady=4)
         self.extra_var = tk.StringVar(value="")
-        ttk.Entry(cfg_frame, textvariable=self.extra_var).grid(row=3, column=1, columnspan=5, sticky="ew", padx=6, pady=4)
+        self.extra_entry = ttk.Entry(cfg_frame, textvariable=self.extra_var)
+        self.extra_entry.grid(row=3, column=1, columnspan=5, sticky="ew", padx=6, pady=4)
+        ToolTip(self.extra_entry,
+                "Free text appended to every command (or substituted for\n"
+                "{extra} when the template uses it).  e.g. --min-fam 20")
 
         cfg_frame.columnconfigure(1, weight=1)
         cfg_frame.columnconfigure(3, weight=1)
@@ -119,19 +192,31 @@ class STLToSTEPGui:
         out_frame.pack(fill="x", **pad)
 
         ttk.Label(out_frame, text="Destination folder:").grid(row=0, column=0, sticky="w", padx=6, pady=4)
-        self.dest_var = tk.StringVar(value=str(Path.cwd() / "output_step"))
-        ttk.Entry(out_frame, textvariable=self.dest_var).grid(row=0, column=1, sticky="ew", padx=6, pady=4)
+        # Defaults next to the script (deterministic), like Working dir.
+        self.dest_var = tk.StringVar(value=str(Path(__file__).resolve().parent / "output_step"))
+        self.dest_entry = ttk.Entry(out_frame, textvariable=self.dest_var)
+        self.dest_entry.grid(row=0, column=1, sticky="ew", padx=6, pady=4)
         ttk.Button(out_frame, text="Browse…", command=self._browse_dest).grid(row=0, column=2, padx=6, pady=4)
+        ToolTip(self.dest_entry,
+                "Folder the converted .step files and the batch reports\n"
+                "(csv/json/md) are written to.  Defaults to <repo>/output_step.")
 
         ttk.Label(out_frame, text="If file exists:").grid(row=0, column=3, sticky="e", padx=6, pady=4)
         self.collision_var = tk.StringVar(value="Ask")
-        ttk.Combobox(
+        self.collision_box = ttk.Combobox(
             out_frame,
             textvariable=self.collision_var,
             values=["Ask", "Auto-increment", "Overwrite", "Skip"],
             state="readonly",
             width=15,
-        ).grid(row=0, column=4, padx=6, pady=4)
+        )
+        self.collision_box.grid(row=0, column=4, padx=6, pady=4)
+        ToolTip(self.collision_box,
+                "What to do when the output .step already exists:\n"
+                "Ask = prompt per file\n"
+                "Auto-increment = name_001.step, name_002.step, …\n"
+                "Overwrite = replace existing\n"
+                "Skip = leave that file unprocessed")
 
         out_frame.columnconfigure(1, weight=1)
 
@@ -181,16 +266,22 @@ class STLToSTEPGui:
         self.tree = ttk.Treeview(table_frame, columns=cols, show="headings", selectmode="extended")
         headings = {
             "file": ("Input File", 230),
-            "status": ("Status", 95),
-            "time_s": ("Time (s)", 75),
-            "in_kb": ("In (KB)", 75),
-            "out_kb": ("Out (KB)", 75),
-            "exit": ("Exit", 55),
-            "note": ("Output / Error Snippet", 320),
+            # status/time/in/out/exit are deliberately narrow so the
+            # error-snippet column starts wide enough to read at the
+            # default window width (Dustin 2026-12-27); only "note"
+            # stretches when the window is resized.
+            "status": ("Status", 75),
+            "time_s": ("Time (s)", 60),
+            "in_kb": ("In (KB)", 60),
+            "out_kb": ("Out (KB)", 60),
+            "exit": ("Exit", 40),
+            "note": ("Output / Error Snippet", 400),
         }
         for col, (label, width) in headings.items():
             self.tree.heading(col, text=label)
-            self.tree.column(col, width=width, anchor="w" if col in ("file", "note") else "center")
+            self.tree.column(col, width=width,
+                             anchor="w" if col in ("file", "note") else "center",
+                             stretch=(col == "note"))
 
         y_scroll = ttk.Scrollbar(table_frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=y_scroll.set)
@@ -201,12 +292,12 @@ class STLToSTEPGui:
     # UI Handlers
     # -------------------------------------------------------------------------
     def _browse_cwd(self):
-        d = filedialog.askdirectory(title="Select Working Directory (STL-to-STEP repo)")
+        d = filedialog.askdirectory(title="Select the folder containing main.py (repo root)")
         if d:
             self.cwd_var.set(d)
 
     def _browse_dest(self):
-        d = filedialog.askdirectory(title="Select Output Destination Folder")
+        d = filedialog.askdirectory(title="Select output folder for .step files and reports")
         if d:
             self.dest_var.set(d)
 

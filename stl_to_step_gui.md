@@ -1,0 +1,71 @@
+# stl_to_step_gui.py — batch GUI for the cadrev pipeline
+
+Tkinter batch front-end for `main.py` (mesh/STEP → reconstructed STEP).
+Target platform Windows 11; runs anywhere Python + Tk run.
+
+## Running
+
+Activate the venv, then from the repo root:
+
+```
+python stl_to_step_gui.py
+```
+
+Optional native drag-and-drop: `pip install tkinterdnd2`. Without it the
+drop zone explains how to install and the **Add Files…** button still
+works (standard file selection).
+
+## UI areas
+
+| Area | What it does |
+| :--- | :--- |
+| **Command template** | Command run once per queued file, from the Working dir. Placeholders: `{input}` `{output}` `{units}` `{tolerance}` `{schema}` `{extra}`. `{units}`/`{tolerance}`/`{schema}` are reserved — `main.py` accepts and ignores them for now. |
+| **Working dir (main.py folder)** | The folder the command runs in. Point it at the cadrev repo folder — the one containing `main.py`. Defaults to *this script's own folder*, so launching from anywhere works. |
+| **Units / Tolerance / STEP Schema** | Feed the reserved placeholders above; currently no-ops. |
+| **Extra args** | Free text appended to every command (or substituted for `{extra}` when the template uses it). E.g. `--min-fam 20`. |
+| **Destination folder** | Where converted `.step` files and the batch reports are written. Defaults to `<repo>/output_step`. |
+| **If file exists** | Collision policy: Ask (prompt per file) / Auto-increment (`name_001.step`, …) / Overwrite / Skip. |
+| **Queue table** | One row per queued file: Input File, Status, Time (s), In (KB), Out (KB), Exit, Output/Error Snippet. Status/time/in/out/exit are deliberately narrow so the snippet column starts wide; only the snippet column stretches when the window is resized. |
+| **Hover tooltips** | Every config field has one (tkinter has no native tooltip; a small hover helper lives in this file). |
+
+Every config field also shows a hover tooltip explaining what it does.
+
+## Status column ↔ exit codes
+
+`main.py` exit codes (defined at the top of `main.py`, one place to
+change): **0** OK · **1** ERROR (crash/unreadable) · **2** DECLINED
+(pipeline ran, 0 reconstructable solids) · **3** USAGE (bad args/
+extension). The GUI maps exit 0 → `OK`, any nonzero → `ERROR`; a
+DECLINED (2) therefore shows as ERROR with the pipeline's own
+`DECLINED: …` line in the snippet column.
+
+## Reports
+
+Each batch writes three files to the destination folder, stamped
+`conversion_report_<YYYYmmdd_HHMMSS>`: `.csv` (full stderr snippet per
+file), `.json` (machine-readable), `.md` (table). The on-screen snippet
+is truncated to 240 chars; the CSV keeps the full text.
+
+## 3MF / STEP inputs
+
+The file picker accepts `.stl` `.step` `.stp` `.3mf`. `.3mf` is read by
+`io3mf.py` (stdlib reader: units scaled to mm, item transforms applied,
+winding kept outward) and fed through the same mesh pipeline; STEP goes
+through the B-Rep face path. Honest DECLINED (exit 2) on inputs with no
+reconstructable features is expected pipeline behavior, not a crash.
+
+## Future (Dustin, 2026-12-27 — not started)
+
+- **Options window** (more options to be added later)
+- **Dark mode**
+- `.3mf` → `.stl` conversion *mode* (STATE 7 #16; the reader exists)
+- Possibly: distinct Status for DECLINED (exit 2) vs ERROR
+
+## Troubleshooting
+
+- `python: can't open file '...main.py'` → Working dir doesn't point at
+  the repo root (the folder containing `main.py`).
+- Drop zone says to install `tkinterdnd2` → drag-and-drop unavailable;
+  use **Add Files…**.
+- Rows stuck at `Queued` → a batch is already running (Run button is
+  disabled until it finishes or is cancelled).

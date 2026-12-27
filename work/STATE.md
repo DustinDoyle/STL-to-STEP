@@ -67,7 +67,8 @@ accepted intermediate step.
 - Entry point (GUI backend): `.venv/bin/python main.py INPUT OUTPUT`,
   INPUT = .stl/.step/.stp/.3mf, OUTPUT = .step path. Exit codes 0 OK /
   1 ERROR / 2 DECLINED / 3 USAGE, defined at main.py top (one place to
-  change). Reserved no-op flags: --units/--tolerance/--schema.
+  change). Flags: --min-fam N (omitted: 20 below 20k input tris, else
+  50; STEP → 50); reserved no-op: --units/--tolerance/--schema.
 
 ## 3. Architecture / data flow
 
@@ -184,6 +185,18 @@ source to run deviation checks — JSONs are not valid across source edits.
 
 ## 6. Current status (verified)
 
+- 2026-12-27: GUI wiring complete + Dustin's GUI polish landed.
+  main.py entry point live (exit codes 0/1/2/3 at top of file;
+  --min-fam + density heuristic, §7 #17 RESOLVED); io3mf.py 3MF reader
+  verified against Dustin's real fixtures (4_Squares → 4 solids
+  748656.07 mm³, Funnel Cake → 1 solid 279820.49 mm³);
+  stl_io.count_triangles added; GUI: shlex posix=True fix, filetypes
+  accept .step/.stp/.3mf, batch-table widths retuned (status/time/
+  in/out/exit narrow 75/60/60/60/40, error-snippet 400 + stretch-only),
+  Working-dir label/default → script folder (deterministic), hover
+  tooltips on every config field; GUI doc created (stl_to_step_gui.md).
+  tests/test_pipeline.py 14/14 GREEN twice (pre-rebase and post-rebase
+  onto upstream a7b6554). PUSHED 2026-12-27 per Dustin's request.
 - 2026-12-26/27: seed-floor fix cf81620 (Dustin) pulled and VERIFIED:
   full fixture matrix GREEN 76 OK / 0 FAIL, 183 s wall TF_WORKERS=8;
   fcyl-fine detects the rim torus (EXPECT_PRIMS fcyl = (0,1) all levels).
@@ -765,12 +778,26 @@ source to run deviation checks — JSONs are not valid across source edits.
     the GUI per his instruction. Dustin's own WIP in work/ (3MF_TO_STL_
     DESIGN_BRIEF.md, STL_IO_3MF_INTEGRATION_PROPOSAL.md,
     stl_io_3mf_patch.md, convert_3mf.py, test_3mf.py) committed as-is.
-17. **min_fam policy at the entry point (2026-12-27):** test_fixtures
-    passes per-level min_fam (coarse 20, medium/fine 50); main.py uses
-    hinge's documented default 50, so sparse coarse meshes (e.g.
-    cyl_R10_H30__coarse, family support 26) DECLINE with exit 2.
-    Dustin's call whether main.py should density-scale min_fam (cf81620
-    seed precedent) or take it as a flag; harness stays authoritative.
+17. **min_fam policy at the entry point (2026-12-27): RESOLVED**
+    (Dustin's design). main.py takes `--min-fam N` (explicit value
+    wins; <1 → exit 3); when omitted, a density heuristic picks
+    20 below 20k input triangles, else 50 — mirroring the harness's
+    per-level policy (STL_MIN_FAM coarse=20) so coarse meshes work
+    from the CLI without the harness. STL/3MF counts come from the new
+    stl_io.count_triangles (binary header validated by exact size,
+    ASCII facet-line stream count); STEP always defaults to 50 (a
+    B-Rep face count is not a tessellation density; §2 documents 50
+    for STEP sources). NOTE: every current fixture is <20k tris (max
+    8.5k), so today the heuristic resolves to 20 for all STL/3MF
+    inputs; spot-checks (plate_holes/twobody_cyl/cube/cyl medium+fine)
+    give patch counts identical to the harness's 50 — families are
+    either >>50 or <<20 members, so the gate value doesn't bite on the
+    current corpus. Harness stays authoritative for its own matrix.
+18. **GUI future features (Dustin 2026-12-27, NOT started):** options
+    window, dark mode, more options TBD — tracked in
+    stl_to_step_gui.md §Future. Candidate alongside: distinct Status for
+    DECLINED (exit 2) vs ERROR (GUI currently maps every nonzero exit to
+    ERROR).
 
 ## 8. Gotchas
 
