@@ -232,14 +232,19 @@ def detect_mesh_spheres(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=6,
     # Identify curved faces whose local neighborhood normals are doubly curved
     # (rejects planes AND cylinders/cones whose local normal variation is 1D).
     curved = []
+    fallback_curved = []
+    fallback_dot_tol = min(5e-4, max(1e-9, 0.25 / max(n_faces, 1)))
     for f in range(n_faces):
         nbs = adj[f]
         if len(nbs) < 2:
             continue
-        dots = N[nbs] @ N[f]
-        if float(dots.min()) >= 0.9995:
-            continue
-        curved.append(f)
+        min_dot = float((N[nbs] @ N[f]).min())
+        if min_dot < 0.9995:
+            curved.append(f)
+        elif not curved and min_dot < 1.0 - fallback_dot_tol:
+            fallback_curved.append(f)
+    if not curved:
+        curved = fallback_curved
     if not curved:
         return []
 
@@ -612,25 +617,30 @@ def _axis_candidates(P, Nn, limit=2):
 
 
 def _circle_fit_2d(rho, z):
-    """Kasa circle fit in the (rho, z) profile -> (R, z0, r) or None."""
-    A = np.column_stack([rho, z, np.ones_like(rho)])
-    b = rho * rho + z * z
+    """Centered Kasa circle fit in the (rho, z) profile -> (R, z0, r) or None."""
+    rm = float(np.mean(rho))
+    zm = float(np.mean(z))
+    dr = rho - rm
+    dz = z - zm
+    A = np.column_stack([dr, dz, np.ones_like(dr)])
+    b = dr * dr + dz * dz
     try:
         sol, *_ = np.linalg.lstsq(A, b, rcond=None)
     except np.linalg.LinAlgError:
         return None
-    R = float(sol[0] / 2.0)
-    z0 = float(sol[1] / 2.0)
-    r2 = float(sol[2] + R * R + z0 * z0)
+    dR = float(sol[0] / 2.0)
+    dz0 = float(sol[1] / 2.0)
+    r2 = float(sol[2] + dR * dR + dz0 * dz0)
     if not np.isfinite(r2) or r2 <= 1e-16:
         return None
-    return R, z0, float(np.sqrt(r2))
+    return rm + dR, zm + dz0, float(np.sqrt(r2))
 
 
 def _refine_torus(P, c, a, R, r, iters=30):
     """Damped Gauss-Newton fit of (center, axis, R, r) to mesh vertices.
 
     Parameters: 3 center shifts, 2 axis tilts in the tangent plane, R, r.
+    Uses the exact analytic Jacobian and scale-invariant damping/convergence.
     """
     c = np.asarray(c, float).copy()
     a = np.asarray(a, float).copy()
@@ -638,32 +648,37 @@ def _refine_torus(P, c, a, R, r, iters=30):
     R = float(R)
     r = float(abs(r))
     lam = 1e-3
-    scale = max(1.0, float(np.linalg.norm(P.max(axis=0) - P.min(axis=0))))
-    eps = 1e-6 * scale
+    scale = max(float(np.linalg.norm(P.max(axis=0) - P.min(axis=0))),
+                abs(R) + abs(r), 1e-9)
+    neg_ones = -np.ones(len(P))
     for _ in range(iters):
-        f = _torus_residual(P, c, a, R, r)
+        d = P - c
+        z = d @ a
+        perp = d - np.outer(z, a)
+        rho = np.linalg.norm(perp, axis=1)
+        rho_safe = np.maximum(rho, 1e-15)
+        u_r = perp / rho_safe[:, None]
+        q = np.sqrt((rho - R) ** 2 + z ** 2)
+        q_safe = np.maximum(q, 1e-15)
+        f = q - r
+        alpha = (rho - R) / q_safe
+        beta = z / q_safe
+        df_dc = -(alpha[:, None] * u_r + beta[:, None] * a[None, :])
         e1, e2 = _perp_basis(a)
-        cols = []
-        for k in range(3):
-            dc = np.zeros(3)
-            dc[k] = eps
-            cols.append((_torus_residual(P, c + dc, a, R, r)
-                         - _torus_residual(P, c - dc, a, R, r)) / (2.0 * eps))
-        for e in (e1, e2):
-            ap = a + eps * e
-            ap /= np.linalg.norm(ap)
-            am = a - eps * e
-            am /= np.linalg.norm(am)
-            cols.append((_torus_residual(P, c, ap, R, r)
-                         - _torus_residual(P, c, am, R, r)) / (2.0 * eps))
-        cols.append((_torus_residual(P, c, a, R + eps, r)
-                     - _torus_residual(P, c, a, R - eps, r)) / (2.0 * eps))
-        cols.append(-np.ones(len(P)))
-        J = np.column_stack(cols)
+        fac = (z * R) / q_safe
+        J = np.column_stack([
+            df_dc,
+            fac * (u_r @ e1),
+            fac * (u_r @ e2),
+            -alpha,
+            neg_ones,
+        ])
         H = J.T @ J
         g = J.T @ f
+        hdiag = np.abs(np.diag(H))
+        dfloor = 1e-12 * max(float(hdiag.max()), 1e-30)
         try:
-            step = np.linalg.solve(H + lam * np.diag(np.abs(np.diag(H)) + 1e-12), -g)
+            step = np.linalg.solve(H + lam * np.diag(np.maximum(hdiag, dfloor)), -g)
         except np.linalg.LinAlgError:
             break
         if not np.all(np.isfinite(step)):
@@ -682,7 +697,13 @@ def _refine_torus(P, c, a, R, r, iters=30):
         if np.sum(f2 ** 2) <= np.sum(f ** 2) * (1.0 + 1e-12):
             c, a, R, r = c2, a2, R2, r2
             lam = max(lam / 3.0, 1e-12)
-            if float(np.linalg.norm(step)) <= 1e-11 * scale:
+            snorm = float(np.sqrt(
+                np.sum((step[:3] / scale) ** 2)
+                + step[3] ** 2 + step[4] ** 2
+                + (step[5] / scale) ** 2
+                + (step[6] / scale) ** 2
+            ))
+            if snorm <= 1e-11:
                 break
         else:
             lam *= 5.0
@@ -876,33 +897,92 @@ def detect_mesh_tori(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=8,
     claimed = np.zeros(n_faces, dtype=bool)
     found = []
 
+    def _smooth_angular_rings(seed, target_cos=(0.90, 0.80), max_faces=4000,
+                              max_depth=128, edge_cos=0.90):
+        n0 = N[seed]
+        seen = {int(seed)}
+        q = deque([(int(seed), 0)])
+        rings = []
+        ti = 0
+        min_c = 1.0
+        cur_depth = 0
+        while q and len(seen) < max_faces and ti < len(target_cos):
+            u, d = q.popleft()
+            if d > cur_depth:
+                cur_depth = d
+                if min_c <= target_cos[ti]:
+                    rings.append(sorted(seen))
+                    while ti < len(target_cos) and min_c <= target_cos[ti]:
+                        ti += 1
+                    if ti >= len(target_cos):
+                        break
+            if d >= max_depth:
+                continue
+            nu = N[u]
+            for v in adj[u]:
+                if v not in seen and not sph[v]:
+                    if float(np.dot(nu, N[v])) < edge_cos:
+                        continue
+                    seen.add(v)
+                    cc = float(np.dot(n0, N[v]))
+                    if cc < min_c:
+                        min_c = cc
+                    q.append((v, d + 1))
+        if not rings and len(seen) >= 6:
+            rings.append(sorted(seen))
+        return rings
+
+    def _fit_ring(ring, best, require_valid=False):
+        if len(ring) > 300:
+            step = len(ring) / 300.0
+            ring = [ring[int(i * step)] for i in range(300)]
+        rv = np.unique(tri_vids[ring].ravel())
+        if len(rv) < 6:
+            return best
+        P = vxyz[rv]
+        for cax, a0 in _axis_candidates(C[ring], N[ring]):
+            dd = P - cax
+            z = dd @ a0
+            rho = np.linalg.norm(dd - np.outer(z, a0), axis=1)
+            cf = _circle_fit_2d(rho, z)
+            if cf is None:
+                continue
+            R0, z0, r0 = cf
+            center0 = cax + z0 * a0
+            c1, a1, R1, r1, rms1, _ = _refine_torus(P, center0, a0, R0, r0, iters=25)
+            if r1 <= 1e-8 or not np.isfinite(rms1):
+                continue
+            valid = (R1 > 0.0 and R1 / r1 >= 0.05)
+            if require_valid and not valid:
+                continue
+            rel1 = rms1 / r1
+            if best is None:
+                best = (rel1, c1, a1, R1, r1)
+            else:
+                prev_valid = (best[3] > 0.0 and best[3] / best[4] >= 0.05)
+                if (valid and not prev_valid) or (valid == prev_valid and rel1 < best[0]):
+                    best = (rel1, c1, a1, R1, r1)
+        return best
+
+    ang_max_faces = min(25000, max(4000, n_faces // 35))
     for s in seeds:
         if claimed[s] or sph[s]:
             continue
         best = None
+        d6_min_cos = 0.0
         for depth in (2, 3, 4, 6):
             ring = [f for f in _k_ring(s, adj, depth=depth) if not sph[f]]
             if len(ring) < 6:
                 continue
-            rv = np.unique(tri_vids[ring].ravel())
-            if len(rv) < 6:
-                continue
-            P = vxyz[rv]
-            for cax, a0 in _axis_candidates(C[ring], N[ring]):
-                dd = P - cax
-                z = dd @ a0
-                rho = np.linalg.norm(dd - np.outer(z, a0), axis=1)
-                cf = _circle_fit_2d(rho, z)
-                if cf is None:
-                    continue
-                R0, z0, r0 = cf
-                center0 = cax + z0 * a0
-                c1, a1, R1, r1, rms1, _ = _refine_torus(P, center0, a0, R0, r0, iters=25)
-                if r1 <= 1e-8 or not np.isfinite(rms1):
-                    continue
-                rel1 = rms1 / r1
-                if best is None or rel1 < best[0]:
-                    best = (rel1, c1, a1, R1, r1)
+            if depth == 6:
+                d6_min_cos = float((N[ring] @ N[s]).min())
+            best = _fit_ring(ring, best)
+        if d6_min_cos > 0.94 and (
+            best is None or best[0] > max_rel_resid
+            or best[3] <= 0.0 or best[3] / best[4] < 0.05
+        ):
+            for ring in _smooth_angular_rings(s, max_faces=ang_max_faces):
+                best = _fit_ring(ring, best, require_valid=True)
         if best is None or best[0] > max(20.0 * max_rel_resid, 2e-2):
             continue
         _, c, a, R, r = best
