@@ -1,36 +1,30 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-26/27 (this session: (1) Pulled+verified cf81620 —
-Dustin's density-scaled fallback-seed fix for primitives.py (both detectors).
-Full fixture matrix GREEN 76 OK / 0 FAIL, 183 s wall TF_WORKERS=8
-(/tmp/opencode/suite_cf81620.log); fcyl-fine now detects the rim torus,
-EXPECT_PRIMS fcyl pinned (0,1) all levels. Handoff doc §12 Resolution
-appended with the full mechanism + verification. (2) Dustin-approved
-synthetic mixed-density probe program COMPLETE. Risk #1 (dense-region
-miss) empirically CONFIRMED: every mixing variant missed the dense body
-(T4 1M-alone, T5/T6 mixed-1M, T7 500k → 0 tori); mechanism = downstream
-fit degeneracy + final residual gate (fallback DID fire: 838,502 T4 seeds
-≥ floor — suppression ruled out; seed-gate frac = 1.0 @250k yet detection
-fails → miss is downstream of seeding). NEW: at ~200k faces detection flips
-on ABSOLUTE geometry scale, not BLAS (R15/r7.5 detects 100%, R10/r5 → 0,
-both BLAS modes) — the dense-miss boundary is a numerical cliff chaotic in
-(face count × scale × face ordering), not a face-count threshold; no seed-
-stage fix can chase it. Risk #2 (sphere prefilter) CONFIRMED mechanistically
-+ empirically: hard threshold at n_u≈180-200 (dots.min()≥0.9995 →
-early return [] before seeding/fallback; S1 400×200: 0 faces pass).
-(3) stl_to_step_gui.py (509-line tkinter GUI wrapper; appeared 2026-12-26
-22:03, authorship unknown) COMMITTED per Dustin's instruction 2026-12-27 —
-byte-identical, sanity-checked only (py_compile OK, no secrets/abs paths).
-Its DEFAULT_CMD_TEMPLATE references a nonexistent root main.py — placeholder
-for the owner to fill; do not modify without Dustin. Then PULLED 4 upstream
-perf commits (5eb5db2..cc3c9df:
-primitives.py shared-mesh dedup + detect_primitives, hinge.adjacency
-packed-edge vectorization, planes.py cKDTree clustering + cached OCCT face
-geometry) — clean merge e973b5f, no conflicts; post-merge re-verification
-GREEN 76/0, ~143 s wall (vs 183 s pre-merge). PUSHED 2026-12-27 with
-Dustin's go-ahead: local main == origin/main == 1dfd8b9, tree clean.
-All probe evidence in /tmp/opencode/probe_*.log — EPHEMERAL; durable copy
-= handoff §12.)_
+_Last updated: 2026-12-27 night→morning (this session: overnight
+verification of Grok's 4 incoming commits + PUSH. Pulled Grok's commits
+ede9eda..a9e02ce via `git pull --rebase origin main` — all authored as
+DustinDoyle (Grok operated under Dustin's GitHub account); 6 local commits
+rebased cleanly on top. pytest 34/34 green on the rebased tree. Full
+matrix: 73 OK / 2 FAIL — both filleted_box_all failures are PRE-EXISTING,
+bisected to c3ae43e (Dustin's own "Recover contaminated fillet clusters"
+commit, already on origin/main; reproduces identically on a pristine
+9192da0 worktree) → not caused by Grok or local commits; the "matrix
+GREEN 76/0" claim is stale as of c3ae43e (§7 #19; second wave changed the
+signature but did not fix it). Grok's 8 synthetic plates: 0/8 via the STEP
+path (0 cylinder patches — known limitation §7 #8, "by design"); STL/mesh
+path: 5/8 pre-second-wave (matching Grok's documented failure set exactly),
+8/8 post-second-wave (9aac80d fixes the last 3 — pockets/steps/fillets now
+cut, volumes = manifest EXACT). Plates regenerate byte-identically from
+make_synthetic_plates.py; left untouched. make_fixtures.py regeneration
+mutates 15 tracked .step fixtures — PRE-EXISTING (identical on 9192da0:
+committed fixtures came from an older generator state). Mystery
+fixtures/3mf/tetris_T__fine.3mf RESOLVED (derived export of a tracked
+fixture shape; deliberately left untracked). .3mf E2E re-verified
+post-rebase (4_Squares rc=0, 708450.92 mm³; Funnel Cake rc=4 pre-existing).
+A SECOND WAVE of 4 more upstream commits (c94d19a..9aac80d, assemble.py
++1128 / hinge.py +156, also DustinDoyle, 15:47–16:10) arrived mid-session:
+second clean rebase, pytest 34/34, matrix STILL 73/2 (§7 #19), plates now
+8/8 via STL. PUSHED local main → origin/main with Dustin's authorization.)_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
@@ -660,6 +654,70 @@ source to run deviation checks — JSONs are not valid across source edits.
   review. Note: out/5-10_arc..._fine_detail.assembled.step (13:27) still
   carries the 0.0816 mm³ arc-fine sliver = F2, i.e. it predates 42d9470's
   cleanup — stale staging artifact, not current-tree behaviour.
+- **2026-12-27 night→morning — Grok's 4 commits verified, matrix
+  regression bisected, plates dispositioned, PUSHED (Dustin-authorized).**
+  (1) Pulled Grok's incoming commits ede9eda (analytic rounded corners +
+  loft seam alignment), 6b54245 (faster rounded-corner validation), 31609a2
+  (synthetic plate fixtures + blind conical recess recovery), a9e02ce
+  (filleted/slot/pocket plates) — ALL authored as DustinDoyle (pushed
+  09:04–09:29): Grok operated under Dustin's GitHub account.
+  `git pull --rebase origin main` rebased the 6 local commits cleanly, no
+  conflicts; pytest 34/34 green on the rebased tree. (2) Full matrix
+  (TF_WORKERS=8): 73 OK / 2 FAIL — filleted_box_all__medium (patches=10
+  want 2, recon vol 5497.7864) + __fine (patches=14 want 2, 6007.9425).
+  `git bisect run` (probe: /tmp/opencode/bisect_probe.sh) → FIRST BAD
+  COMMIT c3ae43e "Recover contaminated fillet clusters by trimming and
+  refitting" (Dustin's commit, hinge.py +91/−2; already on origin/main);
+  reproduces identically on a pristine 9192da0 worktree → NOT a Grok or
+  local-commit artifact. The "matrix GREEN 76/0" claims (§6 2026-12-26
+  evening entry + old header) are stale as of c3ae43e. Pipeline tuning is
+  Dustin's domain → logged as §7 #19, not fixed. (3) Grok's 8 synthetic
+  plates (fixtures/synthetic_plates/): STEP path 0/8 pass — 5× rc=2
+  DECLINED (mixed_fillets, mixed_holes, pocket_step, slot_hole,
+  stepped_notched; classifier reports 0 cylinder patches on the plate STEP
+  → "no hole features → additive" → 0 solids → no output) + 3× rc=4
+  FIDELITY_FAILED (blind_cone, mitered_rounds, varied_fillets); identical
+  on Grok's exact tree (a9e02ce worktree) → NOT a local-commit artifact.
+  This is exactly §7 #8's known limitation (tessellated-family detector
+  sees 0 cylinder patches in STEP by design), not a new problem. STL/mesh
+  path: pre-second-wave 5/8 pass — the 3 rc=4 failures match Grok's own
+  §6 entries precisely (pocket_step +2400.0000 exactly = uncut pocket;
+  stepped_notched +14000.0000 exactly = bounding box; varied_fillets
+  undetected top-edge fillets). POST-second-wave (9aac80d): 8/8 pass —
+  the wave fixes all 3 (pocket_step vol=68393.6284 = manifest EXACT;
+  stepped_notched 54711.9470 = bbox−14000, i.e. notch/steps now cut;
+  varied_fillets 90338.9366 = manifest EXACT). All 8 __fine.stl watertight;
+  make_synthetic_plates.py regenerates every committed plate fixture
+  byte-identically (worktree git-status clean after regeneration) →
+  committed fixtures are genuine generator output. DISPOSITION: plates +
+  manifest left untouched; test_fixtures.py matrix iterates only
+  doc["shapes"], so plates are outside matrix scope — they document known
+  pipeline limitations (STEP hole detection = §7 #8; STL-path feature gaps
+  = FILLETS.md §3 / Dustin's call). (4) make_fixtures.py (Grok's 9-line
+  change preserving the synthetic_plates manifest section): VERIFIED —
+  regeneration preserves the section (manifest keeps all 4 top-level keys,
+  8 plates). But full regeneration mutates 15 tracked .step fixtures —
+  PRE-EXISTING (identical on base tree 9192da0; binary diffs): committed
+  fixtures were generated from an older generator state. Not fixed tonight.
+  (5) Mystery fixtures/3mf/tetris_T__fine.3mf RESOLVED: tetris_T is an
+  existing tracked fixture shape (make_fixtures.py:101); the .3mf is a
+  derived export (Dec 27 03:27, Grok era); no test references it → left
+  untracked on purpose (do not git-add). (6) .3mf E2E re-verified
+  post-rebase: 4_Squares rc=0 (4 solids, 708450.92 mm³, per-body fidelity
+  PASS); Funnel Cake rc=4 (pre-existing fidelity gate 7b2ec5a,
+  deterministic 279820.4881 mm³). (7) A SECOND WAVE of 4 upstream commits
+  arrived mid-session (c94d19a non-rectangular outer contours, c250f9e
+  blind pockets, 37b8d23 thin perimeter fillets, 9aac80d analytic arc
+  chains; assemble.py +1128 / hinge.py +156, also authored DustinDoyle,
+  15:47–16:10) — second clean rebase, pytest 34/34 green, full matrix
+  STILL 73 OK / 2 FAIL with the same filleted_box_all medium/fine
+  failures but a CHANGED signature (medium patches 10→12, recon vol
+  5497.7864→7068.5825; fine 14→15, 6007.9425→6989.6901) — the wave
+  shifted this fixture's behavior without fixing it (§7 #19). (8) PUSHED
+  local main → origin/main (Dustin authorized "push + pull to GitHub",
+  superseding the converter's local-only rule): 7 rebased commits + this
+  state update; remote verified. Worktrees wt_base/wt_grok/wt_seed removed
+  after use.
 
 ## 7. Open items / next steps
 
@@ -900,6 +958,23 @@ source to run deviation checks — JSONs are not valid across source edits.
     stl_to_step_gui.md §Future. Candidate alongside: distinct Status for
     DECLINED (exit 2) vs ERROR (GUI currently maps every nonzero exit to
     ERROR).
+19. **filleted_box_all matrix regression — bisected 2026-12-27 night to
+    c3ae43e (Dustin, "Recover contaminated fillet clusters by trimming and
+    refitting", hinge.py +91/−2; already on origin/main).** Matrix is
+    73 OK / 2 FAIL since that commit: filleted_box_all__medium (patches=10
+    want 2, recon vol 5497.7864) + __fine (patches=14 want 2, 6007.9425);
+    reproduces identically on a pristine 9192da0 worktree, so NOT a Grok or
+    local-commit artifact — do not wait for it to self-heal. The second-wave
+    upstream commits (c94d19a..9aac80d, arrived 15:47–16:10) SHIFTED the
+    failure signature (medium patches 10→12, recon vol
+    5497.7864→7068.5825; fine 14→15, 6007.9425→6989.6901) but did not fix
+    it. Dustin's call:
+    accept the new counts as the baseline (update EXPECT_RECON_VOL / patch
+    expectations in test_fixtures.py — his file) or tune the trim/refit
+    recovery in hinge.py. Related pre-existing drift: `make_fixtures.py`
+    regeneration mutates 15 tracked .step fixtures (identical on 9192da0 —
+    committed fixtures came from an older generator state); if the generator
+    is the source of truth, regenerate + commit once (Dustin's call).
 
 ## 8. Gotchas
 

@@ -157,3 +157,37 @@ Dustin should decide whether it belongs in `fixtures/` (+ manifest) or not.
   exports verified watertight via trimesh)
 - float32-trap probe: `/tmp/opencode/probe_float32_trap.py`;
   version probe: `/tmp/opencode/probe_versions.sh`
+
+---
+
+## Addendum (2026-12-27 night→morning): Grok-commit verification + push
+
+Dustin authorized "push + pull to GitHub" before sleep; this addendum covers
+the overnight verification pass and the push it led to.
+
+- **Grok's incoming commits** pulled via `git pull --rebase`; ALL authored as
+  DustinDoyle — Grok operated under Dustin's GitHub account. TWO waves:
+  ede9eda..a9e02ce (morning) and c94d19a..9aac80d (15:47–16:10, arrived
+  mid-session: non-rectangular outer contours, blind pockets, thin perimeter
+  fillets, analytic arc chains; assemble.py +1128 / hinge.py +156). Both
+  rebases clean; pytest 34/34 green on the final rebased tree.
+- **Matrix regression bisected:** full matrix is 73 OK / 2 FAIL — both
+  `filleted_box_all` failures are PRE-EXISTING, first-bad-commit `c3ae43e`
+  (Dustin's own trim/refit recovery, already on origin/main); reproduces
+  identically on a pristine `9192da0` worktree. Not caused by Grok or the
+  local commits. The second wave SHIFTED the failure signature (medium
+  patches 10→12, recon vol 5497.79→7068.58; fine 14→15, 6007.94→6989.69)
+  but did not fix it. Logged as STATE §7 #19 for Dustin's morning call.
+- **Grok's 8 synthetic plates:** 0/8 pass via the STEP path (0 cylinder
+  patches — the known §7 #8 limitation, "by design"). STL/mesh path: 5/8
+  pre-second-wave with exactly Grok's documented failure set (pocket_step,
+  stepped_notched, varied_fillets); POST-second-wave (9aac80d) 8/8 pass —
+  the wave cuts the pockets/steps/fillets correctly (volumes = manifest
+  EXACT). Plates regenerate byte-identically from
+  `make_synthetic_plates.py`; fixtures/ + manifest left untouched.
+- **Mystery `fixtures/3mf/tetris_T__fine.3mf` resolved:** derived export of
+  the tracked `tetris_T` fixture shape; deliberately left untracked.
+- **`.3mf` E2E re-verified post-rebase:** 4_Squares rc=0 (4 solids,
+  708450.92 mm³); Funnel Cake rc=4 (pre-existing fidelity gate).
+- **Pushed** local main → origin/main (7 rebased commits + state update);
+  remote verified. Bisect worktrees removed.
