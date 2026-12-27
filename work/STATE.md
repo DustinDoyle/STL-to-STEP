@@ -810,7 +810,16 @@ source to run deviation checks — JSONs are not valid across source edits.
   parallel session). COMMITTED 2026-12-27 per Dustin's explicit go-ahead,
   byte-identical. Its DEFAULT_CMD_TEMPLATE ('python main.py ...') is a
   placeholder — there is NO main.py at the repo root; do not wire it up,
-  modify, or delete it without Dustin's say-so.
+  modify, or delete it without Dustin's say-so. UPDATE 2026-12-27:
+  Dustin directed "edit stl_to_step_gui and make it work with this
+  project" but asked whether design briefs exist; NONE do (searched all
+  files) → per his instruction, edits are ON HOLD until he submits the
+  brief. GUI contract as-committed (read-only review): expects root
+  main.py with 2 positional args {input} {output}; placeholders
+  {units}/{tolerance}/{schema}/{extra} unmapped; GUI owns output naming
+  (dest/{stem}.step); exit 0 = OK; subprocess cwd = GUI "Working dir"
+  field. Also 2026-12-27: Dustin said docs commit 8a5ee72 NOT to be
+  pushed yet — it sits unpushed on local main.
 
 ## 9. Overnight continuation protocol (2026-12-25)
 
