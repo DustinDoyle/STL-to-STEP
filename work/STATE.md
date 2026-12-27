@@ -18,9 +18,12 @@ both BLAS modes) — the dense-miss boundary is a numerical cliff chaotic in
 stage fix can chase it. Risk #2 (sphere prefilter) CONFIRMED mechanistically
 + empirically: hard threshold at n_u≈180-200 (dots.min()≥0.9995 →
 early return [] before seeding/fallback; S1 400×200: 0 faces pass).
-(3) NOTED: untracked stl_to_step_gui.py at repo root (509-line tkinter GUI,
-2026-12-26 22:03) — authorship unknown, left untouched/uncommitted for
-Dustin. Then PULLED 4 upstream perf commits (5eb5db2..cc3c9df:
+(3) stl_to_step_gui.py (509-line tkinter GUI wrapper; appeared 2026-12-26
+22:03, authorship unknown) COMMITTED per Dustin's instruction 2026-12-27 —
+byte-identical, sanity-checked only (py_compile OK, no secrets/abs paths).
+Its DEFAULT_CMD_TEMPLATE references a nonexistent root main.py — placeholder
+for the owner to fill; do not modify without Dustin. Then PULLED 4 upstream
+perf commits (5eb5db2..cc3c9df:
 primitives.py shared-mesh dedup + detect_primitives, hinge.adjacency
 packed-edge vectorization, planes.py cKDTree clustering + cached OCCT face
 geometry) — clean merge e973b5f, no conflicts; post-merge re-verification
@@ -802,10 +805,12 @@ source to run deviation checks — JSONs are not valid across source edits.
   n_u≈180-200 — denser sphere meshes early-return [] BEFORE seeding.
   Consequence: do not quote a single "safe face count"; a dense body failing
   on a real part is a fit/refine-stage issue (Dustin's file).
-- **Untracked stl_to_step_gui.py at repo root** (509-line tkinter GUI,
-  2026-12-26 22:03, authorship unknown — likely Dustin or a parallel
-  session). Left untouched and UNCOMMITTED; do not delete or commit it
-  without Dustin's say-so.
+- **stl_to_step_gui.py at repo root** (509-line tkinter GUI wrapper;
+  appeared 2026-12-26 22:03, authorship unknown — likely Dustin or a
+  parallel session). COMMITTED 2026-12-27 per Dustin's explicit go-ahead,
+  byte-identical. Its DEFAULT_CMD_TEMPLATE ('python main.py ...') is a
+  placeholder — there is NO main.py at the repo root; do not wire it up,
+  modify, or delete it without Dustin's say-so.
 
 ## 9. Overnight continuation protocol (2026-12-25)
 
