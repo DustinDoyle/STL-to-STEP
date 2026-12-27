@@ -278,3 +278,176 @@ def recover_rotated_patches(pt_list, T, N, comp_fids, tori=None):
             emitted += 1
             if emitted >= 4:
                 return
+
+
+def _refine_cap_center(T, axis, origin):
+    """Center a candidate axis on the circular rim of a planar end cap."""
+    T = np.asarray(T, float)
+    pts = T.reshape(-1, 3)
+    diag = float(np.linalg.norm(np.ptp(pts, axis=0)))
+    tol = max(1e-4, diag * 2e-5)
+    cross = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    area = np.linalg.norm(cross, axis=1)
+    mask = (area > 0) & (np.abs(cross @ axis) > area * (1.0 - 1e-6))
+    if not np.any(mask):
+        return origin
+    levels = (T[mask].mean(axis=1) - origin) @ axis
+    weights = area[mask]
+    # Group coplanar caps by rounding, then collect the largest group.
+    keys = np.round(levels / tol).astype(np.int64)
+    unique, inverse = np.unique(keys, return_inverse=True)
+    sums = np.bincount(inverse.reshape(-1), weights=weights)
+    level = float(np.median(levels[inverse.reshape(-1) == int(np.argmax(sums))]))
+    cap = T[mask][np.abs(levels - level) <= tol]
+    V = np.unique(cap.reshape(-1, 3), axis=0)
+    if len(V) < 8:
+        return origin
+    e1, e2 = hinge.perp_basis(axis)
+    P = np.column_stack([(V - origin) @ e1, (V - origin) @ e2])
+    radii = np.linalg.norm(P, axis=1)
+    outer = P[np.abs(radii - radii.max()) <= max(tol * 10, diag * 0.001)]
+    if len(outer) < 8:
+        return origin
+    A = np.column_stack([2.0 * outer, np.ones(len(outer))])
+    sol, _, rank, _ = np.linalg.lstsq(A, np.sum(outer * outer, axis=1), rcond=None)
+    if rank < 3:
+        return origin
+    c = sol[:2]
+    r2 = float(sol[2] + np.dot(c, c))
+    if r2 <= 0:
+        return origin
+    residual = np.max(np.abs(np.linalg.norm(outer - c, axis=1) - np.sqrt(r2)))
+    if residual > tol or np.linalg.norm(c) > max(0.01, diag * 0.005):
+        return origin
+    return origin + c[0] * e1 + c[1] * e2
+
+
+def revolution_axes(T):
+    """Candidate (direction, point) revolution axes independent of cylinders.
+
+    A closed solid of revolution has its center of mass on the axis, and the
+    axis is one of its principal axes of inertia.
+    """
+    import trimesh
+
+    T = np.asarray(T, float)
+    if len(T) < 12:
+        return []
+    pts = T.reshape(-1, 3)
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    diag = float(np.linalg.norm(hi - lo))
+    if diag <= 0:
+        return []
+    center = (lo + hi) / 2.0
+    Q = (T - center) / diag
+    out = []
+
+    def add(direction, point):
+        a = _unit(direction)
+        point = np.asarray(point, float)
+        if not np.all(np.isfinite(a)) or not np.all(np.isfinite(point)):
+            return
+        if np.linalg.norm(a) == 0:
+            return
+        k = int(np.argmax(np.abs(a)))
+        if abs(a[k]) > 1.0 - 1e-10:
+            a = np.eye(3)[k]
+        elif a[k] < 0:
+            a = -a
+        # Use the point on the axis closest to the bounding-box center.
+        point = _refine_cap_center(T, a, point)
+        point = point + float(np.dot(center - point, a)) * a
+        for b, q in out:
+            if (abs(float(np.dot(a, b))) > 1.0 - 1e-10
+                    and np.linalg.norm(point - q) <= max(1e-4, diag * 1e-5)):
+                return
+        out.append((a, point))
+
+    try:
+        vertices, inverse = np.unique(Q.reshape(-1, 3), axis=0, return_inverse=True)
+        mesh = trimesh.Trimesh(vertices=vertices, faces=inverse.reshape(-1, 3),
+                               process=False)
+        volume = float(mesh.volume)
+        if abs(volume) > 1e-12:
+            origin = np.asarray(mesh.center_mass, float)
+            inertia = np.asarray(mesh.moment_inertia, float) * np.sign(volume)
+            ev, vec = np.linalg.eigh(inertia)
+            scale = max(float(np.max(np.abs(ev))), 1e-30)
+            if np.all(np.isfinite(ev)) and np.all(np.isfinite(origin)):
+                world = center + origin * diag
+                # Tessellation can shift the center of mass slightly. Fit
+                # the source vertices when the whole mesh lies on a sphere.
+                A = np.column_stack([2.0 * vertices, np.ones(len(vertices))])
+                sol, _, rank, _ = np.linalg.lstsq(
+                    A, np.sum(vertices * vertices, axis=1), rcond=None)
+                spherical = False
+                if rank == 4:
+                    c = sol[:3]
+                    r2 = float(sol[3] + np.dot(c, c))
+                    if r2 > 0:
+                        residual = np.abs(np.linalg.norm(vertices - c, axis=1)
+                                          - np.sqrt(r2))
+                        if float(residual.max()) <= max(2e-5, 1e-4 / diag):
+                            world = center + c * diag
+                            spherical = True
+                if spherical or (ev[-1] - ev[0]) / scale < 1e-5:
+                    # Spheres and other isotropic bodies: prefer world axes.
+                    for k in (2, 0, 1):
+                        add(np.eye(3)[k], world)
+                order = sorted(range(3), key=lambda k: abs(
+                    ev[(k + 1) % 3] - ev[(k + 2) % 3]))
+                for k in order:
+                    add(vec[:, k], world)
+    except (ValueError, ZeroDivisionError, np.linalg.LinAlgError):
+        pass
+
+    # Every normal of a surface of revolution intersects its axis. Solve
+    # this linear condition in Plucker coordinates as an additional estimate.
+    cross = np.cross(Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0])
+    area = np.linalg.norm(cross, axis=1)
+    good = area > 1e-14
+    if np.count_nonzero(good) >= 12:
+        N = cross[good] / area[good, None]
+        C = Q[good].mean(axis=1)
+        A = np.column_stack([np.cross(C, N), N])
+        w = area[good]
+        _, vec = np.linalg.eigh((A * w[:, None]).T @ A)
+        a = vec[:3, 0]
+        m = vec[3:, 0]
+        norm = float(np.linalg.norm(a))
+        if norm > 1e-6:
+            a, m = a / norm, m / norm
+            add(a, center + np.cross(a, m) * diag)
+    return out[:5]
+
+
+def is_rotationally_symmetric(T, axis, origin):
+    """Check that rotating surface samples about an axis preserves the mesh."""
+    import fidelity
+
+    T = np.asarray(T, dtype=float)
+    if len(T) < 12:
+        return False
+    a = _unit(axis)
+    o = np.asarray(origin, float)
+    pts = T.reshape(-1, 3)
+    diag = float(np.linalg.norm(np.ptp(pts, axis=0)))
+    if diag <= 0 or np.linalg.norm(a) == 0:
+        return False
+    try:
+        body = fidelity._body(*fidelity._mesh(T))
+    except ValueError:
+        return False
+    samples = T.mean(axis=1)
+    if len(samples) > 300:
+        samples = samples[np.linspace(0, len(samples) - 1, 300).astype(int)]
+    limit = max(fidelity.MIN_DEVIATION_ABS, 0.01 * diag)
+    for degrees in (73.0, 151.0):
+        angle = np.radians(degrees)
+        q = samples - o
+        rotated = (q * np.cos(angle) + np.cross(a, q) * np.sin(angle)
+                   + (q @ a)[:, None] * a * (1.0 - np.cos(angle)))
+        distance = fidelity._distances(rotated + o, body)
+        if not np.all(np.isfinite(distance)) or float(distance.max()) > limit:
+            return False
+    return True

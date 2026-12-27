@@ -156,3 +156,120 @@ def test_rotated_funnel_cli(tmp_path):
     surfaces = _assert_valid(solid, np.asarray(loaded.triangles, float))
     assert surfaces == Counter({"PLANE": 5, "CYLINDER": 13, "CONE": 2, "TORUS": 2})
     assert solid.Volume() == pytest.approx(364405.312, rel=1e-4)
+
+
+def _full_sphere(radius, center=(0, 0, 0)):
+    return cq.Solid.makeSphere(radius, cq.Vector(*center),
+                               angleDegrees1=-90, angleDegrees2=90)
+
+
+def _export_shape(shape, tmp_path, name):
+    path = tmp_path / f"{name}.stl"
+    cq.exporters.export(shape, str(path), tolerance=0.03, angularTolerance=0.15)
+    mesh = trimesh.load(str(path), force="mesh")
+    return path, np.asarray(mesh.triangles, float)
+
+
+def _run_cli(shape, tmp_path, name):
+    import main
+
+    path, T = _export_shape(shape, tmp_path, name)
+    output = tmp_path / f"{name}.step"
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = main.run(str(path), str(output))
+    assert code == main.EXIT_OK
+    solids = cq.importers.importStep(str(output)).solids().vals()
+    for solid in solids:
+        assert solid.isValid()
+        assert check_manifold(solid) == 0
+    assert sum(s.Volume() for s in solids) == pytest.approx(shape.Volume(), rel=1e-4)
+    return solids, T
+
+
+def test_axis_aligned_solid_cli(tmp_path):
+    shape = _revolved(_PROFILES["solid"])
+    solids, T = _run_cli(shape, tmp_path, "axis_solid")
+    assert len(solids) == 1
+    assert _assert_valid(solids[0], T) == Counter(
+        {"PLANE": 2, "CYLINDER": 2, "TORUS": 1, "CONE": 1})
+
+
+def _cone_torus():
+    return _revolved([
+        (0, 0), (10, 0), (18, 10),
+        ("arc", (18, 16), (12, 20)),
+        (5, 28), (0, 28),
+    ])
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("cone_torus", {"PLANE": 2, "CONE": 2, "TORUS": 1}),
+    ("hemisphere", {"PLANE": 1, "SPHERE": 1}),
+    ("full_sphere", {"SPHERE": 1}),
+])
+def test_cylinder_free_revolved_profiles(kind, expected, tmp_path):
+    import revolved_loops
+
+    if kind == "cone_torus":
+        shape = _cone_torus()
+    elif kind == "hemisphere":
+        shape = cq.Solid.makeSphere(12)
+    else:
+        shape = _full_sphere(12)
+    if kind == "hemisphere":
+        # The hemisphere must also survive STEP export and reloading.
+        solids, T = _run_cli(shape, tmp_path, kind)
+        assert len(solids) == 1
+        solid = solids[0]
+    else:
+        _, T = _export_shape(shape, tmp_path, kind)
+        solid, _ = revolved_loops.recover_revolved(T)
+    assert solid is not None
+    assert _assert_valid(solid, T) == Counter(expected)
+    assert solid.Volume() == pytest.approx(shape.Volume(), rel=1e-4)
+
+
+@pytest.mark.parametrize("kind", ["hollow_sphere", "cylindrical", "spherical"])
+def test_closed_internal_cavities(kind, tmp_path):
+    import fidelity
+    import revolved_loops
+
+    if kind == "hollow_sphere":
+        shape = _full_sphere(12).cut(_full_sphere(7))
+    elif kind == "cylindrical":
+        shape = cq.Solid.makeCylinder(15, 30).cut(
+            cq.Solid.makeCylinder(5, 14, cq.Vector(0, 0, 8)))
+    else:
+        outer = _revolved([(0, 0), (15, 0), (15, 12), (10, 20), (10, 30), (0, 30)])
+        shape = outer.cut(_full_sphere(4, (0, 0, 10)))
+    if kind == "hollow_sphere":
+        solids, T = _run_cli(shape, tmp_path, kind)
+        assert len(solids) == 1
+        solid = solids[0]
+    else:
+        path, T = _export_shape(shape, tmp_path, kind)
+        solid = revolved_loops.build_multi_loop(T)
+        assert solid is not None
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert fidelity.check(str(path), [solid])
+    _assert_valid(solid, T)
+    assert len(solid.Shells()) == 2
+    assert solid.Volume() == pytest.approx(shape.Volume(), rel=1e-4)
+
+
+def test_coaxial_nested_loops(tmp_path):
+    import revolved_loops
+
+    inner = _cone_torus()
+    outer = _revolved([(24, 0), (28, 0), (34, 10), (28, 28), (24, 28)])
+    shape = cq.Compound.makeCompound([inner, outer])
+    _, T = _export_shape(shape, tmp_path, "nested")
+    shells = revolved_loops.split_shells(T)
+    assert len(revolved_loops.cavity_groups(shells)) == 2
+    result = revolved_loops.build_multi_loop(T)
+    assert result is not None
+    solids = result.Solids()
+    assert len(solids) == 2
+    assert all(s.isValid() and check_manifold(s) == 0 for s in solids)
+    assert sum(s.Volume() for s in solids) == pytest.approx(
+        inner.Volume() + outer.Volume(), rel=1e-4)

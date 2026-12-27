@@ -253,6 +253,49 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True):
                             print("main: accepted rotated revolved fallback")
                 except Exception as exc:
                     print(f"main: rotated revolved fallback skipped: {exc}")
+            if not faithful and decision and ext in (".stl", ".3mf"):
+                try:
+                    import fidelity
+                    import revolved_axes
+
+                    bodies = fidelity._load_input(work)
+                    grouped = fidelity._group_cavities(bodies)
+                    has_cavities = len(grouped) < len(bodies)
+                    fallback = os.path.join(td, "axis_revolved_fallback.step")
+                    if has_cavities:
+                        print("main: trying revolved assembly for internal cavities")
+                        import assemble
+                        assemble.assemble_main(route_jsons, out_path=fallback)
+                    elif decision.get("route") == "reconstruct" and len(bodies) == 1:
+                        body = bodies[0]
+                        T = body["v"][body["f"]]
+                        symmetric = any(
+                            revolved_axes.is_rotationally_symmetric(T, a, o)
+                            for a, o in revolved_axes.revolution_axes(T))
+                        # The rotated fallback above already ran the same
+                        # assembly for meshes with an oblique axis.
+                        patches = reconstruct.load_patches(route_jsons)
+                        axes = [p["axis"] for p in patches
+                                if p.get("type") in ("cylinder", "torus", "cone")
+                                and "axis" in p]
+                        rotated = any(not revolved_axes.is_axis_aligned(a)
+                                      for a in axes)
+                        if symmetric and not rotated:
+                            print("main: additive result failed fidelity; "
+                                  "trying revolved assembly")
+                            import assemble
+                            assemble.assemble_main(route_jsons, out_path=fallback)
+                    if os.path.isfile(fallback):
+                        alt = cq.importers.importStep(fallback).solids().vals()
+                        if alt and fidelity.check(work, alt):
+                            import shutil
+                            shutil.copyfile(fallback, out_path)
+                            solids = alt
+                            vol = sum(s.Volume() for s in solids)
+                            faithful = True
+                            print("main: accepted revolved fallback")
+                except Exception as exc:
+                    print(f"main: revolved fallback skipped: {exc}")
             if not faithful:
                 print(f"RESULT: FIDELITY_FAILED exit={EXIT_FIDELITY} in={in_path} "
                       f"out={out_path} solids={len(solids)} volume={vol:.4f} "

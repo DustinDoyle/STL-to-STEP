@@ -258,7 +258,26 @@ def _vertex_arc(verts, pts, tol, diag):
     return fit
 
 
-def _segment(path, groups, vertex_rz, tol, diag, preserve_caps=False):
+def _short_initial_arc(verts, pts, tol):
+    # Whether an arc prefix is too short to fit but may still grow.
+    v = np.diff(pts, axis=0)
+    turns = np.arctan2(v[:-1, 0] * v[1:, 1] - v[:-1, 1] * v[1:, 0],
+                       np.sum(v[:-1] * v[1:], axis=1))
+    eps = np.radians(0.05)
+    if not (np.all(turns > -eps) or np.all(turns < eps)):
+        return False
+    if np.max(np.abs(turns)) > np.radians(45.0):
+        return False
+    if len(verts) < 4:
+        return True
+    if abs(float(np.sum(turns))) >= np.radians(5.0):
+        return False
+    fit, residual = _circle(verts)
+    return fit is not None and residual <= tol
+
+
+def _segment(path, groups, vertex_rz, tol, diag, preserve_caps=False,
+             extended=False):
     """Find a minimal sequence of lines and arcs fitted to source vertices."""
     n = len(path) - 1
     gv = [vertex_rz[g].reshape(-1, 2) for g in groups]
@@ -324,7 +343,10 @@ def _segment(path, groups, vertex_rz, tol, diag, preserve_caps=False):
                 ):
                     fit = None
                 if fit is None:
-                    arc_ok = False
+                    # Near a sphere's equator or pole, the first few chords
+                    # may turn by less than the minimum arc angle.
+                    if not (extended and _short_initial_arc(verts, pts, tol)):
+                        arc_ok = False
                 else:
                     update(i, j, fit, 1.1)
             if not line_ok and not arc_ok:
@@ -436,14 +458,50 @@ def _split_planar_caps(path, triangles, p, groups, vertex_rz, tol):
     return np.asarray(out), new_groups
 
 
-def _fit_analytic(path, triangles, vertex_rz, tiers, diag, preserve_caps=False):
+def _fit_analytic(path, triangles, vertex_rz, tiers, diag, preserve_caps=False,
+                  extended=False):
     # Section points lie on tessellation chords. Source vertices lie on the
     # original analytic surfaces and are used to recover the exact profile.
     tol = max(1e-4, diag * 2e-5)
+    if extended:
+        # Full spheres and tori are single circular profiles. Fit them
+        # directly instead of running the general segmentation search.
+        verts = np.unique(vertex_rz[triangles].reshape(-1, 2), axis=0)
+        circle, residual = _circle(verts)
+        closed_path = bool(np.linalg.norm(path[0] - path[-1]) <= 1e-9
+                           and path[0, 0] > tol)
+        if circle is not None and residual <= tol and len(path) >= 8:
+            c, radius = circle["center"], circle["radius"]
+            samples = np.vstack([path, 0.5 * (path[:-1] + path[1:])])
+            chord = max(tol * 3.0, diag * 0.005)
+            if np.max(np.abs(np.linalg.norm(samples - c, axis=1) - radius)) <= chord:
+                v = np.diff(path, axis=0)
+                turns = np.arctan2(v[:-1, 0] * v[1:, 1] - v[:-1, 1] * v[1:, 0],
+                                   np.sum(v[:-1] * v[1:], axis=1))
+                eps = np.radians(0.05)
+                consistent = np.all(turns > -eps) or np.all(turns < eps)
+                direction = 1.0 if np.sum(turns) > 0 else -1.0
+                if consistent and closed_path and c[0] - radius > tol:
+                    a = c + np.array([radius, 0.0])
+                    b = c - np.array([radius, 0.0])
+                    m1 = c + np.array([0.0, direction * radius])
+                    m2 = c - np.array([0.0, direction * radius])
+                    return [("arc", a, m1, b), ("arc", b, m2, a.copy())]
+                if (consistent and not closed_path and abs(c[0]) <= tol
+                        and abs(path[0, 0]) <= tol and abs(path[-1, 0]) <= tol):
+                    c = np.array([0.0, c[1]])
+                    start = np.array([0.0, c[1] + np.sign(path[0, 1] - c[1]) * radius])
+                    end = np.array([0.0, c[1] + np.sign(path[-1, 1] - c[1]) * radius])
+                    if np.linalg.norm(start - end) > radius:
+                        return [("arc", start, c + np.array([radius, 0.0]), end)]
     p, groups = _simplify(path, triangles, tol)
     if preserve_caps:
         p, groups = _split_planar_caps(path, triangles, p, groups, vertex_rz, tol)
-    segments = _segment(p, groups, vertex_rz, tol, diag, preserve_caps=preserve_caps)
+    if extended:
+        segments = _segment(p, groups, vertex_rz, tol, diag,
+                            preserve_caps=preserve_caps, extended=True)
+    else:
+        segments = _segment(p, groups, vertex_rz, tol, diag, preserve_caps=preserve_caps)
     if preserve_caps:
         for seg in segments:
             v = vertex_rz[seg["triangles"]].reshape(-1, 2)
@@ -563,16 +621,78 @@ def is_coaxial(feature, axis, origin, angular_tol=1e-6, offset_tol=1e-3):
                 and offset < offset_tol)
 
 
-def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False):
+def _spherical_segment(solid):
+    """Rebuild a simple spherical cap or zone as an elementary sphere."""
+    import cadquery as cq
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+    faces = solid.Faces()
+    curved = [f for f in faces if f.geomType() == "REVOLUTION"]
+    planes = [f for f in faces if f.geomType() == "PLANE"]
+    if len(curved) != 1 or not 2 <= len(faces) <= 3 or len(planes) != len(faces) - 1:
+        return solid
+    f = curved[0]
+    try:
+        ad = BRepAdaptor_Surface(f.wrapped)
+        rev = ad.AxeOfRevolution()
+        circle = ad.BasisCurve().Circle()
+        center = np.array(circle.Location().Coord(), float)
+        axis = _unit(rev.Direction().Coord())
+        loc = np.array(rev.Location().Coord(), float)
+        projected = loc + np.dot(center - loc, axis) * axis
+        radius = float(circle.Radius())
+        tol = max(1e-4, radius * 1e-4)
+        if np.linalg.norm(center - projected) > tol:
+            return solid
+        center = projected
+        for plane in planes:
+            n = plane.normalAt()
+            if abs(abs(float(np.dot(axis, n.toTuple()))) - 1.0) > 1e-6:
+                return solid
+        angles = []
+        for vertex in f.Vertices():
+            d = np.array(vertex.toTuple(), float) - center
+            length = float(np.linalg.norm(d))
+            if length <= 0:
+                return solid
+            angles.append(float(np.degrees(np.arcsin(
+                np.clip(np.dot(d, axis) / length, -1.0, 1.0)))))
+        if len(angles) < 2 or max(angles) - min(angles) <= 1e-6:
+            return solid
+        candidate = cq.Solid.makeSphere(
+            radius, cq.Vector(*center), cq.Vector(*axis),
+            min(angles), max(angles))
+        volume = float(solid.Volume())
+        if (candidate.isValid() and len(candidate.Solids()) == 1
+                and abs(candidate.Volume() - volume) <= max(1e-6, volume * 1e-5)
+                and abs(candidate.Area() - solid.Area()) <= max(
+                    1e-5, solid.Area() * 1e-5)):
+            if (candidate.Center() - solid.Center()).Length <= tol:
+                return candidate
+    except Exception:
+        pass
+    return solid
+
+
+def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=None):
     """Build a revolved base from source triangles, excluding cut holes.
 
     Returns None unless a clean meridional profile can be recovered.
     """
     import cadquery as cq
 
-    largest = max(tiers, key=lambda t: float(t["radius"]))
-    axis = _unit(largest["axis"])
-    origin = np.asarray(largest["point"], float)
+    extended = axis is not None
+    if extended:
+        # An explicit (direction, point) permits profiles without any
+        # cylindrical tier, such as cones, spheres and tori.
+        origin = np.asarray(axis[1], float)
+        axis = _unit(axis[0])
+    else:
+        if not tiers:
+            return None
+        largest = max(tiers, key=lambda t: float(t["radius"]))
+        axis = _unit(largest["axis"])
+        origin = np.asarray(largest["point"], float)
     e1, e2 = perp_basis(axis)
     pts = T.reshape(-1, 3)
     diag = float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0)))
@@ -599,6 +719,7 @@ def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False):
     vertex_rz = np.stack([radial, axial], axis=-1)
 
     profiles = []
+    failed = 0
     # Irrational-looking offsets avoid aligning the section with mesh vertices.
     for k in range(16):
         angle = 0.137 + k * 2.0 * np.pi / 16.0
@@ -608,10 +729,19 @@ def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False):
                            allow_closed=True)
         if ordered is None:
             continue
-        profile = _fit_analytic(ordered[0], ordered[1], vertex_rz,
-                                list(tiers) + coaxial, diag,
-                                preserve_caps=preserve_caps)
+        if extended:
+            profile = _fit_analytic(ordered[0], ordered[1], vertex_rz,
+                                    list(tiers) + coaxial, diag,
+                                    preserve_caps=preserve_caps, extended=True)
+        else:
+            profile = _fit_analytic(ordered[0], ordered[1], vertex_rz,
+                                    list(tiers) + coaxial, diag,
+                                    preserve_caps=preserve_caps)
         if not profile:
+            if extended:
+                failed += 1
+                if failed >= 3 and not profiles:
+                    return None
             continue
         profiles.append((profile, u))
         if len(profiles) >= 3:
@@ -696,6 +826,8 @@ def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False):
         moved = cq.Solid(BRepBuilderAPI_Transform(canonical.wrapped, tr, True).Shape())
         if moved.isValid() and len(moved.Solids()) == 1 and moved.Volume() > 0:
             solid = moved
+    if extended and any(f.geomType() == "REVOLUTION" for f in solid.Faces()):
+        solid = _spherical_segment(solid)
     return solid
 
 

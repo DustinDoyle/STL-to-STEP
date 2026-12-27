@@ -184,6 +184,21 @@ source to run deviation checks — JSONs are not valid across source edits.
 
 ## 6. Current status (verified)
 
+- 2026-12-27: Extended revolved recovery to axis-aligned solids after an
+  additive fidelity failure, cylinder-free profiles (cones, spheres, spherical
+  caps), sealed internal cavities, and separate coaxial loops (main.py,
+  assemble.py, revolved.py, revolved_axes.py, revolved_loops.py, fidelity.py).
+  Verified: pytest 37 passed / 8 skipped, including 8 new tests;
+  filleted_box_all coarse fixture test passed. Full-CLI checks passed for the
+  new revolved cases. Existing Funnel_Cake, 4_Squares, two synthetic plates,
+  twobody_cyl, cube_20 and filleted_box_all retained their previous results.
+  Still open: cavities in non-revolved bodies are detected by fidelity but
+  not reconstructed; spherical portions of more complex profiles may remain
+  generic surfaces of revolution; the new CLI retry is limited to single
+  fully axisymmetric bodies (plus bodies with cavities). Only light
+  verification was run.
+
+
 - 2026-12-27: Extended revolved recovery to coaxial through, blind and stepped
   bores and to arbitrarily rotated solids (revolved.py, revolved_axes.py,
   assemble.py, main.py). Verified: pytest 29 passed / 8 skipped (missing inbox

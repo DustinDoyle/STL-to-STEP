@@ -3779,6 +3779,37 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                     return recovered
             except Exception as exc:
                 print(f"  rotated revolved profile skipped: {exc}")
+        # Profiles without an outer cylinder (cones, spheres, cone/torus
+        # combinations) need an axis independent of cylindrical patches.
+        # A conical inner wall can be misclassified as a cylindrical hole.
+        # The recovered profile is accepted only if it matches the whole mesh.
+        if (len(comp_fids) >= 12
+                and (not bosses or spheres or tori or cones)):
+            try:
+                import revolved
+                import revolved_loops
+
+                component = _component_triangles(faces, comp_fids)
+                if component is not None:
+                    T = component[0]
+                    try:
+                        before = revolved.compare(T, base)
+                    except ValueError:
+                        before = None
+                    if before is None or not before["passed"]:
+                        recovered, axis_info = revolved_loops.recover_revolved(T)
+                        if recovered is not None:
+                            report = {
+                                "base": "revolved profile (mesh axis)",
+                                "boss": len(bosses),
+                                "cuts": 0,
+                                "corner_triples": 0,
+                                "volume": recovered.Volume(),
+                                "manifold_bad_edges": 0,
+                            }
+                            return recovered, report
+            except Exception as exc:
+                print(f"  cylinder-free revolved profile skipped: {exc}")
     return base, report
 
 
@@ -3842,13 +3873,21 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
         for pt in doc["patches"]:
             pt["_source"] = doc["source"]
             patches.append(pt)
-    if not patches:
-        print("SUMMARY: 0 patches -- NOTHING TO ASSEMBLE, no output written")
-        return 0, True
-
     by_source = defaultdict(list)
     for pt in patches:
         by_source[pt["_source"]].append(pt)
+
+    # A full sphere or a cone may be represented only by primitive records.
+    # Include such sources only for the verified revolved fallback.
+    primitive_only = set()
+    for src, records in prims.items():
+        if src not in by_source and any(records.values()) and stl_io.is_stl(src):
+            by_source[src] = []
+            primitive_only.add(src)
+
+    if not patches and not primitive_only:
+        print("SUMMARY: 0 patches -- NOTHING TO ASSEMBLE, no output written")
+        return 0, True
 
     solids = []
     for src in sorted(by_source, key=str):
@@ -3880,7 +3919,63 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
             tor_groups[_prim_component(rec, lab)].append(rec)
         for rec in src_prims["cones"]:
             cone_groups[_prim_component(rec, lab)].append(rec)
+        cavity_components = set()
+        if stl_io.is_stl(src) and len(lab):
+            try:
+                import revolved_loops
+
+                component_ids = [int(c) for c in np.unique(lab)]
+                if len(component_ids) > 1:
+                    all_triangles = _component_triangles(faces, np.arange(len(faces)))
+                    if all_triangles is not None:
+                        all_T = all_triangles[0]
+                        lab_array = np.asarray(lab)
+                        shell_tris = [all_T[lab_array == c] for c in component_ids]
+                        volumes = [revolved_loops.signed_volume(t) for t in shell_tris]
+                        if any(v < 0 for v in volumes) and any(v > 0 for v in volumes):
+                            for group in revolved_loops.cavity_groups(shell_tris):
+                                if len(group) < 2:
+                                    continue
+                                combined = np.concatenate([shell_tris[i] for i in group])
+                                recovered = revolved_loops.build_multi_loop(combined)
+                                if recovered is None:
+                                    continue
+                                members = [component_ids[i] for i in group]
+                                cavity_components.update(members)
+                                solids.append(recovered)
+                                if verbose:
+                                    print(f"  component {members[0]}: "
+                                          f"base=revolved profile with {len(group) - 1} "
+                                          f"internal cavity(s) -> vol={recovered.Volume():.4f} "
+                                          "manifold=YES")
+            except Exception as exc:
+                print(f"  revolved cavity skipped: {exc}")
+
+        # Primitive-only components are eligible only when the mesh itself
+        # yields a verified solid of revolution.
+        primitive_components = set(sph_groups) | set(tor_groups) | set(cone_groups)
+        for c in sorted(primitive_components):
+            if c < 0 or c in groups or c in cavity_components:
+                continue
+            try:
+                import revolved_loops
+
+                c_fids = np.flatnonzero(lab == c)
+                component = _component_triangles(faces, c_fids)
+                if component is None:
+                    continue
+                recovered, _ = revolved_loops.recover_revolved(component[0])
+                if recovered is not None:
+                    solids.append(recovered)
+                    if verbose:
+                        print(f"  component {c}: base=revolved profile (mesh axis) "
+                              f"-> vol={recovered.Volume():.4f} manifold=YES")
+            except Exception as exc:
+                print(f"  primitive revolved profile skipped: {exc}")
+
         for c in sorted(groups):
+            if c in cavity_components:
+                continue
             c_fids = np.flatnonzero(lab == c)
             if sph_groups.get(c) or tor_groups.get(c) or cone_groups.get(c):
                 sol, rep = assemble_component(

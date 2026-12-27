@@ -123,6 +123,27 @@ def _split(tris):
     return [_body(v, f[ids]) for ids in np.split(order, cuts)]
 
 
+def _group_cavities(bodies):
+    """Combine inward-oriented cavity shells with their enclosing bodies."""
+    if len(bodies) < 2:
+        return bodies
+    import revolved_loops
+
+    shells = [b["v"][b["f"]] for b in bodies]
+    groups = revolved_loops.cavity_groups(shells)
+    if len(groups) == len(bodies):
+        return bodies
+    result = []
+    for g in groups:
+        if len(g) == 1:
+            result.append(bodies[g[0]])
+            continue
+        volume = sum(revolved_loops.signed_volume(shells[i]) for i in g)
+        combined = np.concatenate([shells[i] for i in g])
+        result.append(_body(*_mesh(combined), volume=volume))
+    return result
+
+
 def _tessellate(solid):
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.BRep import BRep_Tool
@@ -277,6 +298,8 @@ def check(input_path, solids):
 
     start = time.perf_counter()
     inputs = _load_input(input_path)
+    if os.path.splitext(input_path)[1].lower() not in (".step", ".stp"):
+        inputs = _group_cavities(inputs)
     outputs = [_solid_body(s) for s in solids]
     ok = True
     print(f"fidelity: input bodies={len(inputs)} output solids={len(outputs)}")
