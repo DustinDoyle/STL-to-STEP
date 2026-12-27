@@ -119,8 +119,10 @@ def _count_patches(json_path):
 
 
 def run(in_path, out_path, min_fam=None, fidelity_check=True):
+    import cone_fit
     import hinge
     import planes
+    import primitives
     import reconstruct
     import stl_io
 
@@ -165,14 +167,26 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True):
         planes_json = os.path.join(td, "plane_patches.json")
         hinge.main(work, json_out=hinge_json, min_fam=min_fam)
         planes.main(work, json_out=planes_json)
+        sphs, tors = primitives.detect_primitives(work)
+        cones = cone_fit.detect_cones(work)
+        route_jsons = [hinge_json, planes_json]
+        if sphs or tors:
+            prims_json = os.path.join(td, "primitives.json")
+            primitives.write_primitives_json(prims_json, work, sphs, tors)
+            route_jsons.append(prims_json)
+        if cones:
+            cones_json = os.path.join(td, "cones.json")
+            cone_fit.write_cones_json(cones_json, work, cones)
+            route_jsons.append(cones_json)
         n_cyl = _count_patches(hinge_json)
         n_pln = _count_patches(planes_json)
-        if n_cyl == 0 and n_pln == 0:
+        if n_cyl == 0 and n_pln == 0 and not sphs and not tors and not cones:
             print(f"DECLINED: {in_path}: no cylindrical or plane patches "
                   "-> nothing to reconstruct")
             return EXIT_DECLINED
-        print(f"main: patches cylinders={n_cyl} planes={n_pln} -> route")
-        reconstruct.route_main([hinge_json, planes_json], out_path=out_path)
+        print(f"main: patches cylinders={n_cyl} planes={n_pln} "
+              f"spheres={len(sphs)} tori={len(tors)} cones={len(cones)} -> route")
+        reconstruct.route_main(route_jsons, out_path=out_path)
 
         # verify what landed: >= 1 solid, reportable volume
         import cadquery as cq

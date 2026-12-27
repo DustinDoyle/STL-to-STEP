@@ -89,6 +89,10 @@ def candidate_axes(N, vxyz, UH, dirs, counts, max_hinge_dirs=40):
         order = np.argsort(-counts)
         for j in order[:max_hinge_dirs]:
             _add_axis(axes, dirs[j], "hinge_dir")
+    # Always include exact principal axes so multi-body / slightly tilted
+    # PCA/normal scatter never masks an axis-aligned cone.
+    for ax in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)):
+        _add_axis(axes, ax, "principal", ang_tol_deg=0.1)
     return axes
 
 
@@ -201,14 +205,18 @@ def _components_for_axis(N, E, a, cap_dot=0.995):
     return side, lab
 
 
-def detect_mesh_cones(N, vids, vxyz, max_rel_resid=1e-4, min_faces=12,
-                      min_slope=0.02):
-    E = hinge.adjacency(vids)
+def _detect_mesh_cones_one(N, vids, vxyz, E, global_fids=None,
+                           max_rel_resid=1e-4, min_faces=12, min_slope=0.02):
     UH, _ang, _g1, _g2 = hinge.hinge_dirs(N, E)
     U, cnt, _inv = hinge.dir_hist(UH)
     U, cnt, _invm = hinge.merge_by_angle(U, cnt, 0.5)
+    if global_fids is None:
+        v_used = vxyz
+    else:
+        v_idx = np.unique(np.concatenate([vids[i] for i in range(len(vids))]))
+        v_used = vxyz[v_idx]
     found = []
-    for a, src in candidate_axes(N, vxyz, UH, U, cnt):
+    for a, src in candidate_axes(N, v_used, UH, U, cnt):
         side, lab = _components_for_axis(N, E, a)
         if not np.any(side):
             continue
@@ -224,9 +232,38 @@ def detect_mesh_cones(N, vids, vxyz, max_rel_resid=1e-4, min_faces=12,
                 continue
             fit["n_faces"] = int(len(fids))
             fit["n_verts"] = int(len(vun))
-            fit["face_ids"] = [int(i) for i in fids]
+            if global_fids is None:
+                fit["face_ids"] = [int(i) for i in fids]
+            else:
+                fit["face_ids"] = [int(global_fids[i]) for i in fids]
             fit["axis_source"] = src
             found.append(fit)
+    return found
+
+
+def detect_mesh_cones(N, vids, vxyz, max_rel_resid=1e-4, min_faces=12,
+                      min_slope=0.02):
+    E = hinge.adjacency(vids)
+    comp_lab = hinge.components(len(N), E)
+    uniq_comps = np.unique(comp_lab)
+    if len(uniq_comps) <= 1:
+        found = _detect_mesh_cones_one(
+            N, vids, vxyz, E, global_fids=None,
+            max_rel_resid=max_rel_resid, min_faces=min_faces,
+            min_slope=min_slope)
+        return _dedup_cones(found)
+    found = []
+    for comp_id in uniq_comps:
+        gfids = np.flatnonzero(comp_lab == comp_id)
+        if len(gfids) < min_faces:
+            continue
+        sub_N = N[gfids]
+        sub_vids = [vids[int(i)] for i in gfids]
+        sub_E = hinge.adjacency(sub_vids)
+        found.extend(_detect_mesh_cones_one(
+            sub_N, sub_vids, vxyz, sub_E, global_fids=gfids,
+            max_rel_resid=max_rel_resid, min_faces=min_faces,
+            min_slope=min_slope))
     return _dedup_cones(found)
 
 

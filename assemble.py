@@ -1178,7 +1178,93 @@ def build_planar_hole_tool(axis, lo_val, hi_val, pts_2d, eps=PRIM_EPS):
     return cq.Solid.extrudeLinear(face, cq.Vector(*ext))
 
 
-def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None):
+
+# ---------------------------------------------------------------------------
+# Conical recess / hole cuts (cone_fit.py JSON)
+# ---------------------------------------------------------------------------
+
+def classify_cone(rec, faces):
+    """-> 'concave' (recess/hole) or 'convex' (outer cone boss) from source
+    outward face normals relative to the cone axis."""
+    ids = rec.get("face_ids") or []
+    if not ids:
+        return "convex"
+    a = unit(rec["axis"])
+    p0 = np.asarray(rec["point"], float)
+    if isinstance(faces, stl_io.BinaryMesh):
+        idx = np.asarray([int(i) for i in ids if 0 <= int(i) < len(faces)],
+                         dtype=np.int64)
+        if len(idx) == 0:
+            return "convex"
+        d = faces.C[idx] - p0
+        radial = d - np.outer(d @ a, a)
+        rnorm = np.linalg.norm(radial, axis=1)
+        keep = rnorm > 1e-9
+        if not np.any(keep):
+            return "convex"
+        dots = np.einsum("ij,ij->i", faces.N[idx[keep]],
+                         radial[keep] / rnorm[keep, None])
+        return "concave" if float(np.median(dots)) < 0.0 else "convex"
+    dots = []
+    for i in ids:
+        i = int(i)
+        if i < 0 or i >= len(faces):
+            continue
+        f = faces[i]
+        try:
+            _area, cxyz = stl_io._face_area_center(f)
+            nxyz = stl_io._face_normal_xyz(f)
+        except Exception:
+            continue
+        d = np.asarray(cxyz, float) - p0
+        radial = d - float(np.dot(d, a)) * a
+        rn = float(np.linalg.norm(radial))
+        if rn > 1e-9:
+            dots.append(float(np.dot(nxyz, radial / rn)))
+    if not dots:
+        return "convex"
+    return "concave" if float(np.median(dots)) < 0.0 else "convex"
+
+
+def build_cone_cut_tool(rec, bbox, eps=PRIM_EPS):
+    """Build a solid cone/frustum cut tool for a concave cone recess/hole.
+
+    Any end flush with the component bbox along the cone axis is extended
+    outward by eps (continuing the cone slope) to avoid coplanar boolean
+    slivers, while a blind tip inside the body keeps its exact depth.
+    """
+    import cadquery as cq
+    a = unit(rec["axis"])
+    p0 = np.asarray(rec["point"], float)
+    t0, t1 = float(rec["axial_span"][0]), float(rec["axial_span"][1])
+    r0, r1 = float(rec["radius_start"]), float(rec["radius_end"])
+    if t0 > t1:
+        t0, t1 = t1, t0
+        r0, r1 = r1, r0
+    r0 = max(0.0, r0)
+    r1 = max(0.0, r1)
+    h = t1 - t0
+    if h <= 1e-9 or (r0 <= 1e-9 and r1 <= 1e-9):
+        raise ValueError("degenerate cone span or radii")
+    k = (r1 - r0) / h
+    t0_ext, r0_ext = t0, r0
+    t1_ext, r1_ext = t1, r1
+    if bbox is not None:
+        proj = (_bbox_corners(bbox) - p0) @ a
+        b_lo, b_hi = float(proj.min()), float(proj.max())
+        if abs(t0 - b_lo) <= PRIM_MATCH_TOL:
+            t0_ext = t0 - eps
+            r0_ext = max(0.0, r0 - k * eps)
+        if abs(t1 - b_hi) <= PRIM_MATCH_TOL:
+            t1_ext = t1 + eps
+            r1_ext = max(0.0, r1 + k * eps)
+    base_pt = p0 + a * t0_ext
+    return cq.Solid.makeCone(
+        r0_ext, r1_ext, t1_ext - t0_ext,
+        cq.Vector(*base_pt), cq.Vector(*a))
+
+
+def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
     pt_list: cylinder patches whose face_ids fall in this component.
@@ -1236,6 +1322,19 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         except Exception as exc:
             print(f"  planar hole tool skipped: {exc}")
     report["planar_holes"] = n_planar_holes
+    n_cone_cuts = 0
+    for rec in (cones or []):
+        if classify_cone(rec, faces) != "concave":
+            continue
+        try:
+            tool = build_cone_cut_tool(rec, bbox)
+            base = base.cut(tool, tol=FUZZ_TOL)
+            base = _clean_fillet_cut_result(base)
+            n_cut += 1
+            n_cone_cuts += 1
+        except Exception as exc:
+            print(f"  cone cut tool skipped: {exc}")
+    report["cone_cuts"] = n_cone_cuts
     for pt in classes.get("fillet", []):
         base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
         base = _clean_fillet_cut_result(base)
@@ -1294,7 +1393,7 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
     import cadquery as cq
 
     patches = []
-    prims = defaultdict(lambda: {"spheres": [], "tori": []})
+    prims = defaultdict(lambda: {"spheres": [], "tori": [], "cones": []})
     for p in json_paths:
         with open(p) as fh:
             doc = json.load(fh)
@@ -1308,10 +1407,11 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
         # patches already gave a base solid.
         if "patches" not in doc:
             if "cones" in doc or "spheres" in doc or "tori" in doc:
-                if "source" in doc and ("spheres" in doc or "tori" in doc):
+                if "source" in doc:
                     key = os.path.abspath(str(doc["source"]))
                     prims[key]["spheres"].extend(doc.get("spheres") or [])
                     prims[key]["tori"].extend(doc.get("tori") or [])
+                    prims[key]["cones"].extend(doc.get("cones") or [])
                 continue
             raise KeyError(f"{p}: missing 'patches'")
         for pt in doc["patches"]:
@@ -1344,19 +1444,24 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
             print(f"source {os.path.basename(str(src))}: {len(faces)} faces, "
                   f"{len(groups)} patch-bearing component(s)"
                   + (f", {n_orphan} orphan/multi-component patch(es)" if n_orphan else ""))
-        src_prims = prims.get(os.path.abspath(str(src)), {"spheres": [], "tori": []})
-        sph_groups, tor_groups = defaultdict(list), defaultdict(list)
+        src_prims = prims.get(os.path.abspath(str(src)),
+                              {"spheres": [], "tori": [], "cones": []})
+        sph_groups = defaultdict(list)
+        tor_groups = defaultdict(list)
+        cone_groups = defaultdict(list)
         for rec in src_prims["spheres"]:
             sph_groups[_prim_component(rec, lab)].append(rec)
         for rec in src_prims["tori"]:
             tor_groups[_prim_component(rec, lab)].append(rec)
+        for rec in src_prims["cones"]:
+            cone_groups[_prim_component(rec, lab)].append(rec)
         for c in sorted(groups):
             c_fids = np.flatnonzero(lab == c)
-            if sph_groups.get(c) or tor_groups.get(c):
+            if sph_groups.get(c) or tor_groups.get(c) or cone_groups.get(c):
                 sol, rep = assemble_component(
                     groups[c], faces, bboxes.get(c),
                     spheres=sph_groups.get(c), tori=tor_groups.get(c),
-                    comp_fids=c_fids)
+                    comp_fids=c_fids, cones=cone_groups.get(c))
             else:
                 sol, rep = assemble_component(
                     groups[c], faces, bboxes.get(c), comp_fids=c_fids)
@@ -1366,9 +1471,11 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
             solids.append(sol)
             if verbose:
                 ph = rep.get("planar_holes", 0)
+                cc = rep.get("cone_cuts", 0)
                 ph_str = f" planar_holes={ph}" if ph else ""
+                cc_str = f" cone_cuts={cc}" if cc else ""
                 print(f"  component {c}: base={rep['base']} "
-                      f"holes={rep.get('hole', 0)}{ph_str} fillets={rep.get('fillet', 0)} "
+                      f"holes={rep.get('hole', 0)}{ph_str}{cc_str} fillets={rep.get('fillet', 0)} "
                       f"concave_fillets={rep.get('concave_fillet', 0)} "
                       f"bosses={rep.get('boss', 0)} corner_triples={rep['corner_triples']} "
                       f"-> vol={rep['volume']:.4f} "
