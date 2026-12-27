@@ -709,6 +709,144 @@ def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
     return out
 
 
+def recover_tangent_fillets(N, C, vids, vxyz, E, good, axes, min_faces=40,
+                            max_rel_resid=1e-4, band_tol=0.002,
+                            min_axial_frac=0.5):
+    """Recover uncovered convex quarter-circle fillets between tangent planes.
+
+    This additive fallback grows local strips, avoiding contamination by the
+    large planar faces and corner blends in the original axis bands.
+    """
+    from collections import deque
+
+    if len(E)==0 or len(N)==0:return []
+    claimed=np.zeros(len(N),bool)
+    for p in good: claimed[p["face_ids"]]=True
+    adj=[[] for _ in range(len(N))]
+    for u,v in E.tolist():
+        adj[u].append(v);adj[v].append(u)
+    out=[]
+    gate=(max_rel_resid/CLUSTER_RESID_SAFETY if max_rel_resid else 1e-6)
+
+    for a in axes:
+        a=np.asarray(a,float)
+        band=(np.abs(N@a)<band_tol)
+        e1,e2=perp_basis(a)
+        avail=band & ~claimed
+        if np.count_nonzero(avail)<min_faces:continue
+        # Visit only edges shared by available faces.
+        ee=E[avail[E[:,0]] & avail[E[:,1]]]
+        if len(ee)==0:continue
+        dots=np.einsum("ij,ij->i",N[ee[:,0]],N[ee[:,1]])
+        ang=np.degrees(np.arccos(np.clip(dots,-1,1)))
+        ee=ee[(ang>.05)&(ang<=35)]
+        for u,v in ee.tolist():
+            if claimed[u] or claimed[v]:continue
+            # The hinge must be parallel to this axis.
+            cr=np.cross(N[u],N[v]);ln=np.linalg.norm(cr)
+            if ln<1e-12 or abs(float(cr@a))/ln < .999:continue
+            seed_ok=True
+            for fi in (u,v):
+                pv=vxyz[vids[fi]]
+                if len(pv)!=3:
+                    seed_ok=False
+                    break
+                edges=np.roll(pv,-1,axis=0)-pv
+                lens=np.linalg.norm(edges,axis=1)
+                if np.max(np.abs(edges@a)/np.maximum(lens,1e-15))<.99999:
+                    seed_ok=False
+                    break
+            if not seed_ok:continue
+            sv=np.unique(np.concatenate([vids[u],vids[v]]))
+            P=vxyz[sv]
+            mu=P.mean(axis=0)
+            Q=np.column_stack([(P-mu)@e1,(P-mu)@e2])
+            cu,cv,R,res=circle_fit(Q)
+            if not(np.isfinite(R) and 1e-6<R<1e6):continue
+            tol=max(2e-5,5e-6*R)
+            if res>tol:continue
+            center=mu+cu*e1+cv*e2
+            # Convex seeds only.
+            mid=C[u]-center;mid-=a*(mid@a)
+            if float(mid@N[u])<=0:continue
+
+            region=[u,v];seen={u,v};q=deque(region)
+            next_refit=4
+            while q:
+                k=q.popleft()
+                for nb in adj[k]:
+                    if nb in seen or claimed[nb] or not band[nb]:continue
+                    dd=float(np.clip(N[k]@N[nb],-1,1))
+                    if dd < np.cos(np.radians(35)):continue
+                    pp=vxyz[vids[nb]]-center
+                    radial=pp-np.outer(pp@a,a)
+                    grow_tol=max(tol, min(.002, .0005*R)) if len(region)<12 else tol
+                    if np.max(np.abs(np.linalg.norm(radial,axis=1)-R))>grow_tol:continue
+                    # Straight extruded strips have an edge parallel to the cylinder axis.
+                    pv=vxyz[vids[nb]]
+                    if len(pv)==3:
+                        edges=np.roll(pv,-1,axis=0)-pv
+                        lens=np.linalg.norm(edges,axis=1)
+                        parallel=np.abs(edges@a)/np.maximum(lens,1e-15)
+                        if np.max(parallel)<.99999:continue
+                    mm=C[nb]-center;mm-=a*(mm@a)
+                    if float(mm@N[nb])<=0:continue
+                    seen.add(nb);region.append(nb);q.append(nb)
+                    if len(region)>=next_refit:
+                        rv=np.unique(np.concatenate([vids[i] for i in region]))
+                        rp=vxyz[rv]
+                        rm=rp.mean(axis=0)
+                        rq=np.column_stack([(rp-rm)@e1,(rp-rm)@e2])
+                        rc1,rc2,rR,rrs=circle_fit(rq)
+                        if np.isfinite(rR) and rR>0:
+                            center=rm+rc1*e1+rc2*e2
+                            R=rR
+                            tol=max(5e-6,3e-6*R)
+                        next_refit=len(region)*2
+            if len(region)<min_faces:continue
+            vv=np.unique(np.concatenate([vids[i] for i in region]))
+            P=vxyz[vv];mu=P.mean(axis=0)
+            Q=np.column_stack([(P-mu)@e1,(P-mu)@e2])
+            cu,cv,R,res=circle_fit(Q)
+            if not(np.isfinite(R) and R>0 and CLUSTER_RESID_FLOOR < res/R < gate):continue
+            point=mu+cu*e1+cv*e2
+            t=(P-point)@a
+            if np.ptp(t)<min_axial_frac*R:continue
+            start,span,full=angular_extent(np.arctan2(Q[:,1]-cv,Q[:,0]-cu))
+            if full or abs(span-90)>.5:continue
+
+            # Require tangent planar supports at both ends of the quarter arc.
+            supports=[]
+            for k in region:
+                for nb in adj[k]:
+                    if nb in seen or not band[nb]:continue
+                    dd=float(np.clip(N[k]@N[nb],-1,1))
+                    if dd < np.cos(np.radians(35)):continue
+                    n=N[nb]
+                    pp=vxyz[vids[nb]]-point
+                    radial=pp-np.outer(pp@a,a)
+                    if np.max(np.abs(np.linalg.norm(radial,axis=1)-R))<=tol:continue
+                    # Supporting plane must be tangent to the fitted cylinder.
+                    dist=float((C[nb]-point)@n)
+                    if abs(dist-R)>max(1e-3,1e-4*R):continue
+                    if not any(float(n@m)>.9999 for m in supports):
+                        supports.append(n)
+            tangent=any(abs(float(supports[i]@supports[j]))<.01
+                for i in range(len(supports)) for j in range(i+1,len(supports)))
+            if not tangent:continue
+            rr=np.hypot(Q[:,0]-cu,Q[:,1]-cv)
+            pt={"type":"cylinder","axis":[float(x) for x in a],
+                 "point":[float(x) for x in point],"radius":float(R),
+                 "resid":float(res),"rel_resid":float(res/R),
+                 "n_faces":len(region),"n_verts":int(len(vv)),
+                 "face_ids":sorted(int(i) for i in region),
+                 "angle_start_deg":start,"angle_span_deg":span,"full_circle":full,
+                 "axial_span":[float(t.min()),float(t.max())],
+                 "r_min":float(rr.min()),"r_max":float(rr.max())}
+            out.append(pt);claimed[region]=True
+    return out
+
+
 def write_patches_json(path_out, source, patches, stats=None):
     """Envelope shared by the segmentation exporters (schema 1)."""
     doc = {
@@ -745,6 +883,7 @@ def main(path=DEFAULT, dec=6, min_ang=0.05, merge=0.5, top=12, nfit=400,
         print(f"  dir=({d[0]:+.4f},{d[1]:+.4f},{d[2]:+.4f})  hinges={cnt[k]}")
 
     good = []
+    examined_axes = []
     for k in range(min(nfit, len(U))):
         if cnt[k] < min_fam:
             break
@@ -758,6 +897,7 @@ def main(path=DEFAULT, dec=6, min_ang=0.05, merge=0.5, top=12, nfit=400,
         # unaffected beyond a ~|a| rescale of the band_tol threshold.
         a = np.asarray(U[k], float)
         a = a / np.linalg.norm(a)
+        examined_axes.append(a)
         # Band connectivity: faces whose normals are perpendicular to the
         # candidate axis, joined via FULL adjacency. Hinge-edge-only graphs
         # fragment a tessellated cylinder into perfect-matching pairs (each
@@ -782,6 +922,22 @@ def main(path=DEFAULT, dec=6, min_ang=0.05, merge=0.5, top=12, nfit=400,
                   f"  r-range=[{pt['r_min']:.3f},{pt['r_max']:.3f}]"
                   f"  span={pt['angle_span_deg']:.1f}deg"
                   f"  full={pt['full_circle']}")
+
+    # Preserve existing detections; append only previously uncovered fillets.
+    # Plate-style perimeter fillets run along the principal axes. Avoid
+    # repeating the local search for hundreds of noisy corner-blend axes.
+    examined_axes = [ax for ax in examined_axes
+                     if np.max(np.abs(ax)) > 0.999999]
+    recovered = recover_tangent_fillets(
+        N, C, vids, vxyz, E, good, examined_axes,
+        min_faces=min_faces, max_rel_resid=max_rel_resid,
+        band_tol=band_tol,
+        min_axial_frac=max(min_axial_frac, 8.0 * band_tol))
+    for pt in recovered:
+        a = pt["axis"]
+        print(f"  recovered tangent fillet: axis=({a[0]:+.4f},{a[1]:+.4f},{a[2]:+.4f})"
+              f"  faces={pt['n_faces']}  R={pt['radius']:.4f}")
+    good.extend(recovered)
 
     n_ok = sum(1 for pt in good if pt["rel_resid"] < max_rel_resid)
     print(f"\npatch circle fits with rel-resid < {max_rel_resid:g}: "

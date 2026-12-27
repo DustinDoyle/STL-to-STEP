@@ -3096,6 +3096,222 @@ def _cut_planar_blind_pockets(base, faces, comp_fids, bbox, cyl_holes,
     return base, count
 
 
+def _build_perimeter_fillets(base, faces, comp_fids, bbox, classes):
+    """Fillet a complete plate perimeter in one operation.
+
+    Vertical corner rounds stop where they meet the top or bottom blend.
+    Extending those rounds through the plate and filleting the resulting
+    closed cap boundary creates continuous analytic cylinder/torus blends.
+    Return None unless the result matches the source mesh.
+    """
+    import fidelity
+    from reconstruct import check_manifold
+
+    fillets = classes.get("fillet", [])
+    if (bbox is None or comp_fids is None or len(comp_fids) == 0
+            or classes.get("boss") or len(fillets) < 5):
+        return None
+    families = []
+    for pt in fillets:
+        a = unit(pt["axis"])
+        j = int(np.argmax(np.abs(a)))
+        if abs(float(a[j])) < 0.999999:
+            return None
+        if abs(float(pt.get("angle_span_deg", 0.0)) - 90.0) > 0.5:
+            return None
+        families.append(j)
+    if len(set(families)) != 3:
+        return None
+    # Preserve the existing construction for boxes whose three-way fillet
+    # junctions are already represented by spherical corner triples.
+    if find_corner_triples(fillets):
+        return None
+
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    dims = hi - lo
+    if np.any(dims <= 1e-6):
+        return None
+    tol = max(1e-3, 1e-5 * float(dims.max()))
+    mesh = _component_triangles(faces, comp_fids)
+    if mesh is None:
+        return None
+    T, _ = mesh
+
+    def outward(pt):
+        fids = np.asarray(pt.get("face_ids", []), dtype=np.int64)
+        if not len(fids):
+            return None
+        if isinstance(faces, stl_io.BinaryMesh):
+            normals = np.asarray(faces.N[fids], float)
+        else:
+            normals = np.asarray([stl_io._face_normal_xyz(faces[int(i)])
+                                  for i in fids], float)
+        return normals.mean(axis=0)
+
+    directions = [outward(pt) for pt in fillets]
+    if any(d is None for d in directions):
+        return None
+
+    for k in range(3):
+        u, v = [j for j in range(3) if j != k]
+        vertical = [i for i, j in enumerate(families) if j == k]
+        horizontal = [i for i, j in enumerate(families) if j != k]
+        if not vertical or len(horizontal) not in (4, 8):
+            continue
+
+        corners = {}
+        valid = True
+        for i in vertical:
+            pt = fillets[i]
+            c = np.asarray(pt["point"], float)
+            r = float(pt["radius"])
+            mt = max(0.01, 1e-3 * r, tol)
+            key = []
+            for ax in (u, v):
+                d = float(directions[i][ax])
+                if abs(d) < 1e-6:
+                    valid = False
+                    break
+                side = 0 if d < 0 else 1
+                expected = lo[ax] + r if side == 0 else hi[ax] - r
+                if abs(float(c[ax]) - expected) > mt:
+                    valid = False
+                    break
+                key.append(side)
+            if not valid or tuple(key) in corners:
+                valid = False
+                break
+            corners[tuple(key)] = i
+        if not valid:
+            continue
+
+        ends = defaultdict(dict)
+        for i in horizontal:
+            pt = fillets[i]
+            j = families[i]
+            side_ax = v if j == u else u
+            c = np.asarray(pt["point"], float)
+            r = float(pt["radius"])
+            mt = max(0.01, 1e-3 * r, tol)
+            ds = float(directions[i][side_ax])
+            de = float(directions[i][k])
+            if abs(ds) < 1e-6 or abs(de) < 1e-6:
+                valid = False
+                break
+            side = 0 if ds < 0 else 1
+            end = 0 if de < 0 else 1
+            expected_side = lo[side_ax] + r if side == 0 else hi[side_ax] - r
+            expected_end = lo[k] + r if end == 0 else hi[k] - r
+            if (abs(float(c[side_ax]) - expected_side) > mt
+                    or abs(float(c[k]) - expected_end) > mt
+                    or (side_ax, side) in ends[end]):
+                valid = False
+                break
+            ends[end][(side_ax, side)] = i
+        if not valid:
+            continue
+
+        radii = {}
+        for end, group in ends.items():
+            if len(group) != 4:
+                valid = False
+                break
+            rs = [float(fillets[i]["radius"]) for i in group.values()]
+            r = float(np.mean(rs))
+            if max(rs) - min(rs) > max(tol, 1e-3 * r):
+                valid = False
+                break
+            if any(float(fillets[i]["radius"]) < r - tol for i in vertical):
+                valid = False
+                break
+            radii[end] = r
+        if not valid or sum(radii.values()) > float(dims[k]) + tol:
+            continue
+
+        # Every vertical round must reach the ends of the plate or the
+        # beginning of the corresponding perimeter blend.
+        for i in vertical:
+            pt = fillets[i]
+            a = unit(pt["axis"])
+            span = [float(pt["point"][k] + a[k] * t) for t in pt["axial_span"]]
+            z0, z1 = min(span), max(span)
+            if (z0 > lo[k] + radii.get(0, 0.0) + max(0.05, tol)
+                    or z1 < hi[k] - radii.get(1, 0.0) - max(0.05, tol)):
+                valid = False
+                break
+        if not valid:
+            continue
+
+        try:
+            cand = base.copy()
+            margin = max(1.0, 0.01 * float(dims.max()))
+            for i in vertical:
+                pt = dict(fillets[i])
+                a = unit(pt["axis"])
+                p = np.asarray(pt["point"], float)
+                pts = [float((level - p[k]) / a[k])
+                       for level in (lo[k] - margin, hi[k] + margin)]
+                pt["axial_span"] = [min(pts), max(pts)]
+                cand = cand.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
+                cand = _clean_fillet_cut_result(cand)
+            cand = cand.clean()
+
+            for end in sorted(radii):
+                level = lo[k] if end == 0 else hi[k]
+                caps = []
+                for face in cand.Faces():
+                    if face.geomType() != "PLANE":
+                        continue
+                    verts = face.Vertices()
+                    if verts and all(abs(float(vx.toTuple()[k]) - level) <= tol
+                                     for vx in verts):
+                        caps.append(face)
+                if len(caps) != 1:
+                    raise ValueError("perimeter cap is not a single planar face")
+                edges = caps[0].outerWire().Edges()
+                curved = [e for e in edges if e.geomType() == "CIRCLE"]
+                if (len(edges) != 4 + len(vertical)
+                        or len(curved) != len(vertical)
+                        or any(e.geomType() not in ("LINE", "CIRCLE") for e in edges)):
+                    raise ValueError("cap boundary does not match perimeter fillets")
+                cand = cand.fillet(radii[end], edges).clean()
+
+            if len(cand.Solids()) != 1 or not cand.isValid():
+                continue
+            cand = cand.Solids()[0]
+            diag = float(np.linalg.norm(dims))
+            err = _corner_replacement_error(cand, check_manifold, diag)
+            if err:
+                continue
+
+            sv, sf = fidelity._mesh(T)
+            source = fidelity._body(sv, sf)
+            result = fidelity._solid_body(cand.copy())
+            source_vol = float(source["volume"])
+            volume = float(cand.Volume())
+            if (source_vol <= 0
+                    or abs(volume - source_vol) > max(1e-3, 0.002 * source_vol)
+                    or source["euler"] != result["euler"]):
+                continue
+            d1 = fidelity._distances(fidelity._sample(source), result)
+            d2 = fidelity._distances(fidelity._sample(result), source)
+            deviation = float(max(np.max(d1), np.max(d2)))
+            limit = max(fidelity.MIN_DEVIATION_ABS,
+                        fidelity.MAX_DEVIATION_REL * diag)
+            if not np.isfinite(deviation) or deviation > limit:
+                continue
+            err = _corner_replacement_error(cand, check_manifold, diag, step=True)
+            if err:
+                continue
+            print(f"  perimeter fillets recovered (axis {k}): "
+                  f"{len(vertical)} rounded corners, {len(horizontal)} edge fillets")
+            return cand, len(vertical)
+        except Exception as exc:
+            print(f"  perimeter fillet construction skipped (axis {k}): {exc}")
+    return None
+
+
 def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
@@ -3193,6 +3409,21 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                 n_cut += n_pockets
         except Exception as exc:
             print(f"  blind pockets skipped: {exc}")
+    if not bosses and bbox is not None and comp_fids is not None:
+        try:
+            perimeter = _build_perimeter_fillets(
+                base, faces, comp_fids, bbox, classes)
+        except Exception as exc:
+            print(f"  perimeter fillet construction skipped: {exc}")
+            perimeter = None
+        if perimeter is not None:
+            base, n_rounded = perimeter
+            report["rounded_corners"] = n_rounded
+            report["cuts"] = n_cut + len(classes.get("fillet", [])) + n_rounded
+            report["corner_triples"] = 0
+            report["volume"] = base.Volume()
+            report["manifold_bad_edges"] = check_manifold(base)
+            return base, report
     for pt in classes.get("fillet", []):
         base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
         base = _clean_fillet_cut_result(base)
