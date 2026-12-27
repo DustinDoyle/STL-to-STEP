@@ -1,13 +1,18 @@
 # STATE.md — handoff document
 
-_Last updated: 2026-12-26 EVENING (this session: gap-fill after Grok's quick
-smoke — full test_fixtures.py run against the committed tree (HEAD 410fb79 =
-handoff on top of bcd2e2d): GREEN 76 OK / 0 FAIL, "ALL FIXTURE TESTS
-PASSED", ~8 min wall TF_WORKERS=8. pytest tests/test_pipeline.py: found +
-fixed 1 PRE-EXISTING failure (out/-validity test's per-axis bounds were
-Funnel_Cake/MP5-scale-specific and false-failed on the small fixture parts
-staged in out/ at 13:27) — bounds now part-agnostic; pytest 14 passed.
-Local main now 2 commits ahead of origin/main (intentionally NOT pushed —
+_Last updated: 2026-12-26 NIGHT (this session: (1) STATE §7 #15 Phase 2 —
+test_fixtures.py now pins the primitives.py detector matrix (EXPECT_PRIMS:
+all 15 families x 3 levels) and the prims-augmented assemble volumes
+(EXPECT_ASSEMBLE_PRIMS_VOL: pill x3, filleted_cyl coarse/medium,
+filleted_box_all coarse); full suite GREEN 76 OK / 0 FAIL, 222 s wall
+TF_WORKERS=8. (2) Pulled+merged 3 upstream perf commits (bcd2e2d..5e4dacc:
+NumPy binary-STL fast paths + hot-path opts) — clean merge, no conflicts;
+post-merge re-verification GREEN (suite + pytest 14). Those commits cut
+suite wall ~564 s -> ~171 s; the prims pins add only ~50 s. (3)
+Root-caused the filleted_cyl-fine 0-torus miss: primitives.py's seed floor
+(wN[2] < 1e-4, :257/:792) is ABSOLUTE while median wN[2] scales ~1/n_faces
+— fixer handoff: work/HANDOFF_primitives_seed_scale_20261226.md.
+Local main now 5 commits ahead of origin/main (intentionally NOT pushed —
 Dustin's call).)_
 
 **Session protocol:** the agent working on this project should read this file at
@@ -34,9 +39,10 @@ accepted intermediate step.
   Coarse STL fixtures need `min_fam=20`.
 - Reconstruct: `.venv/bin/python reconstruct.py [-o out.step] [--full-span 350] <patch.json> [...]`
 - Assemble (option B, subtractive): `.venv/bin/python assemble.py <hinge.json> [...] [-o out.step]`
-- Full test suite: `.venv/bin/python test_fixtures.py` (~28 min; the
-  ~200K-triangle fine levels dominate: filleted_cyl-fine ~240 s,
-  filleted_box_all-fine ~180 s, pill-fine ~155 s, football-fine ~75 s).
+- Full test suite: `.venv/bin/python test_fixtures.py` (~3.7 min wall,
+  TF_WORKERS=8, measured 2026-12-26 night post-upstream-perf-commits;
+  the ~200K-triangle fine levels dominate the floor task: football-fine
+  ~220 s incl. the new detection pins).
   Diagonal-axis shapes need h tolerance 1e-5 (dec=6 vertex rounding
   mixes three rounded coords through the projection); axis-aligned
   shapes are exact.
@@ -157,6 +163,19 @@ source to run deviation checks — JSONs are not valid across source edits.
 
 ## 6. Current status (verified)
 
+- 2026-12-26 NIGHT: prims pins landed (§7 #15 Phase 2, Dustin approved
+  all-levels coverage): test_fixtures.py adds EXPECT_PRIMS ((spheres,
+  tori) counts for all 15 families x 3 levels; filleted_cyl is the one
+  per-level row — fine misses the rim torus, seed-floor bug, see
+  work/HANDOFF_primitives_seed_scale_20261226.md) and
+  EXPECT_ASSEMBLE_PRIMS_VOL (pill x3, fcyl coarse/medium, fba coarse —
+  manifest-exact only; fba medium/fine +4% Q5 leak and fcyl fine left
+  intentionally unchecked per the absent-level convention). Detection
+  stage + prims-augmented assemble stage in _stl_task_body. Full suite
+  GREEN 76/0, 222 s wall TF_WORKERS=8; pytest 14 passed post-merge.
+  Upstream perf commits (d2b5462..5e4dacc) merged clean — they halved
+  suite wall and made 200K-face detection ~4x cheaper (~30-50 s/task
+  vs ~200 s pre-merge).
 - Funnel_Cake option B FIXED 2026-12-26 (Dustin go-ahead): assemble.py now
   detects >=2 coaxial boss patches (COAX_TOL=1e-3 axis-line coincidence) and
   fuses a tiered solid of revolution — every boss cylinder kept, axial gaps
@@ -676,7 +695,11 @@ source to run deviation checks — JSONs are not valid across source edits.
     = 47416.30 (+4% — Q5 incomplete base through the prims route, not a
     sphere-cut error); fcyl fine detects 0 tori = seed-floor bug, see
     work/HANDOFF_primitives_seed_scale_20261226.md (Dustin's decision
-    needed on the fix). Phase 2 (harness edit + full suite re-run) pending.
+    needed on the fix). Phase 2 DONE 2026-12-26 night: EXPECT_PRIMS +
+    EXPECT_ASSEMBLE_PRIMS_VOL tables and the detection / prims-asm
+    stages committed; full suite GREEN 76/0, 222 s wall TF_WORKERS=8.
+    #15 CLOSED for the pinning scope; the seed-floor fix itself stays
+    open (handoff doc §7 options A/B/C — Dustin's call).
 
 ## 8. Gotchas
 
@@ -712,6 +735,17 @@ source to run deviation checks — JSONs are not valid across source edits.
   asserts on EVERY file present. Keep its per-axis bounds part-agnostic
   (now 1–1000 mm) — part-specific floors false-fail pytest as soon as a
   smaller legitimate part is staged (the 2026-12-26 evening failure).
+- **primitives.py's seed floor is tessellation-scale dependent** (both
+  detectors, primitives.py:257/:792): `wN[2] < 1e-4` is ABSOLUTE, but
+  median wN[2] of the 2-ring normal covariance scales ~1/n_faces, so
+  above ~1e5 faces every patch falls under the floor → 0 seeds → 0
+  detections (filleted_cyl-fine, 201,276 faces: 0 tori vs 1 at
+  coarse/medium). Measured: median(wN[2])·n_faces ≈ 10-11.5 constant
+  across three density decades. Pinned as measured behavior in
+  EXPECT_PRIMS (fcyl fine = (0,0) with a pointer to
+  work/HANDOFF_primitives_seed_scale_20261226.md); the fix is Dustin's
+  call — do NOT tune max_rel_resid/min_faces/etc. to chase it, they are
+  unreachable from the seed stage.
 
 ## 9. Overnight continuation protocol (2026-12-25)
 

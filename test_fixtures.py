@@ -8,7 +8,9 @@ Covers both input paths:
     patch recovery (prism96).
   * STL mesh fixtures (fixtures/stl/*__{coarse,medium,fine}.stl): mesh sanity
     (watertight / euler / volume vs manifest), winding normalisation, the
-    hinge segmentation matrix, and end-to-end reconstruction volumes.
+    hinge segmentation matrix, end-to-end reconstruction volumes, the
+    primitives.py sphere/torus detection counts (EXPECT_PRIMS), and the
+    prims-augmented option-B assembled volumes (EXPECT_ASSEMBLE_PRIMS_VOL).
 
 Usage: .venv/bin/python test_fixtures.py [--workers N]
        [--levels coarse,medium,fine] [--filter SUBSTR]
@@ -214,6 +216,57 @@ EXPECT_ASSEMBLE_VOL = {
     "filleted_box4": 47570.796326794894,
     "filleted_box_all": {"coarse": 45592.18224617533},
 }
+# primitives.py mesh-detector output: (n_spheres, n_tori) counts per family,
+# every level unless overridden per-level (same bare/dict convention as
+# EXPECT_STL_CYLS).  Measured 2026-12-26 over all 15 families x 3 levels.
+# filleted_cyl is the ONE level-dependent row: the detectors' seed criterion
+# (primitives.py:257 spheres / :792 tori, "wN[2] < 1e-4") uses an ABSOLUTE
+# eigenvalue floor, and median wN[2] scales ~1/n_faces -- at the fine
+# tessellation (201K faces) every 2-ring patch falls under the floor, so
+# detect_tori returns [] (0 tori).  Root cause + repro:
+# work/HANDOFF_primitives_seed_scale_20261226.md.  If the floor is made
+# tessellation-invariant, the fine entry flips to (0, 1) -- one-line edit.
+EXPECT_PRIMS = {
+    "chamfered_box": (0, 0),
+    "cone_R10_H25": (0, 0),
+    "cube_20": (0, 0),
+    "cyl_R10_H30": (0, 0),
+    "filleted_box4": (0, 0),
+    # spheroid: seeds DO exist (91,849 at fine) but the sphericity/residual
+    # gates reject them downstream -- the §7 #14 tripwire lives in the
+    # detector gates, not in seeding.
+    "football_b10_a30": (0, 0),
+    "plate_holes": (0, 0),
+    "prism96_R5_H40": (0, 0),
+    "rotated_cyl": (0, 0),
+    "tetris_L": (0, 0),
+    "tetris_T": (0, 0),
+    "twobody_cyl": (0, 0),
+    # 8 corner spheres, level-stable; the fine-level seeds sit ~1% above the
+    # seed floor (wN[2] = 1.01e-4 vs 1e-4) -- one more refinement step and
+    # this row would collapse (handoff doc §1).
+    "filleted_box_all": (8, 0),
+    # 2 hemisphere caps, level-stable.
+    "pill_R5_L20": (2, 0),
+    # rim torus at coarse/medium; fine misses it (seed floor, see above).
+    "filleted_cyl": {"coarse": (0, 1), "medium": (0, 1), "fine": (0, 0)},
+}
+# option-B + prims-doc assembled volumes (assemble_main([hinge.json,
+# prims.json])): pinned ONLY where the 2026-12-26 measurement showed the
+# manifest-exact volume (1e-6-relative, same tolerance as EXPECT_ASSEMBLE_VOL).
+# Absent entries/levels are intentionally unchecked: filleted_cyl fine hits
+# the seed-floor miss (0 tori detected -> no rim cut -> 8482.30, rel 8.9e-2);
+# filleted_box_all medium/fine carry the Q5 tessellation leak (+4%, the
+# prims path removes 476.40 mm^3 vs hinge-only but the incomplete base
+# passes through -- FILLETS.md §4 Q5).  football/cube_20 write no STEP at
+# all levels ("NOTHING TO ASSEMBLE" -- 0 hinge patches), so there is no
+# volume to pin; the hinge-only stage above already checks their sentinel.
+EXPECT_ASSEMBLE_PRIMS_VOL = {
+    "pill_R5_L20": 2094.3951023931954,
+    "filleted_cyl": {"coarse": 9311.555491169072,
+                     "medium": 9311.555491169072},
+    "filleted_box_all": {"coarse": 45592.18224617533},
+}
 # families whose STL end-to-end recovers one box via the planes path
 STL_BOX_FAMILIES = ("cube_20",)
 
@@ -249,6 +302,7 @@ def _stl_task_body(name, level, m, exp_euler, tmp_dir, tag, t_task):
     import stl_io
     import cadquery as cq
     import assemble
+    import primitives
 
     path = os.path.join(STL_DIR, m["file"])
     # --- mesh sanity: watertight, euler as expected, volume vs manifest ---
@@ -390,6 +444,50 @@ def _stl_task_body(name, level, m, exp_euler, tmp_dir, tag, t_task):
         else:
             ok = False
             det += "  [assemble: no output]"
+    # --- primitives.py mesh detectors: (spheres, tori) count matrix ---
+    # EXPECT_PRIMS pins the counts (bare = all levels, dict = per-level,
+    # same convention as EXPECT_STL_CYLS).  detect_tori re-runs sphere
+    # detection internally (sphere-face exclusion), so torus-bearing
+    # families pay ~2x detection cost.
+    with contextlib.redirect_stdout(io.StringIO()):
+        spheres = primitives.detect_spheres(path)
+        tori = primitives.detect_tori(path)
+    want_p = EXPECT_PRIMS[name]
+    want_p = want_p[level] if isinstance(want_p, dict) else want_p
+    if (len(spheres), len(tori)) != want_p:
+        ok = False
+        det += (f"  [prims S={len(spheres)} T={len(tori)} "
+                f"want {want_p[0]}/{want_p[1]}]")
+    # --- option B + prims doc: assemble with the detector output routed
+    # in (assemble_main([hinge.json, prims.json])).  Opt-in per
+    # family/level via EXPECT_ASSEMBLE_PRIMS_VOL -- populated only where
+    # the prims-augmented volume is manifest-exact (see table comment).
+    entry = EXPECT_ASSEMBLE_PRIMS_VOL.get(name)
+    exp_p = entry.get(level) if isinstance(entry, dict) else entry
+    if exp_p is not None:
+        pprims = os.path.join(tmp_dir, f"tf_stl_{name}_{level}.prims.json")
+        with contextlib.redirect_stdout(io.StringIO()):
+            primitives.write_primitives_json(pprims, path, spheres, tori)
+        apath_p = os.path.join(
+            tmp_dir, f"tf_stl_{name}_{level}.assembled_prims.step")
+        if os.path.exists(apath_p):
+            os.remove(apath_p)
+        abuf = io.StringIO()
+        with contextlib.redirect_stdout(abuf):
+            assemble.assemble_main([jpath, pprims], out_path=apath_p)
+        if os.path.exists(apath_p):
+            # validate the EXPORTED artifact, not the in-memory
+            # shape (AGENTS.md): re-import and sum solid volumes
+            avol = sum(s.Volume()
+                       for s in cq.importers.importStep(apath_p)
+                       .solids().vals())
+            if abs(avol - exp_p) > 1e-6 * exp_p:
+                ok = False
+                det += (f"  [prims-asm vol={avol:.4f} "
+                        f"want {exp_p:.4f}]")
+        else:
+            ok = False
+            det += "  [prims-asm: no output]"
     if mesh_bad:
         ok = False
         det = (f"[mesh: {', '.join(mesh_bad)}]"
