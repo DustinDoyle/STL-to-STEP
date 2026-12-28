@@ -4722,6 +4722,12 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     for rec in (cones or []):
         if classify_cone(rec, faces) != "concave":
             continue
+        # build_cone_cut_tool builds a full 360-deg cone solid; skip partial-arc
+        # conical chamfers (e.g. 135-deg rib underside chamfers) so they don't
+        # gouge the opposite side of the solid.
+        span_deg = rec.get("angle_span_deg")
+        if span_deg is not None and float(span_deg) < 300.0:
+            continue
         if included_in_profile(rec):
             continue
         try:

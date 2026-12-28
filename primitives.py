@@ -121,7 +121,7 @@ def _build_adj(n_faces, E):
     return adj
 
 
-def _k_ring(seed, adj, depth=2):
+def _k_ring(seed, adj, depth=2, N=None, min_edge_cos=None):
     seen = {int(seed)}
     q = deque([(int(seed), 0)])
     while q:
@@ -130,12 +130,15 @@ def _k_ring(seed, adj, depth=2):
             continue
         for v in adj[u]:
             if v not in seen:
+                if N is not None and min_edge_cos is not None:
+                    if float(N[u] @ N[v]) < min_edge_cos:
+                        continue
                 seen.add(v)
                 q.append((v, d + 1))
     return sorted(seen)
 
 
-def _grow_component(seed, adj, eligible):
+def _grow_component(seed, adj, eligible, N=None, min_edge_cos=None):
     if not eligible[seed]:
         return []
     seen = {int(seed)}
@@ -144,6 +147,9 @@ def _grow_component(seed, adj, eligible):
         u = q.popleft()
         for v in adj[u]:
             if eligible[v] and v not in seen:
+                if N is not None and min_edge_cos is not None:
+                    if float(N[u] @ N[v]) < min_edge_cos:
+                        continue
                 seen.add(v)
                 q.append(v)
     return sorted(seen)
@@ -268,10 +274,11 @@ def detect_mesh_spheres(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=6,
                 seed_floor = relaxed
                 yield from seeds
 
+    smooth_cos = float(np.cos(np.radians(35.0)))
     for s in _sphere_seeds():
         if claimed[s]:
             continue
-        ring = _k_ring(s, adj, depth=2)
+        ring = _k_ring(s, adj, depth=2, N=N, min_edge_cos=smooth_cos)
         if len(ring) < 4:
             continue
         Nf = N[ring]
@@ -307,7 +314,7 @@ def detect_mesh_spheres(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=6,
         # Grow -> refine -> re-grow -> final refine
         v_tol = max(1e-5, max(4.0 * max_rel_resid, 2e-3) * r1)
         elig = _eligible_faces(c1, r1, sign, N, C, tri_vids, vxyz, v_tol, normal_cos_tol)
-        comp = _grow_component(s, adj, elig)
+        comp = _grow_component(s, adj, elig, N=N, min_edge_cos=smooth_cos)
         if len(comp) < min_faces:
             continue
         cv = np.unique(tri_vids[comp].ravel())
@@ -317,7 +324,7 @@ def detect_mesh_spheres(N, C, vids, vxyz, max_rel_resid=1e-4, min_faces=6,
         c2, r2, rms2, _ = _refine_sphere_gn(vxyz[cv], c1, r1, max_iter=12)
         v_tol2 = max(1e-5, max(3.0 * max_rel_resid, 1.5e-3) * r2)
         elig2 = _eligible_faces(c2, r2, sign, N, C, tri_vids, vxyz, v_tol2, normal_cos_tol)
-        comp = _grow_component(s, adj, elig2)
+        comp = _grow_component(s, adj, elig2, N=N, min_edge_cos=smooth_cos)
         if len(comp) < min_faces:
             continue
         cv = np.unique(tri_vids[comp].ravel())

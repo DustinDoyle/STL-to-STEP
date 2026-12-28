@@ -179,6 +179,13 @@ def fit_cone_component(P, Nf, a, max_rel_resid=1e-4, min_slope=0.02,
             return None
     tmin = float(tt.min())
     tmax = float(tt.max())
+    nz_r = rr > 1e-4 * scale
+    if np.any(nz_r):
+        D_nz = P[nz_r] - point
+        ang_start, ang_span, full_circ = hinge.angular_extent(
+            np.arctan2(D_nz @ e2, D_nz @ e1))
+    else:
+        ang_start, ang_span, full_circ = 0.0, 0.0, False
     return {
         "type": "cone",
         "axis": [float(x) for x in a],
@@ -190,6 +197,9 @@ def fit_cone_component(P, Nf, a, max_rel_resid=1e-4, min_slope=0.02,
         "resid": float(rms),
         "rel_resid": float(rel),
         "axial_span": [tmin, tmax],
+        "angle_start_deg": float(ang_start),
+        "angle_span_deg": float(ang_span),
+        "full_circle": bool(full_circ),
         "n_rings": len(centers),
         "ring_rel_resid_max": float(max(ring_rels)) if ring_rels else None,
         "source": "mesh",
@@ -205,6 +215,323 @@ def _components_for_axis(N, E, a, cap_dot=0.995):
     return side, lab
 
 
+def _face_centers(vids, vxyz):
+    if len(vids) == 0:
+        return np.zeros((0, 3), dtype=float)
+    if all(len(ids) == 3 for ids in vids):
+        tri = np.asarray(vids, dtype=np.int64)
+        return vxyz[tri].mean(axis=1)
+    return np.array([vxyz[ids].mean(axis=0) for ids in vids], dtype=float)
+
+
+def _cone_face_mask(fids, fit, N, C, vids, vxyz, tol_scale=1.0):
+    """True for faces in fids whose vertices and normals match the cone fit.
+
+    Rejects tangent planar chamfer faces that share the same axial normal
+    component q = n . a but depart radially from the circular frustum.
+    """
+    a = np.asarray(fit["axis"], float)
+    p = np.asarray(fit["point"], float)
+    k = float(fit["slope"])
+    t0 = float(fit["axial_span"][0])
+    r0 = float(fit["radius_start"]) - k * t0
+    scale = max(abs(fit["radius_start"]), abs(fit["radius_end"]), 1e-6)
+    tol = max(2e-5, 2e-4 * scale) * tol_scale
+    cos20 = float(np.cos(np.radians(20.0)))
+    out = np.zeros(len(fids), dtype=bool)
+    for idx, f in enumerate(fids):
+        fi = int(f)
+        P = vxyz[vids[fi]] - p
+        t = P @ a
+        rad = P - np.outer(t, a)
+        rr = np.linalg.norm(rad, axis=1)
+        if np.max(np.abs(rr - (r0 + k * t))) > tol:
+            continue
+        d = C[fi] - p
+        d = d - a * float(d @ a)
+        dn = float(np.linalg.norm(d))
+        n = N[fi] - a * float(N[fi] @ a)
+        nn = float(np.linalg.norm(n))
+        if dn < 1e-12 or nn < 1e-12:
+            continue
+        if abs(float(d @ n)) / (dn * nn) >= cos20:
+            out[idx] = True
+    return out
+
+
+def _is_smooth_meridian_ribbon(fs, q, E, smooth_ribbon, q_tol, vids, vxyz, a):
+    """Return True if fs is a 1-ring-high latitude ribbon on a doubly-curved
+    surface (torus or sphere) that smoothly continues curving across its
+    axial-normal boundary on both sides."""
+    if len(E) == 0 or len(fs) == 0:
+        return False
+    in_fs = np.zeros(len(q), dtype=bool)
+    in_fs[fs] = True
+    u_e = E[:, 0]
+    v_e = E[:, 1]
+    bnd = in_fs[u_e] ^ in_fs[v_e]
+    n_bnd = int(np.count_nonzero(bnd))
+    if n_bnd == 0:
+        return False
+    # Measure meridian inclination change in radians (arcsin(|q|)) so
+    # near-polar sphere/ellipsoid rings (|q| ~ 0.995, where dq = cos(theta)*dtheta
+    # is tiny) are detected uniformly across all cone angles.
+    inc = np.arcsin(np.clip(np.abs(q), 0.0, 1.0))
+    diff_inc = np.abs(inc[u_e] - inc[v_e]) > float(np.radians(1.0))
+    n_smooth_diff = int(np.count_nonzero(bnd & smooth_ribbon & diff_inc))
+    if n_smooth_diff <= 0.6 * n_bnd:
+        return False
+    vun = np.unique(np.concatenate([vids[int(i)] for i in fs]))
+    P = vxyz[vun]
+    t0 = (P - P.mean(axis=0)) @ a
+    span = float(t0.max() - t0.min())
+    if span <= 1e-9:
+        return True
+    groups = _cluster_rings(t0, span)
+    # Count non-trivial rings (>= 3 verts)
+    n_rings = sum(1 for g in groups if len(g) >= 3)
+    return n_rings < 3
+
+
+def _recover_local_cones(N, vids, vxyz, E, axes, found, global_fids=None,
+                         max_rel_resid=1e-4, min_faces=12, min_slope=0.02):
+    """Additive fallback: isolate constant-slope conical patches embedded in
+    larger connected components (e.g. a 45-deg conical chamfer under a rib).
+
+    Rejects 1-ring-high latitude ribbons on tori/spheres via smooth meridian
+    continuation checks and strips tangent planar faces via _cone_face_mask.
+    """
+    from collections import deque
+
+    if len(E) == 0 or len(N) == 0:
+        return []
+    E = np.asarray(E, dtype=np.int64)
+    u_e = E[:, 0]
+    v_e = E[:, 1]
+    claimed = np.zeros(len(N), dtype=bool)
+    if global_fids is None:
+        inv = None
+    else:
+        inv = {int(g): i for i, g in enumerate(global_fids)}
+    for c in found:
+        for f in c.get("face_ids", []):
+            if inv is None:
+                if 0 <= f < len(N):
+                    claimed[f] = True
+            elif f in inv:
+                claimed[inv[f]] = True
+
+    C = _face_centers(vids, vxyz)
+    has_coplanar = hinge._coplanar_face_mask(N, E)
+    dots = np.einsum("ij,ij->i", N[u_e], N[v_e])
+    smooth = dots >= float(np.cos(np.radians(35.0)))
+    smooth_ribbon = dots >= float(np.cos(np.radians(25.0)))
+    q_tol = 0.006
+    q_min = 0.5 * min_slope / float(np.sqrt(1.0 + min_slope ** 2))
+
+    adj = None
+    out = []
+
+    def _verts(fs):
+        return np.unique(np.concatenate([vids[int(i)] for i in fs]))
+
+    def _finalize_candidate(cf, cf_fit, a, q):
+        cf = np.asarray(cf, dtype=np.int64)
+        mask = _cone_face_mask(cf, cf_fit, N, C, vids, vxyz)
+        if not np.all(mask):
+            cf = cf[mask]
+            if len(cf) < min_faces:
+                return None
+            if len(np.unique(np.round(N[cf], 4), axis=0)) < 4:
+                return None
+            cf_fit = fit_cone_component(
+                vxyz[_verts(cf)], N[cf], a,
+                max_rel_resid=max_rel_resid, min_slope=min_slope)
+            if cf_fit is None:
+                return None
+            if not np.all(_cone_face_mask(cf, cf_fit, N, C, vids, vxyz)):
+                return None
+        if len(cf) < min_faces:
+            return None
+        if len(np.unique(np.round(N[cf], 4), axis=0)) < 4:
+            return None
+        if _is_smooth_meridian_ribbon(
+                cf, q, E, smooth_ribbon, q_tol, vids, vxyz, a):
+            return None
+        return cf, cf_fit
+
+    inc_tol = float(np.radians(1.0))
+    for a, src in axes:
+        a = np.asarray(a, float)
+        q = N @ a
+        ok = (~claimed) & (np.abs(q) > q_min) & (np.abs(q) < 0.995)
+        if int(np.count_nonzero(ok)) < min_faces:
+            continue
+        m = smooth & ok[u_e] & ok[v_e] & (np.abs(q[u_e] - q[v_e]) <= q_tol)
+        if not np.any(m):
+            continue
+        ee = E[m]
+        lab = hinge.components(len(N), ee)
+        # Vectorized per-component boundary & smooth-meridian-continuation
+        # counts in O(|E|) once per axis (avoids O(n_comps * |E|) on dense
+        # corner-sphere meshes like filleted_box_all__fine).
+        lu = lab[u_e]
+        lv = lab[v_e]
+        diff_c = lu != lv
+        n_lab = int(lab.max()) + 1
+        n_bnd_all = (np.bincount(lu[diff_c], minlength=n_lab)
+                     + np.bincount(lv[diff_c], minlength=n_lab))
+        inc = np.arcsin(np.clip(np.abs(q), 0.0, 1.0))
+        sd = diff_c & smooth_ribbon & (np.abs(inc[u_e] - inc[v_e]) > inc_tol)
+        n_sd_all = (np.bincount(lu[sd], minlength=n_lab)
+                    + np.bincount(lv[sd], minlength=n_lab))
+
+        order = np.argsort(lab, kind="stable")
+        srt = lab[order]
+        cuts = np.flatnonzero(np.diff(srt)) + 1
+        bounds = np.empty(len(cuts) + 2, dtype=np.int64)
+        bounds[0] = 0
+        bounds[-1] = len(order)
+        if len(cuts):
+            bounds[1:-1] = cuts
+        counts = np.diff(bounds)
+        for ci in np.flatnonzero(counts >= min_faces):
+            fs = order[bounds[ci]:bounds[ci + 1]]
+            cid = int(lab[fs[0]])
+            fs = fs[ok[fs] & ~claimed[fs]]
+            if len(fs) < min_faces:
+                continue
+            # Fast O(1) rejection of torus/sphere 1-ring latitude ribbons.
+            if n_bnd_all[cid] > 0 and n_sd_all[cid] > 0.6 * n_bnd_all[cid]:
+                vun_r = _verts(fs)
+                Pr = vxyz[vun_r]
+                tr = (Pr - Pr.mean(axis=0)) @ a
+                sp_r = float(tr.max() - tr.min())
+                if sp_r <= 1e-9:
+                    continue
+                if sum(1 for g in _cluster_rings(tr, sp_r) if len(g) >= 3) < 3:
+                    continue
+            if len(np.unique(np.round(N[fs], 4), axis=0)) < 4:
+                continue
+
+            candidates = []
+            fit = fit_cone_component(
+                vxyz[_verts(fs)], N[fs], a,
+                max_rel_resid=max_rel_resid, min_slope=min_slope)
+            if fit is not None:
+                candidates.append((fs, fit))
+            else:
+                # Try excluding coplanar planar faces (e.g. flat chamfer walls
+                # tangent to the conical chamfer at the same inclination).
+                fs_nc = fs[~has_coplanar[fs]]
+                if (len(fs_nc) >= min_faces
+                        and len(np.unique(np.round(N[fs_nc], 4), axis=0)) >= 4):
+                    fit_nc = fit_cone_component(
+                        vxyz[_verts(fs_nc)], N[fs_nc], a,
+                        max_rel_resid=max_rel_resid, min_slope=min_slope)
+                    if fit_nc is not None:
+                        mask = _cone_face_mask(fs, fit_nc, N, C, vids, vxyz)
+                        fs_m = fs[mask]
+                        if len(fs_m) >= min_faces:
+                            fit_m = fit_cone_component(
+                                vxyz[_verts(fs_m)], N[fs_m], a,
+                                max_rel_resid=max_rel_resid,
+                                min_slope=min_slope)
+                            if fit_m is not None:
+                                candidates.append((fs_m, fit_m))
+
+            if not candidates:
+                # Local seed fallback for multi-cone constant-slope components.
+                if adj is None:
+                    adj = [[] for _ in range(len(N))]
+                    for u_i, v_i in E.tolist():
+                        adj[u_i].append(v_i)
+                        adj[v_i].append(u_i)
+                fset = set(int(i) for i in fs)
+                seeds = [
+                    (u_i, v_i) for u_i, v_i in ee.tolist()
+                    if (u_i in fset and v_i in fset
+                        and not has_coplanar[u_i] and not has_coplanar[v_i]
+                        and float(N[u_i] @ N[v_i]) < 0.999999)
+                ]
+                tried = set()
+                attempts = 0
+                cos35 = float(np.cos(np.radians(35.0)))
+                for u_i, v_i in seeds:
+                    if claimed[u_i] or claimed[v_i] or u_i in tried:
+                        continue
+                    region = [u_i, v_i]
+                    seen = {u_i, v_i}
+                    dq = deque(region)
+                    limit = min(len(fs), max(10, min_faces))
+                    while dq and len(region) < limit:
+                        k_i = dq.popleft()
+                        for nb in adj[k_i]:
+                            if (nb in fset and nb not in seen
+                                    and not claimed[nb]
+                                    and not has_coplanar[nb]):
+                                if abs(float(q[k_i] - q[nb])) > q_tol:
+                                    continue
+                                if float(N[k_i] @ N[nb]) < cos35:
+                                    continue
+                                seen.add(nb)
+                                region.append(nb)
+                                dq.append(nb)
+                    attempts += 1
+                    if attempts > 16:
+                        break
+                    tried.add(u_i)
+                    local = fit_cone_component(
+                        vxyz[_verts(region)], N[region], a,
+                        max_rel_resid=max(max_rel_resid, 1e-4),
+                        min_slope=min_slope, min_ring_verts=3)
+                    if local is None:
+                        continue
+                    mask = _cone_face_mask(fs, local, N, C, vids, vxyz)
+                    allowed = set(int(i) for i in fs[mask] if not claimed[i])
+                    if u_i not in allowed:
+                        continue
+                    grow = [u_i]
+                    gs = {u_i}
+                    dq = deque(grow)
+                    while dq:
+                        k_i = dq.popleft()
+                        for nb in adj[k_i]:
+                            if nb in allowed and nb not in gs:
+                                if abs(float(q[k_i] - q[nb])) > q_tol:
+                                    continue
+                                if float(N[k_i] @ N[nb]) < cos35:
+                                    continue
+                                gs.add(nb)
+                                grow.append(nb)
+                                dq.append(nb)
+                    if len(grow) < min_faces:
+                        continue
+                    gf = np.array(sorted(grow), dtype=np.int64)
+                    fit2 = fit_cone_component(
+                        vxyz[_verts(gf)], N[gf], a,
+                        max_rel_resid=max_rel_resid, min_slope=min_slope)
+                    if fit2 is not None:
+                        candidates.append((gf, fit2))
+
+            for cf, cf_fit in candidates:
+                res = _finalize_candidate(cf, cf_fit, a, q)
+                if res is None:
+                    continue
+                cf, cf_fit = res
+                cv = _verts(cf)
+                cf_fit["n_faces"] = int(len(cf))
+                cf_fit["n_verts"] = int(len(cv))
+                if global_fids is None:
+                    cf_fit["face_ids"] = [int(i) for i in cf]
+                else:
+                    cf_fit["face_ids"] = [int(global_fids[int(i)]) for i in cf]
+                cf_fit["axis_source"] = src
+                out.append(cf_fit)
+                claimed[cf] = True
+    return out
+
+
 def _detect_mesh_cones_one(N, vids, vxyz, E, global_fids=None,
                            max_rel_resid=1e-4, min_faces=12, min_slope=0.02):
     UH, _ang, _g1, _g2 = hinge.hinge_dirs(N, E)
@@ -215,8 +542,9 @@ def _detect_mesh_cones_one(N, vids, vxyz, E, global_fids=None,
     else:
         v_idx = np.unique(np.concatenate([vids[i] for i in range(len(vids))]))
         v_used = vxyz[v_idx]
+    axes = candidate_axes(N, v_used, UH, U, cnt)
     found = []
-    for a, src in candidate_axes(N, v_used, UH, U, cnt):
+    for a, src in axes:
         side, lab = _components_for_axis(N, E, a)
         if not np.any(side):
             continue
@@ -238,6 +566,10 @@ def _detect_mesh_cones_one(N, vids, vxyz, E, global_fids=None,
                 fit["face_ids"] = [int(global_fids[i]) for i in fids]
             fit["axis_source"] = src
             found.append(fit)
+    found.extend(_recover_local_cones(
+        N, vids, vxyz, E, axes, found, global_fids=global_fids,
+        max_rel_resid=max_rel_resid, min_faces=min_faces,
+        min_slope=min_slope))
     return found
 
 
