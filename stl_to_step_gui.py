@@ -54,9 +54,9 @@ EXIT CODES (per file, column "exit")
   4  FIDELITY_FAILED  output produced but failed the fidelity gate;
                       retained for inspection in the destination folder
 
-UNITS (Units / Output units drop-downs)
+UNITS (Input units / Output units drop-downs)
   STL files carry NO unit metadata — the format is unitless by
-  specification.  Declare the unit with the "Units" drop-down (->
+  specification.  Declare the unit with the "Input units" drop-down (->
   main.py --units); default is mm, the slicer convention.  Accepted:
   mm, cm, inch, ft, m, micron (aliases: um, in).  .3mf files declare
   their own unit in the archive and .step files in the schema — those
@@ -276,7 +276,7 @@ class STLToSTEPGui:
                 "Command run once per queued file, from the Working dir.\n"
                 "Placeholders: {input} {output} {units} {tolerance} "
                 "{schema} {extra} {out_units}\n"
-                "{units} fills main.py --units; the Units / Output units\n"
+                "{units} fills main.py --units; the Input units / Output units\n"
                 "drop-downs also append --units/--out-units automatically\n"
                 "when the template has no such placeholder.  {tolerance}/"
                 "{schema} are still reserved (main.py accepts, ignores).")
@@ -294,7 +294,7 @@ class STLToSTEPGui:
                 "main.py.  Defaults to this script's own folder.")
 
         # Optional flags
-        ttk.Label(cfg_frame, text="Units:").grid(row=2, column=0, sticky="w", padx=6, pady=4)
+        ttk.Label(cfg_frame, text="Input units:").grid(row=2, column=0, sticky="w", padx=6, pady=4)
         # Remembered between sessions via gui_settings.json (Dustin
         # 2026-12-28); "" = pipeline default (mm).
         saved_in_units = self._load_settings().get("in_units", "")
@@ -414,9 +414,11 @@ class STLToSTEPGui:
         options_menu.add_checkbutton(
             label="Write batch log files",
             variable=self.write_reports_var)
-        options_menu.add_separator()
-        options_menu.add_command(label="Help…", command=self._show_help)
         menubar.add_cascade(label="Options", menu=options_menu)
+        # Help as its own top-level menubar entry, right of Options
+        # (Dustin 2026-12-28: "move help out of the options dropdown and
+        # place it next to options to the right as its own button").
+        menubar.add_command(label="Help", command=self._show_help)
         self.root.config(menu=menubar)
 
         # --- Progress Bar ---
