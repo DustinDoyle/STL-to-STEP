@@ -4,6 +4,26 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
+_2026-12-27 (generalized 2D extruded profiles & arbitrary-span fillets):
+implemented analytic 2D contour arc baking and arbitrary-span convex fillet
+tools so `fixtures/stl/Angle_Bracket_Fillet_Very_Easy.stl` reconstructs
+cleanly through `main.py`. `assemble.build_fillet_tool()` now supports
+convex spans in `(1°, 175°)` using the exact tangent-intersection corner
+`R / cos(span / 2)` along the sector bisector (preserving exact `90° ± 0.5°`
+snap). `assemble._outer_contour_base()` gained `_extrude_contour_with_arcs()`
+to bake full-height parallel `fillet` and `concave_fillet` patches directly
+as exact analytic circular arcs in the 2D profile wire and skip re-cutting
+baked fillets downstream. `main.py` gained a fidelity-gated fallback (with
+`tried_assemble` deduplication) to retry `assemble.assemble_main()` when
+additive reconstruction fails fidelity on parts with partial-span cylindrical
+patches. `Angle_Bracket_Fillet_Very_Easy.stl`: exit 0, 1 valid solid,
+107,897.01 mm³ (+0.003%), 0.0120 mm max dev, 10 faces (8 PLANE + 2 CYLINDER).
+Added 7 tests in `tests/test_extruded_profile.py`; `pytest -q` 74 passed,
+8 skipped. `Easy`/`Medium`/`Hard` brackets still exit 4 (protruding inner
+ribs prevent end-cap extrusion, no additive rib / concave-torus path, plus
+conical-chamfer sphere misfit on `Easy`/`Medium` and missed rib fillets on
+`Hard`)._
+
 _2026-12-27 night (this session): .3mf → .stl functionality FULLY
 VERIFIED end-to-end — pytest 34/34 on the handoff tree, all 3 fixture
 .3mf files convert to watertight STLs with volumes matching the ledger

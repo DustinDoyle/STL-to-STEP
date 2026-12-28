@@ -250,6 +250,7 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
         if fidelity_check:
             import fidelity
             faithful = fidelity.check(work, solids)
+            tried_assemble = False
             # Blind conical recesses do not produce cylindrical hole patches,
             # so routing may choose additive reconstruction. Retry subtractive
             # assembly only after a fidelity failure, and keep it only if the
@@ -261,6 +262,7 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
                 fallback = os.path.join(td, "fallback.step")
                 try:
                     import assemble
+                    tried_assemble = True
                     assemble.assemble_main(route_jsons, out_path=fallback)
                     alt = (cq.importers.importStep(fallback).solids().vals()
                            if os.path.isfile(fallback) else [])
@@ -288,6 +290,7 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
                         print("main: additive result failed fidelity; "
                               "trying rotated revolved assembly")
                         import assemble
+                        tried_assemble = True
                         fallback = os.path.join(td, "rotated_fallback.step")
                         assemble.assemble_main(route_jsons, out_path=fallback)
                         alt = (cq.importers.importStep(fallback).solids().vals()
@@ -313,6 +316,7 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
                     if has_cavities:
                         print("main: trying revolved assembly for internal cavities")
                         import assemble
+                        tried_assemble = True
                         assemble.assemble_main(route_jsons, out_path=fallback)
                     elif decision.get("route") == "reconstruct" and len(bodies) == 1:
                         body = bodies[0]
@@ -332,6 +336,7 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
                             print("main: additive result failed fidelity; "
                                   "trying revolved assembly")
                             import assemble
+                            tried_assemble = True
                             assemble.assemble_main(route_jsons, out_path=fallback)
                     if os.path.isfile(fallback):
                         alt = cq.importers.importStep(fallback).solids().vals()
@@ -344,6 +349,32 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
                             print("main: accepted revolved fallback")
                 except Exception as exc:
                     print(f"main: revolved fallback skipped: {exc}")
+            if (not faithful and not tried_assemble and decision
+                    and decision.get("route") == "reconstruct"):
+                try:
+                    patches = reconstruct.load_patches(route_jsons)
+                    has_partial_cyl = any(
+                        p.get("type") == "cylinder"
+                        and not p.get("full_circle", False)
+                        and 0.0 < float(p.get("angle_span_deg", 0.0)) < 300.0
+                        for p in patches)
+                    if has_partial_cyl:
+                        print("main: additive result failed fidelity; "
+                              "trying subtractive assembly for filleted features")
+                        import assemble
+                        fallback = os.path.join(td, "fillet_fallback.step")
+                        assemble.assemble_main(route_jsons, out_path=fallback)
+                        alt = (cq.importers.importStep(fallback).solids().vals()
+                               if os.path.isfile(fallback) else [])
+                        if alt and fidelity.check(work, alt):
+                            import shutil
+                            shutil.copyfile(fallback, out_path)
+                            solids = alt
+                            vol = sum(s.Volume() for s in solids)
+                            faithful = True
+                            print("main: accepted filleted assembly fallback")
+                except Exception as exc:
+                    print(f"main: filleted assembly fallback skipped: {exc}")
             if not faithful:
                 print(f"RESULT: FIDELITY_FAILED exit={EXIT_FIDELITY} in={in_path} "
                       f"out={out_path} solids={len(solids)} volume={vol:.4f} "

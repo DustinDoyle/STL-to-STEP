@@ -308,17 +308,17 @@ def build_hole_tool(pt):
 
 
 def build_fillet_tool(pt):
-    """Spandrel prism: (R x R square - quarter circle) along a convex
-    90-deg edge fillet. The square has one corner on the patch axis and
-    edges along the sector's two radial boundary directions; the tool is the
-    region between the quarter-circle arc and the square's far corner --
-    exactly the material an edge fillet removes from the enclosing box.
+    """Spandrel prism along a convex edge fillet of arbitrary span (1, 175) deg.
 
-    Only 90-deg spans are supported (the box edge fillets); other spans are
-    rejected loudly rather than silently mis-cut. Profile points are
-    expressed as local workplane coordinates via dot products with
-    (u1, yDir), so the sector's actual handedness (u2 = +/- a x u1) is
-    handled, not assumed.
+    The tool is bounded by the circular fillet arc from p0 to p1 and the two
+    tangent lines at p0 and p1 meeting at their exact intersection corner
+    at distance R / cos(span / 2) along the sector bisector -- reducing to
+    the exact (R x R square - quarter circle) spandrel for 90-deg fillets.
+
+    Spans within 0.5 deg of 90 are snapped to exact 90.0 deg for backward
+    compatibility; degenerate or near-180-deg spans are rejected loudly.
+    Profile points are expressed in local workplane coordinates via dot
+    products with (u1, yDir), so either sector handedness is handled.
     """
     import cadquery as cq
     a = unit(pt["axis"])
@@ -327,26 +327,32 @@ def build_fillet_tool(pt):
     h = abs(t1 - t0)
     base = np.asarray(pt["point"], float) + a * min(t0, t1)
     span = float(pt["angle_span_deg"])
-    # Tessellation can report a quarter fillet a few hundredths off 90 deg
-    # (e.g. 89.9813). Accept within 0.5 deg and snap the profile to an exact
-    # quarter circle; spans genuinely far from 90 stay a loud rejection.
-    if abs(span - 90.0) > 0.5:
-        raise ValueError(f"fillet tool: span {span:.4f} deg != 90 (unsupported)")
-    span = 90.0
+    if abs(span - 90.0) <= 0.5:
+        span = 90.0
+    elif span <= 1.0 or span >= 175.0:
+        raise ValueError(
+            f"fillet tool: span {span:.4f} deg out of supported range (1, 175)")
+    rad_span = np.radians(span)
     e1, e2 = perp_basis(a)
     t_start = np.radians(float(pt.get("angle_start_deg", 0.0)))
     u1 = np.cos(t_start) * e1 + np.sin(t_start) * e2
-    u2 = np.cos(t_start + np.radians(span)) * e1 + np.sin(t_start + np.radians(span)) * e2
-    t_mid = t_start + np.radians(span) / 2.0
+    u2 = np.cos(t_start + rad_span) * e1 + np.sin(t_start + rad_span) * e2
+    t_mid = t_start + 0.5 * rad_span
     um = np.cos(t_mid) * e1 + np.sin(t_mid) * e2
     # workplane frame: x-axis = u1, y-axis = a x u1 (right-handed w.r.t. a).
-    # local coords of base + R*v are (R*v.u1, R*v.yDir); u1.u2 = 0 for 90 deg
+    # local coords of base + v are (v.u1, v.yDir).
     ydir = np.cross(a, u1)
-    s = 1.0 if float(np.dot(u2, ydir)) >= 0 else -1.0
     p0 = (R, 0.0)                                   # sector edge 1
     pm = (float(R * np.dot(um, u1)), float(R * np.dot(um, ydir)))  # arc mid
-    p1 = (0.0, s * R)                                 # sector edge 2
-    corner = (R, s * R)                                 # square far corner
+    if span == 90.0:
+        s = 1.0 if float(np.dot(u2, ydir)) >= 0 else -1.0
+        p1 = (0.0, s * R)
+        corner = (R, s * R)
+    else:
+        p1 = (float(R * np.dot(u2, u1)), float(R * np.dot(u2, ydir)))
+        c_dist = R / float(np.cos(0.5 * rad_span))
+        corner = (float(c_dist * np.dot(um, u1)),
+                  float(c_dist * np.dot(um, ydir)))
     pl = cq.Plane(cq.Vector(*base), cq.Vector(*u1), cq.Vector(*a))
     wp = (cq.Workplane(pl).moveTo(*p0).threePointArc(pm, p1)
           .lineTo(*corner).lineTo(*p0).close().extrude(h))
@@ -2723,27 +2729,216 @@ def _contour_is_rectangular_style(p, lo2, hi2, tol):
     return sides == 4
 
 
-def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None):
+def _extrude_contour_with_arcs(axis, low, high, poly, arc_patches, tol):
+    """Extrude a closed 2D cap contour, replacing detected parallel cylindrical
+    fillet patches (convex or concave, any span < 300 deg) with exact analytic
+    circular arcs in the profile wire.
+
+    Returns (solid, baked_patch_ids) or (None, set()) if no patches match or
+    the resulting B-Rep solid is invalid.
+    """
+    import cadquery as cq
+
+    p = np.asarray(poly, float)
+    n = len(p)
+    if n < 3 or not arc_patches:
+        return None, set()
+    axes = [j for j in range(3) if j != axis]
+
+    arcs = {}       # start_vertex -> (edge_count, [p_start, p_mid, p_end], pt)
+    covered = set() # polygon edge indices already replaced by an arc
+    for pt in arc_patches:
+        a = unit(pt["axis"])
+        if abs(float(a[axis])) < 0.999 or "angle_start_deg" not in pt:
+            continue
+        span = float(pt.get("angle_span_deg", 0.0))
+        if span <= 1.0 or span >= 300.0:
+            continue
+        R = float(pt["radius"])
+        if R <= 1e-6:
+            continue
+        c = np.asarray(pt["point"], float)[axes]
+        e1, e2 = perp_basis(a)
+        e1_2 = e1[axes]
+        e2_2 = e2[axes]
+        t0 = np.radians(float(pt["angle_start_deg"]))
+        rad_span = np.radians(span)
+        ft = max(tol, 0.01 * R, 0.005)
+        ang_tol = max(np.radians(1.5), ft / R)
+
+        rel = p - c
+        dists = np.linalg.norm(rel, axis=1)
+        on = np.abs(dists - R) <= ft
+        if np.count_nonzero(on) < 2 or np.all(on):
+            continue
+        ang = np.arctan2(rel @ e2_2, rel @ e1_2)
+        delta = (ang - t0) % (2.0 * np.pi)
+        on &= (delta <= rad_span + ang_tol) | (delta >= 2.0 * np.pi - ang_tol)
+        if np.count_nonzero(on) < 2 or np.all(on):
+            continue
+        starts = [i for i in range(n) if on[i] and not on[i - 1]]
+        if len(starts) != 1:
+            continue
+        s = starts[0]
+        count = 0
+        while count < n and on[(s + count) % n]:
+            count += 1
+        if count < 2 or count >= n:
+            continue
+        edge_count = count - 1
+        edges_idx = [(s + t) % n for t in range(edge_count)]
+        if any(e in covered for e in edges_idx):
+            continue
+        end = (s + edge_count) % n
+        p_start = p[s]
+        p_end = p[end]
+        if float(np.linalg.norm(p_end - p_start)) <= 1e-6:
+            continue
+        u_mid = (np.cos(t0 + 0.5 * rad_span) * e1_2
+                 + np.sin(t0 + 0.5 * rad_span) * e2_2)
+        p_mid = c + R * u_mid
+        if (float(np.linalg.norm(p_mid - p_start)) <= 1e-6
+                or float(np.linalg.norm(p_mid - p_end)) <= 1e-6):
+            continue
+        arcs[s] = (edge_count, [p_start, p_mid, p_end], pt)
+        covered.update(edges_idx)
+
+    if not arcs:
+        return None, set()
+
+    walk = next((k for k in range(n) if k not in covered), None)
+    if walk is None:
+        return None, set()
+
+    segments = []
+    baked_ids = set()
+    done = 0
+    k = walk
+    while done < n:
+        if k in arcs:
+            edge_count, pts, pt = arcs[k]
+            segments.append(("arc", pts))
+            baked_ids.add(id(pt))
+            k = (k + edge_count) % n
+            done += edge_count
+        else:
+            segments.append(("line", [p[k], p[(k + 1) % n]]))
+            k = (k + 1) % n
+            done += 1
+    if done != n:
+        return None, set()
+
+    # Merge consecutive collinear line segments so planar walls stay single faces.
+    line_tol = min(tol, 1e-3)
+
+    def _collinear_lines(a0, a1, b1):
+        d = b1 - a0
+        length = float(np.linalg.norm(d))
+        if length <= 1e-12:
+            return False
+        w = a1 - a0
+        cross = abs(float(d[0] * w[1] - d[1] * w[0]))
+        return (cross <= line_tol * length
+                and float(np.dot(a1 - a0, b1 - a1)) >= -line_tol * line_tol)
+
+    merged = []
+    for kind, pts in segments:
+        if (kind == "line" and merged and merged[-1][0] == "line"
+                and _collinear_lines(merged[-1][1][0], merged[-1][1][1], pts[1])):
+            merged[-1] = ("line", [merged[-1][1][0], pts[1]])
+        else:
+            merged.append((kind, pts))
+    if (len(merged) >= 2 and merged[0][0] == "line" and merged[-1][0] == "line"
+            and _collinear_lines(merged[-1][1][0], merged[-1][1][1], merged[0][1][1])):
+        merged[0] = ("line", [merged[-1][1][0], merged[0][1][1]])
+        merged.pop()
+
+    def vec(q):
+        v = [0.0, 0.0, 0.0]
+        v[axis] = float(low)
+        v[axes[0]] = float(q[0])
+        v[axes[1]] = float(q[1])
+        return cq.Vector(*v)
+
+    try:
+        edges = []
+        for kind, pts in merged:
+            if kind == "arc":
+                edges.append(cq.Edge.makeThreePointArc(*[vec(q) for q in pts]))
+            else:
+                if float(np.linalg.norm(pts[1] - pts[0])) <= 1e-9:
+                    continue
+                edges.append(cq.Edge.makeLine(vec(pts[0]), vec(pts[1])))
+        wire = cq.Wire.assembleEdges(edges)
+        if not wire.IsClosed():
+            return None, set()
+        face = cq.Face.makeFromWires(wire)
+        ext = [0.0, 0.0, 0.0]
+        ext[axis] = float(high - low)
+        solid = cq.Solid.extrudeLinear(face, cq.Vector(*ext))
+        if not solid.isValid() or len(solid.Solids()) != 1:
+            return None, set()
+        if solid.Volume() < 0:
+            solid = cq.Solid(solid.wrapped.Reversed())
+        return solid, baked_ids
+    except Exception:
+        return None, set()
+
+
+def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
+                        concave_fillets=None):
     """Extrude a non-rectangular cap outline that encloses the whole component.
 
-    Returns (solid, axis or None). Existing rectangular-style components
-    return the original base unchanged.
+    Returns (solid, axis or None, baked_fillet_ids). Existing rectangular-style
+    components return (base, None, set()) unchanged.
     """
     from reconstruct import check_manifold
     data = _component_triangles(faces, comp_fids)
     if data is None:
-        return base, None
+        return base, None, set()
     T, N = data
     lo = np.asarray(bbox[:3], float)
     hi = np.asarray(bbox[3:], float)
     dims = hi - lo
     if np.any(dims <= 1e-6):
-        return base, None
+        return base, None, set()
     tol = max(1e-3, 2e-5 * float(dims.max()))
     V = np.unique(T.reshape(-1, 3), axis=0)
     candidates = []
     for axis in range(3):
         axes = [j for j in range(3) if j != axis]
+        axial_tol = max(tol * 10.0, 0.05)
+        has_other_axis_fillets = any(
+            abs(float(unit(pt["axis"])[axis])) < 0.999
+            for pt in (fillets or []))
+
+        def _is_full_height_parallel(pt):
+            a = unit(pt["axis"])
+            if abs(float(a[axis])) < 0.999 or "angle_start_deg" not in pt:
+                return False
+            span = float(pt.get("angle_span_deg", 0.0))
+            if span <= 1.0 or span >= 300.0:
+                return False
+            t0, t1 = (float(x) for x in pt["axial_span"])
+            p0 = float(np.asarray(pt["point"], float)[axis])
+            z0 = p0 + float(a[axis]) * t0
+            z1 = p0 + float(a[axis]) * t1
+            zlo, zhi = (z0, z1) if z0 <= z1 else (z1, z0)
+            return (abs(zlo - float(lo[axis])) <= axial_tol
+                    and abs(zhi - float(hi[axis])) <= axial_tol)
+
+        bake_patches = []
+        restore_fillets = []
+        for pt in (fillets or []):
+            is_90 = abs(float(pt.get("angle_span_deg", 0.0)) - 90.0) <= 0.5
+            if _is_full_height_parallel(pt) and (not is_90 or not has_other_axis_fillets):
+                bake_patches.append(pt)
+            else:
+                restore_fillets.append(pt)
+        for pt in (concave_fillets or []):
+            if _is_full_height_parallel(pt):
+                bake_patches.append(pt)
+
         caps = []
         for side in (0, 1):
             val = lo[axis] if side == 0 else hi[axis]
@@ -2755,7 +2950,8 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None):
             loops = _corner_cap_loops(T[mask][:, :, axes])
             if not loops:
                 continue
-            p = _restore_contour_fillets(loops[0], axis, fillets, tol)
+            p = (_restore_contour_fillets(loops[0], axis, restore_fillets, tol)
+                 if restore_fillets else np.asarray(loops[0], float))
             if len(p) < 3 or _contour_is_rectangular_style(p, lo[axes], hi[axes], tol):
                 continue
             caps.append((side, p))
@@ -2776,32 +2972,46 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None):
                 if np.all(b0) and np.all(b1):
                     matching = True
             area = _poly_area_2d(p)
-            candidates.append((int(matching), area, axis, p))
+            candidates.append((int(matching), area, axis, p, bake_patches))
             break
     if not candidates:
-        return base, None
+        return base, None, set()
     candidates.sort(key=lambda c: (-c[0], -c[1]))
     source_vol = abs(float(np.einsum(
         "ij,ij->i", T[:, 0] - lo,
         np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
     base_vol = float(base.Volume())
-    for _, _, axis, p in candidates:
+    for _, _, axis, p, bake_patches in candidates:
         try:
-            cand = build_planar_hole_tool(axis, float(lo[axis]), float(hi[axis]),
-                                          p, eps=0.0)
-            solids = cand.Solids()
-            if len(solids) != 1:
-                continue
-            cand = solids[0]
-            vol = float(cand.Volume())
-            if (not cand.isValid() or check_manifold(cand) != 0
-                    or vol >= base_vol - max(1e-6, 1e-6 * base_vol)
-                    or vol < source_vol - max(0.01, 0.002 * source_vol)):
-                continue
-            return cand, axis
+            baked_ids = set()
+            cand = None
+            if bake_patches:
+                cand, baked_ids = _extrude_contour_with_arcs(
+                    axis, float(lo[axis]), float(hi[axis]), p,
+                    bake_patches, tol)
+                if cand is not None:
+                    vol = float(cand.Volume())
+                    if (not cand.isValid() or check_manifold(cand) != 0
+                            or vol >= base_vol - max(1e-6, 1e-6 * base_vol)
+                            or vol < source_vol - max(0.01, 0.002 * source_vol)):
+                        cand = None
+                        baked_ids = set()
+            if cand is None:
+                cand = build_planar_hole_tool(axis, float(lo[axis]), float(hi[axis]),
+                                              p, eps=0.0)
+                solids = cand.Solids()
+                if len(solids) != 1:
+                    continue
+                cand = solids[0]
+                vol = float(cand.Volume())
+                if (not cand.isValid() or check_manifold(cand) != 0
+                        or vol >= base_vol - max(1e-6, 1e-6 * base_vol)
+                        or vol < source_vol - max(0.01, 0.002 * source_vol)):
+                    continue
+            return cand, axis, baked_ids
         except Exception as exc:
             print(f"  outer contour candidate skipped: {exc}")
-    return base, None
+    return base, None, set()
 
 
 def _intermediate_planar_regions(T, N, axis, lo, hi, tol):
@@ -3565,6 +3775,7 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     # >= 2 coaxial bosses in one component = a tiered solid of revolution
     # (Funnel_Cake): fuse the whole tier stack, bridge axial gaps with cone
     # frusta, extend the extreme tiers to the bbox (build_tier_stack).
+    contour_baked_fillets = set()
     bosses = classes.get("boss", [])
     if bosses:
         fams = coaxial_families(bosses)
@@ -3582,13 +3793,17 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         x0, y0, z0, x1, y1, z1 = bbox
         base = cq.Solid.makeBox(x1 - x0, y1 - y0, z1 - z0, cq.Vector(x0, y0, z0))
         report["base"] = "bbox box"
+        contour_baked_fillets = set()
         if comp_fids is not None and len(comp_fids):
             try:
-                base, contour_axis = _outer_contour_base(
-                    base, faces, comp_fids, bbox, classes.get("fillet", []))
+                base, contour_axis, contour_baked_fillets = _outer_contour_base(
+                    base, faces, comp_fids, bbox, classes.get("fillet", []),
+                    classes.get("concave_fillet", []))
                 if contour_axis is not None:
                     report["base"] = "outer contour"
                     report["outer_contour_axis"] = contour_axis
+                    if contour_baked_fillets:
+                        report["contour_baked_fillets"] = len(contour_baked_fillets)
             except Exception as exc:
                 print(f"  outer contour skipped: {exc}")
             try:
@@ -3680,11 +3895,15 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             report["volume"] = base.Volume()
             report["manifold_bad_edges"] = check_manifold(base)
             return base, report
-    for pt in classes.get("fillet", []):
+    remaining_fillets = [
+        pt for pt in classes.get("fillet", [])
+        if id(pt) not in contour_baked_fillets
+    ]
+    for pt in remaining_fillets:
         base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
         base = _clean_fillet_cut_result(base)
         n_cut += 1
-    triples = find_corner_triples(classes.get("fillet", []))
+    triples = find_corner_triples(remaining_fillets)
     for Q, trio in triples:
         R = max(float(t["radius"]) for t in trio)
         base = base.cut(build_corner_tool(Q, octant_signs(trio), R), tol=FUZZ_TOL)
