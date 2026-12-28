@@ -579,6 +579,17 @@ def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
         eu = (ext - mu) @ e1; ev = (ext - mu) @ e2
         start_deg, span_deg, full_circle = angular_extent(
             np.arctan2(ev - cv, eu - cu))
+        # Reject sparse/disconnected concyclic artifacts (e.g. a few isolated
+        # single-facet strips from different fillets that happen to share a
+        # circle): require >= 4 distinct azimuths and no huge interior gap.
+        th_k = np.sort(np.degrees(np.arctan2(vk - cv, uk - cu)))
+        if len(np.unique(np.round(th_k, 1))) < 4:
+            return False
+        if not full_circle and span_deg > 1e-6 and len(th_k) >= 2:
+            gaps_k = np.diff(np.concatenate([th_k, [th_k[0] + 360.0]]))
+            gaps_k.sort()
+            if float(gaps_k[-2]) > 0.65 * span_deg:
+                return False
         out.append({
             "type": "cylinder",
             "axis": [float(x) for x in a],
@@ -847,6 +858,379 @@ def recover_tangent_fillets(N, C, vids, vxyz, E, good, axes, min_faces=40,
     return out
 
 
+def _refine_cylinder_axis(P, a, center, R, max_iter=6):
+    """Gauss-Newton refinement of cylinder (axis, center, radius) directly on
+    3D vertices P. Eliminates float32 face-normal tilt error on irregular
+    triangulations where normal-covariance axis drift inflates radial residuals
+    over long axial spans."""
+    a = np.asarray(a, float)
+    an = float(np.linalg.norm(a))
+    if an < 1e-12:
+        return a, np.asarray(center, float), float(R), float("inf")
+    a = a / an
+    c = np.asarray(center, float).copy()
+    R = float(R)
+    for _ in range(max_iter):
+        e1, e2 = perp_basis(a)
+        D = P - c
+        t = D @ a
+        u = D @ e1
+        v = D @ e2
+        r = np.hypot(u, v)
+        if np.any(r < 1e-12):
+            break
+        rx = u / r
+        ry = v / r
+        J = np.column_stack([-rx * t, -ry * t, -rx, -ry, -np.ones_like(r)])
+        rhs = -(r - R)
+        try:
+            step, *_ = np.linalg.lstsq(J, rhs, rcond=None)
+        except np.linalg.LinAlgError:
+            break
+        if not np.all(np.isfinite(step)):
+            break
+        a_new = a + step[0] * e1 + step[1] * e2
+        an = float(np.linalg.norm(a_new))
+        if an < 1e-12:
+            break
+        a_new /= an
+        c_new = c + step[2] * e1 + step[3] * e2
+        R_new = R + float(step[4])
+        if not (np.isfinite(R_new) and 1e-6 < R_new < 1e6):
+            break
+        e1n, e2n = perp_basis(a_new)
+        Dn = P - c_new
+        rn = np.hypot(Dn @ e1n, Dn @ e2n)
+        rms_old = float(np.sqrt(np.mean((r - R) ** 2)))
+        rms_new = float(np.sqrt(np.mean((rn - R_new) ** 2)))
+        if rms_new > rms_old * 1.001 + 1e-15:
+            break
+        a, c, R = a_new, c_new, R_new
+        if float(np.linalg.norm(step[:2])) < 1e-9 and abs(step[4]) < 1e-11:
+            break
+    e1, e2 = perp_basis(a)
+    D = P - c
+    r = np.hypot(D @ e1, D @ e2)
+    res = float(np.sqrt(np.mean((r - R) ** 2)))
+    return a, c, R, res
+
+
+def recover_supported_fillets(N, C, vids, vxyz, E, good, axes,
+                              min_faces=40, max_rel_resid=1e-4,
+                              band_tol=0.002, min_axial_frac=0.5):
+    """Recover uncovered tangent fillets (convex or concave, arbitrary axis).
+
+    Uses radial face normals and 3D vertex axis refinement so irregular
+    triangulations without axial triangle edges and small-face-count rib
+    fillets (e.g. 16-face vertical concave fillets or oblique horizontal rib
+    fillets) are recovered cleanly, gated on tangent planar supports at both
+    ends of the arc.
+    """
+    from collections import deque
+
+    if len(E) == 0 or len(N) == 0:
+        return []
+    E = np.asarray(E, dtype=np.int64)
+    claimed = np.zeros(len(N), dtype=bool)
+    for p in good:
+        claimed[p["face_ids"]] = True
+
+    dots = np.einsum("ij,ij->i", N[E[:, 0]], N[E[:, 1]])
+    cos35 = float(np.cos(np.radians(35.0)))
+    # Dihedral floor of 1.0 deg skips ultra-fine corner-sphere meshes
+    # (whose fine fillets are already captured by the main band pass).
+    seed_mask = (
+        (dots < float(np.cos(np.radians(1.0))))
+        & (dots >= cos35)
+        & (~claimed[E[:, 0]])
+        & (~claimed[E[:, 1]])
+    )
+    seed_edges = E[seed_mask]
+    if len(seed_edges) == 0:
+        return []
+    order = np.argsort(dots[seed_mask], kind="stable")
+    seed_edges = seed_edges[order]
+
+    adj = [[] for _ in range(len(N))]
+    for u_i, v_i in E.tolist():
+        adj[u_i].append(v_i)
+        adj[v_i].append(u_i)
+
+    out = []
+    tried_u = set()
+    min_support = max(6, min(12, int(min_faces)))
+    gate = (max_rel_resid / CLUSTER_RESID_SAFETY if max_rel_resid else 1e-6)
+    cos25 = float(np.cos(np.radians(25.0)))
+    axes_arr = [np.asarray(ax, float) for ax in axes]
+
+    def radial(P, center, a):
+        D = P - center
+        return D - np.outer(D @ a, a) if D.ndim == 2 else D - a * float(D @ a)
+
+    def fit(region, a):
+        vv = np.unique(np.concatenate([vids[i] for i in region]))
+        P = vxyz[vv]
+        mu = P.mean(axis=0)
+        e1, e2 = perp_basis(a)
+        Q = np.column_stack(((P - mu) @ e1, (P - mu) @ e2))
+        cu, cv, R, res = circle_fit(Q)
+        return mu + cu * e1 + cv * e2, R, res, vv
+
+    for u, v in seed_edges.tolist():
+        if claimed[u] or claimed[v] or u in tried_u:
+            continue
+        cr = np.cross(N[u], N[v])
+        ln = float(np.linalg.norm(cr))
+        if ln < 1e-12:
+            continue
+        a = cr / ln
+
+        # Gather a small local neighborhood with a common cylinder axis.
+        region = [u, v]
+        seen = {u, v}
+        q = deque(region)
+        while q and len(region) < 8:
+            k = q.popleft()
+            for nb in adj[k]:
+                if nb in seen or claimed[nb]:
+                    continue
+                if float(N[k] @ N[nb]) < cos35:
+                    continue
+                if abs(float(N[nb] @ a)) > band_tol:
+                    continue
+                seen.add(nb)
+                region.append(nb)
+                q.append(nb)
+        # Fast reject on doubly-curved surfaces (e.g. corner spheres) where
+        # neighbors curve out of the band and fail to form a 3-face seed.
+        if len(region) < 3:
+            tried_u.add(u)
+            continue
+
+        M = N[region]
+        w, vec = np.linalg.eigh(M.T @ M)
+        if w[1] <= 1e-10:
+            tried_u.add(u)
+            continue
+        ar = vec[:, 0]
+        if float(ar @ a) < 0:
+            ar = -ar
+        a = ar / float(np.linalg.norm(ar))
+
+        # Estimate center from radial normals.
+        e1, e2 = perp_basis(a)
+        origin = C[u]
+        A_mat = []
+        b_vec = []
+        for i in region:
+            n0 = float(N[i] @ e1)
+            n1 = float(N[i] @ e2)
+            d = C[i] - origin
+            x, y = float(d @ e1), float(d @ e2)
+            A_mat.append([n1, -n0])
+            b_vec.append(x * n1 - y * n0)
+        A_mat = np.asarray(A_mat)
+        b_vec = np.asarray(b_vec)
+        if np.linalg.matrix_rank(A_mat, tol=1e-6) < 2:
+            tried_u.add(u)
+            continue
+        sol = np.linalg.lstsq(A_mat, b_vec, rcond=None)[0]
+        center = origin + sol[0] * e1 + sol[1] * e2
+
+        seed_p = vxyz[np.unique(np.concatenate([vids[u], vids[v]]))]
+        R = float(np.median(np.linalg.norm(radial(seed_p, center, a), axis=1)))
+        if not (np.isfinite(R) and 1e-6 < R < 1e6):
+            tried_u.add(u)
+            continue
+        d_u = radial(C[u], center, a)
+        sign = 1.0 if float(d_u @ N[u]) > 0 else -1.0
+
+        def compatible(i, center_c, a_c, R_c, tol_c):
+            if claimed[i]:
+                return False
+            if abs(float(N[i] @ a_c)) > band_tol:
+                return False
+            P_i = vxyz[vids[i]]
+            rr_i = np.linalg.norm(radial(P_i, center_c, a_c), axis=1)
+            if np.max(np.abs(rr_i - R_c)) > tol_c:
+                return False
+            dd = radial(C[i], center_c, a_c)
+            dn = float(np.linalg.norm(dd))
+            if dn < 1e-12:
+                return False
+            return sign * float(dd @ N[i]) / dn >= cos25
+
+        tol = max(3e-5, 2e-5 * R)
+        local = [i for i in region if compatible(i, center, a, R, max(tol, 0.01 * R))]
+        if u not in local or v not in local or len(local) < 3:
+            tried_u.add(u)
+            continue
+        try:
+            c2, R2, _res2, _ = fit(local, a)
+        except np.linalg.LinAlgError:
+            tried_u.add(u)
+            continue
+        if np.isfinite(R2) and 1e-6 < R2 < 1e6:
+            center, R = c2, R2
+        tol = max(3e-5, 2e-5 * R)
+        if not (compatible(u, center, a, R, max(tol, 1e-4))
+                and compatible(v, center, a, R, max(tol, 1e-4))):
+            tried_u.add(u)
+            continue
+
+        grown = [u, v]
+        seen = {u, v}
+        q = deque(grown)
+        next_refit = 4
+        while q:
+            k = q.popleft()
+            for nb in adj[k]:
+                if nb in seen or claimed[nb]:
+                    continue
+                if float(N[k] @ N[nb]) < cos35:
+                    continue
+                if compatible(nb, center, a, R, tol):
+                    seen.add(nb)
+                    grown.append(nb)
+                    q.append(nb)
+                    if len(grown) >= next_refit:
+                        M_g = N[grown]
+                        _wg, vecg = np.linalg.eigh(M_g.T @ M_g)
+                        ar = vecg[:, 0]
+                        if float(ar @ a) < 0:
+                            ar = -ar
+                        if abs(float(ar @ a)) > 0.999:
+                            ar = ar / float(np.linalg.norm(ar))
+                            c2, R2, res2, _ = fit(grown, ar)
+                            if (np.isfinite(R2) and 1e-6 < R2 < 1e6
+                                    and res2 <= max(tol, 1e-4)):
+                                a, center, R = ar, c2, R2
+                        next_refit = len(grown) * 2
+
+        if len(grown) < min_support:
+            tried_u.add(u)
+            continue
+
+        # Final fit with 3D vertex Gauss-Newton axis refinement.
+        M = N[grown]
+        _w, vec = np.linalg.eigh(M.T @ M)
+        ar = vec[:, 0]
+        if float(ar @ a) < 0:
+            ar = -ar
+        a = ar / float(np.linalg.norm(ar))
+        center, R, res, vv = fit(grown, a)
+        if not (np.isfinite(R) and 1e-6 < R < 1e6):
+            tried_u.add(u)
+            continue
+        P = vxyz[vv]
+        a, center, R, res = _refine_cylinder_axis(P, a, center, R)
+        # Prefer an existing candidate axis when it agrees and preserves fit quality.
+        for ax in axes_arr:
+            if abs(float(ax @ a)) > float(np.cos(np.radians(0.05))):
+                if np.max(np.abs(M @ ax)) <= band_tol:
+                    c_ax, R_ax, res_ax, _ = fit(grown, ax)
+                    if (np.isfinite(R_ax) and 1e-6 < R_ax < 1e6
+                            and res_ax / R_ax < gate):
+                        a, center, R, res = ax.copy(), c_ax, R_ax, res_ax
+                        break
+
+        if not (np.isfinite(R) and 1e-6 < R < 1e6):
+            tried_u.add(u)
+            continue
+        if not (CLUSTER_RESID_FLOOR < res / R < gate):
+            tried_u.add(u)
+            continue
+        t = (P - center) @ a
+        if np.ptp(t) < min_axial_frac * R:
+            tried_u.add(u)
+            continue
+        e1, e2 = perp_basis(a)
+        D = P - center
+        th_deg = np.sort(np.degrees(np.arctan2(D @ e2, D @ e1)))
+        start, span, full = angular_extent(np.radians(th_deg))
+        if full or span < 40.0 or span > 180.5:
+            tried_u.add(u)
+            continue
+        if len(np.unique(np.round(th_deg, 1))) < 4:
+            tried_u.add(u)
+            continue
+        gaps_d = np.diff(np.concatenate([th_deg, [th_deg[0] + 360.0]]))
+        gaps_d.sort()
+        if float(gaps_d[-2]) > 0.65 * span:
+            tried_u.add(u)
+            continue
+
+        normals = np.unique(np.round(N[grown], 3), axis=0)
+        if len(normals) < 4:
+            tried_u.add(u)
+            continue
+
+        # Both angular ends must meet a tangent supporting plane.
+        supports = []
+        tol = max(3e-5, 2e-5 * R)
+        for k in grown:
+            for nb in adj[k]:
+                if nb in seen:
+                    continue
+                if float(N[k] @ N[nb]) < cos35:
+                    continue
+                n = N[nb]
+                if abs(float(n @ a)) > band_tol:
+                    continue
+                dist = float((C[nb] - center) @ n)
+                if abs(dist - sign * R) > max(1e-3, 5e-4 * R):
+                    continue
+                pp = radial(vxyz[vids[nb]], center, a)
+                if np.max(np.abs(np.linalg.norm(pp, axis=1) - R)) <= tol:
+                    continue
+                if not any(float(n @ m) > 0.9999 for m in supports):
+                    supports.append(n.copy())
+        tangent = False
+        for i in range(len(supports)):
+            for j in range(i + 1, len(supports)):
+                angle = float(np.degrees(np.arccos(
+                    np.clip(float(supports[i] @ supports[j]), -1.0, 1.0))))
+                if abs(angle - span) <= 1.0:
+                    tangent = True
+                    break
+            if tangent:
+                break
+        if not tangent:
+            tried_u.add(u)
+            continue
+
+        # Canonical axis sign.
+        nz = np.flatnonzero(np.abs(a) > 1e-9)
+        idx = int(nz[0]) if len(nz) else 0
+        if a[idx] < 0:
+            a = -a
+            e1, e2 = perp_basis(a)
+            D = P - center
+            start, span, full = angular_extent(np.arctan2(D @ e2, D @ e1))
+            t = (P - center) @ a
+        rr = np.linalg.norm(radial(P, center, a), axis=1)
+        pt = {
+            "type": "cylinder",
+            "axis": [float(x) for x in a],
+            "point": [float(x) for x in center],
+            "radius": float(R),
+            "resid": float(res),
+            "rel_resid": float(res / R),
+            "n_faces": len(grown),
+            "n_verts": int(len(vv)),
+            "face_ids": sorted(int(i) for i in grown),
+            "angle_start_deg": start,
+            "angle_span_deg": span,
+            "full_circle": full,
+            "axial_span": [float(t.min()), float(t.max())],
+            "r_min": float(rr.min()),
+            "r_max": float(rr.max()),
+        }
+        out.append(pt)
+        claimed[grown] = True
+    return out
+
+
 def write_patches_json(path_out, source, patches, stats=None):
     """Envelope shared by the segmentation exporters (schema 1)."""
     doc = {
@@ -989,6 +1373,16 @@ def main(path=DEFAULT, dec=6, min_ang=0.05, merge=0.5, top=12, nfit=400,
         print(f"  recovered tangent fillet: axis=({a[0]:+.4f},{a[1]:+.4f},{a[2]:+.4f})"
               f"  faces={pt['n_faces']}  R={pt['radius']:.4f}")
     good.extend(recovered)
+    supported = recover_supported_fillets(
+        N, C, vids, vxyz, E, good, examined_axes,
+        min_faces=min_faces, max_rel_resid=max_rel_resid,
+        band_tol=band_tol,
+        min_axial_frac=max(min_axial_frac, 8.0 * band_tol))
+    for pt in supported:
+        a = pt["axis"]
+        print(f"  recovered supported fillet: axis=({a[0]:+.4f},{a[1]:+.4f},{a[2]:+.4f})"
+              f"  faces={pt['n_faces']}  R={pt['radius']:.4f}  span={pt['angle_span_deg']:.1f}deg")
+    good.extend(supported)
 
     n_ok = sum(1 for pt in good if pt["rel_resid"] < max_rel_resid)
     print(f"\npatch circle fits with rel-resid < {max_rel_resid:g}: "
