@@ -4,6 +4,16 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
+_2026-12-28 (Analytic spheroid recovery — football_b10_a30 and general prolate/oblate spheroids):_
+(1) Added `spheroid.py` — a dedicated fallback analytic recovery module (parallel to `planar_polyhedra.py`) for closed, genus-0 prolate/oblate spheroids (and pure spheres) that decline at the segmentation gate for lack of cylindrical/planar/conical/toroidal patches (or fail fidelity due to spurious latitude-ribbon patches). Uses exact volume-weighted centroid/covariance (invariant to pole vertex clustering) + 7-DOF Sampson geometric least-squares refinement (`center`, `axis`, `b`, `a`), gated by vertex distance, triangle-centroid distance, volume consistency, area-weighted normal alignment, meridional coplanarity, pole-to-pole axial bins, and full 360° azimuthal coverage.
+(2) Builds exact analytic B-Rep solids with 0 BSplines: 1-face 360° `Geom_SurfaceOfRevolution(Geom_Ellipse)` for prolate spheroids (`a > b`), 2-face 2×180° sewn `Geom_SurfaceOfRevolution(Geom_Ellipse)` for oblate spheroids (`b > a`, avoiding OCCT's STEP round-trip bug on single-face 360° oblate revolutions where volume collapses to 0), and 1-face `Geom_Sphere` when `a == b`.
+(3) Hooked `spheroid.recover()` into `main.py` `_run_with_fallbacks()` on `EXIT_DECLINED` / `EXIT_FIDELITY` (with `--out-units` scaling and honest `fidelity.check()` reporting; on `EXIT_FIDELITY`, only replaces output when `spheroid.recover()` passes fidelity). Preserves all existing `hinge.py`/`planes.py`/`primitives.py`/`cone_fit.py` unit pins.
+Result on `football_b10_a30`:
+- `football_b10_a30__medium.stl`: **exit 0 PASS** (was exit 2 DECLINED) — `12498.0258 -> 12566.3706 mm³` (0.547%), Euler `2 -> 2`, max dev `0.3006 mm` (limit `0.3316`), 1 face `SurfaceOfRevolution(Ellipse)`, 0 BSplines, 25.64 s.
+- `football_b10_a30__fine.stl`: **exit 0 PASS** (was exit 2 DECLINED) — `12564.3530 -> 12566.3706 mm³` (0.016%), Euler `2 -> 2`, max dev `0.0119 mm` (limit `0.3317`), 1 face `SurfaceOfRevolution(Ellipse)`, 0 BSplines, 364.36 s (`spheroid.py` 0.41 s).
+- `football_b10_a30__coarse.stl`: exact analytic STEP recovered (`12566.3705 mm³`, 1 face `SurfaceOfRevolution(Ellipse)`, 0 BSplines, vertex RMS `2.81e-7 mm`), retained with honest **exit 4 FIDELITY** (512-tri inscribed coarse mesh has 8.774% volume / 0.8552 mm chordal deficit even against ground-truth `fixtures/football_b10_a30.step`; exit 0 with `--no-fidelity-check`).
+Verification: 13/13 new tests in `tests/test_spheroid_recovery.py` pass (including arbitrarily rotated/translated prolate & oblate spheroids, 7:1 and 1.5:1 aspect ratios, `--out-units`, and negative tests); 79/79 non-GUI tests pass across `test_revolved.py`, `test_planar_polyhedra.py`, `test_segmentation_cleanup.py`, `test_units.py`, `test_filename_robustness.py`; CLI exit 0 on `cube_20`, `cyl_R10_H30`, `cone_R10_H25`, `pill_R5_L20`, and `Funnel_Cake_Medium_Difficulty`.
+
 _2026-12-28 (night session — GUI night feedback, units, verification at
 8a2fb30):_
 (1) Dustin's GUI night feedback implemented + on-screen smoke verified

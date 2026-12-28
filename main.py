@@ -254,6 +254,32 @@ def _run_with_fallbacks(in_path, out_path, min_fam=None, fidelity_check=True,
                   f"out={os.path.abspath(out_path)} solids={len(solids)} "
                   f"volume={vol:.4f}")
             return EXIT_OK
+    if code in (EXIT_DECLINED, EXIT_FIDELITY) and os.path.splitext(in_path)[1].lower() in (".stl", ".3mf"):
+        try:
+            import spheroid
+            sph_solids, sph_faithful = spheroid.recover(
+                os.path.abspath(in_path),
+                os.path.abspath(out_path),
+                fidelity_check=fidelity_check,
+                out_scale=out_scale,
+                keep_on_fidelity_fail=(code == EXIT_DECLINED),
+            )
+        except Exception as exc:
+            print(f"main: analytic spheroid recovery skipped: {exc}")
+            sph_solids, sph_faithful = None, False
+        if sph_solids:
+            vol = sum(s.Volume() for s in sph_solids)
+            if sph_faithful:
+                print(f"RESULT: OK exit={EXIT_OK} in={os.path.abspath(in_path)} "
+                      f"out={os.path.abspath(out_path)} solids={len(sph_solids)} "
+                      f"volume={vol:.4f}")
+                return EXIT_OK
+            if code == EXIT_DECLINED:
+                print(f"RESULT: FIDELITY_FAILED exit={EXIT_FIDELITY} "
+                      f"in={os.path.abspath(in_path)} out={os.path.abspath(out_path)} "
+                      f"solids={len(sph_solids)} volume={vol:.4f} "
+                      "(output retained for inspection)")
+                return EXIT_FIDELITY
     return code
 
 
