@@ -233,9 +233,13 @@ def main():
     if os.path.isfile(manifest_path):
         with open(manifest_path) as fh:
             previous = json.load(fh)
-        # Preserve fixtures generated separately by make_synthetic_plates.py.
-        if "synthetic_plates" in previous:
-            manifest["synthetic_plates"] = previous["synthetic_plates"]
+        # Preserve top-level sections this script does not produce itself:
+        # synthetic_plates / synthetic_revolved (other generators) and
+        # user_stl (hand-added ground truth, e.g. the Angle_Bracket_Fillet
+        # family). setdefault keeps the freshly generated values for keys
+        # this script owns (generator, shapes, stl_exports).
+        for key, value in previous.items():
+            manifest.setdefault(key, value)
     with open(manifest_path, "w") as fh:
         json.dump(manifest, fh, indent=1)
     print(f"\n{'ALL FIXTURES VALID' if all_ok else 'SOME FIXTURES FAILED'} "

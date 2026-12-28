@@ -3,8 +3,12 @@
 - **Date:** 2026-12-27
 - **Status:** DIAGNOSED — fix recipe ready (§4); one gating-policy call is
   Dustin's (§4, options a/b). fba-fine needs a separate hinge-level
-  decision (§6). Nothing here is a regression: exit 4 is the fidelity
-  gate doing its documented job on a documented pipeline limitation.
+  decision (§6). **ADDENDUM §9 (2026-12-27 night): real user shapes
+  (Angle_Bracket_Fillet family) received — GENUINE 135°-span fillet
+  patches + real tori; a general-span fillet tool is now real-shape
+  requirement, and the §4 routing fix alone will NOT make that family
+  exit 0.** Nothing here is a regression: exit 4 is the fidelity gate
+  doing its documented job on a documented pipeline limitation.
 - **Severity:** user-visible failure (GUI exit 4 on two fixture families),
   but expected behavior under the current additive-only reconstruction
   contract (work/FILLETS.md §2b, §5 finding #5).
@@ -209,9 +213,12 @@ Options (Dustin's scope call; do not pick unilaterally):
 3. **Accept fba-fine exit 4** as honest rejection (current documented
    policy family behavior) and ship only the §4 routing fix.
 
-**Do NOT** "fix" this inside `assemble.py` by accepting arbitrary spans:
-the fragments are cluster artifacts, not genuine partial fillets, and a
-general-span spandrel cutter would silently mis-cut other shapes.
+**Do NOT** "fix" this inside `assemble.py` by accepting arbitrary spans
+*indiscriminately*: the fba-fine fragments are cluster artifacts, not
+genuine partial fillets, and a general-span spandrel cutter fed blindly
+would silently mis-cut. (NUANCE, §9: the real Angle_Bracket shapes carry
+GENUINE 135° spans — there, a general-span tool is a real requirement.
+Distinguish artifact fragments from genuine geometry before deciding.)
 
 ## 7. Verification checklist (after implementing)
 
@@ -240,3 +247,61 @@ decision changed scope) and commit. Never stage
   open; this handoff implements option B's *routing* only.
 - The additive-only E2E gap for `plate_holes` / `twobody_cyl` STL is the
   same class of failure; gating option §4(b) would cover them too.
+- **§9 (addendum 2026-12-27 night): real user shapes landed** —
+  Angle_Bracket_Fillet family, genuine 135° spans + real tori. Read it
+  before implementing §4: the routing fix alone leaves that family at
+  exit 4.
+
+## 9. Addendum (2026-12-27 night): real user shapes hit the same span guard
+
+Dustin delivered the first REAL user-shape family:
+`fixtures/stl/Angle_Bracket_Fillet_{Very_Easy,Easy,Medium,Hard}.stl`
+(committed fa6a7de; ground-truth volumes in `fixtures/manifest.json` →
+new `user_stl` section; mesh-sanity pins via
+`test_fixtures.py user_stl_section`, all 4 OK). Dustin: *"Right now very
+easy almost can be done with our code, Grok Bot is working to get all of
+them working."*
+
+Measured 2026-12-27 night (HEAD fa6a7de):
+
+- **All four E2E exit 4** — same additive-only class as §1-§3: additive
+  volumes 11780.97 / 12611.41 / 13151.12 / 16508.77 vs true
+  1.079e5 / 1.090e5 / 1.102e5 / 1.113e5 (ratios 0.109 / 0.116 / 0.119
+  / 0.148).
+- **Hinge detects GENUINE 135.0°-span cylinder patches — 2 per file in
+  all four files** (span identical across tessellation densities → real
+  geometry, NOT cluster artifacts). Span = 180° − dihedral angle, so a
+  135° span is a fillet along a 45° miter edge — exactly what an angle
+  bracket has. Medium additionally shows 2× 67.5° (= 135/2, suspected
+  fragmentation of one fillet); Hard shows 1× 111.4° (unexplained span).
+- **Option B is blocked family-wide by the same 90° span guard**: Hard's
+  E2E fired the rotated-revolved fallback (oblique axes present) →
+  `assemble` raised `ValueError: fillet tool: span 135.0000 deg != 90
+  (unsupported)` → "fallback skipped" → exit 4. Very_Easy/Easy/Medium
+  fired no fallback (axes read axis-aligned / no cavities) → additive
+  result stood.
+- **E2E prims detect tori on Medium (2) and Hard (6)** — the first REAL
+  torus case (FILLETS.md §4 Q3 asked whether incoming STLs carry
+  fillets-on-curved-edges; now answered: yes). `assemble.py` has no torus
+  tool (FILLETS.md §3-B: hole cylinders / spandrel prisms / corner
+  spheres only), so even a general-span fix leaves torus features
+  under-removed.
+
+**Consequences for the fix (Grok Bot):**
+
+1. The §4 routing fix alone will NOT make this family exit 0: with the
+   fillet-signature gate (|span−90°|<1°) the new branch does not even
+   fire; with the catch-all gate it fires, assemble raises on the 135°
+   patches, the except degrades, exit 4 stands. The family needs the
+   **general-span fillet tool** (spandrel prism generalized to arbitrary
+   sweep angle) — a design call for Dustin, now real-shape work rather
+   than artifact cleanup.
+2. Distinguish artifact fragments from genuine geometry before accepting
+   non-90° spans: fba-fine's 15.4-29.6° fragments are artifacts (§6);
+   Angle_Bracket's 2× 135.0° per file are genuine. A span-accepting tool
+   must not be fed the fragments blindly.
+3. Torus support (FILLETS.md §4 Q3) is now real-shape work too.
+4. Harness pins for this family are deliberately mesh-sanity-only
+   (`user_stl_section`): E2E/patch pins deferred until the routing +
+   span-tool decisions land, to avoid re-baseline churn. When they land,
+   add the pins per the project's "pin current behavior" convention.

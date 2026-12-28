@@ -3463,5 +3463,94 @@
     }
    }
   }
+ },
+ "user_stl": {
+  "Angle_Bracket_Fillet": {
+   "source": "Dustin \u2014 first REAL user-shape family (angle bracket with filleted 45-deg miter edges); files received 2026-12-27 evening, committed fa6a7de",
+   "bbox_dustin": {
+    "length": 59.497,
+    "width": 70.0,
+    "height": 80.0,
+    "note": "identical for all four files"
+   },
+   "bbox_extents_measured": [
+    59.4975,
+    69.9973,
+    80.0
+   ],
+   "files": {
+    "very_easy": {
+     "file": "Angle_Bracket_Fillet_Very_Easy.stl",
+     "volume_dustin": 107900.0,
+     "volume_mesh": 107893.252,
+     "tris": 904,
+     "watertight": true,
+     "euler": 2,
+     "hinge_cyl_spans_deg": {
+      "135.0": 2
+     },
+     "e2e_prims": {
+      "spheres": 0,
+      "tori": 0
+     },
+     "e2e_additive_volume": 11780.9725,
+     "e2e_ratio": 0.1092
+    },
+    "easy": {
+     "file": "Angle_Bracket_Fillet_Easy.stl",
+     "volume_dustin": 109000.0,
+     "volume_mesh": 109023.787,
+     "tris": 972,
+     "watertight": true,
+     "euler": 2,
+     "hinge_cyl_spans_deg": {
+      "135.0": 2
+     },
+     "e2e_prims": {
+      "spheres": 1,
+      "tori": 0
+     },
+     "e2e_additive_volume": 12611.41,
+     "e2e_ratio": 0.1157
+    },
+    "medium": {
+     "file": "Angle_Bracket_Fillet_Medium.stl",
+     "volume_dustin": 110200.0,
+     "volume_mesh": 110181.959,
+     "tris": 2224,
+     "watertight": true,
+     "euler": 2,
+     "hinge_cyl_spans_deg": {
+      "67.5": 2,
+      "135.0": 2
+     },
+     "e2e_prims": {
+      "spheres": 1,
+      "tori": 2
+     },
+     "e2e_additive_volume": 13151.1239,
+     "e2e_ratio": 0.1194
+    },
+    "hard": {
+     "file": "Angle_Bracket_Fillet_Hard.stl",
+     "volume_dustin": 111300.0,
+     "volume_mesh": 111309.9,
+     "tris": 5910,
+     "watertight": true,
+     "euler": 2,
+     "hinge_cyl_spans_deg": {
+      "111.4": 1,
+      "135.0": 2
+     },
+     "e2e_prims": {
+      "spheres": 0,
+      "tori": 6
+     },
+     "e2e_additive_volume": 16508.7698,
+     "e2e_ratio": 0.1483
+    }
+   },
+   "pipeline_status_20261227": "All four E2E exit 4 (additive-only contract; ratios 0.109-0.148). Hinge detects 2x 135.0-deg-span cylinder patches in EVERY file \u2014 genuine geometry, not cluster artifacts (span = 180 - dihedral, so 45-deg miter edges); assemble.py's 90-deg span guard blocks option B for the whole family (Hard E2E: rotated fallback fired -> ValueError span 135 -> skipped). Medium shows 2x 67.5 (= 135/2, suspected fragmentation); Hard shows 1x 111.4. E2E prims detect tori on Medium (2) and Hard (6) \u2014 first real torus case (FILLETS.md \u00a74 Q3). See work/HANDOFF_filleted_box_fidelity_exit4_20261227.md \u00a79."
+  }
  }
 }

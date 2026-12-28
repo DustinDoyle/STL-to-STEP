@@ -76,6 +76,24 @@ gating policy (fillet-signature vs catch-all — the latter would also
 rescue plate_holes/twobody_cyl STL) and fba-fine scope are Dustin's
 calls. No code changed this session; pytest suite untouched at 79/79._
 
+_2026-12-27 (night, continuation): Dustin's FIRST REAL user-shape family
+arrived: fixtures/stl/Angle_Bracket_Fillet_{Very_Easy,Easy,Medium,Hard}.stl
+(committed fa6a7de, pushed; ground-truth volumes recorded in a new
+manifest `user_stl` section; test_fixtures.py gains `user_stl_section`
+pinning mesh sanity only — all 4 OK; full harness 79 OK / 0 FAIL, exit 0).
+Dustin: "very easy almost can be done with our code, Grok Bot is working
+to get all of them working." Measured: all four E2E exit 4 (additive
+ratios 0.109-0.148); hinge detects 2× GENUINE 135.0°-span cylinder
+patches in EVERY file (span = 180° − dihedral → 45° miter edges; identical
+across densities = real geometry, not artifacts); Medium also 2× 67.5°
+(= 135/2, suspected fragmentation), Hard 1× 111.4°; E2E prims report
+tori on Medium (2) / Hard (6) — first real-shape torus signal (FILLETS.md
+§4 Q3). assemble.py's 90° span guard blocks option B family-wide (Hard
+E2E: rotated fallback fired → ValueError span 135 → skipped), so the §4
+routing fix alone will NOT make this family exit 0 — a general-span fillet
+tool is now real-shape requirement (handoff §9). Pipeline code untouched;
+Grok Bot owns the fix per Dustin._
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,
@@ -1028,6 +1046,11 @@ source to run deviation checks — JSONs are not valid across source edits.
    pending: gating policy (fillet-signature vs catch-all — the latter also
    covers plate_holes/twobody_cyl STL) and the fba-fine Q5 leak scope
    (handoff §6: corner-sphere exclusion / fragment merge / accept exit 4).
+   **NIGHT UPDATE 2026-12-27:** first real user shapes arrived
+   (Angle_Bracket_Fillet ×4, manifest user_stl + user_stl_section
+   mesh-sanity pins, all OK) — they carry GENUINE 135° spans + torus
+   patches → general-span fillet tool + torus support are now real-shape
+   requirements (handoff §9). Grok Bot owns the fix per Dustin.
 5. Git remote / LFS if repo grows (inbox STEP files are 18 MB each).
 6. `hinge2_reference.py` stays reference-only (imports stable signatures from hinge).
 7. **Flat-block / concave-fill gap (2026-12-25):** the 5-10 fixture's 5×5×20

@@ -152,6 +152,16 @@ medium/fine hit the Q5 tessellation leak) and requires the
    an extra closure check.)
 3. Do incoming STLs have fillets on CURVED edges (toroidal blends) or only
    straight edges? Torus handling is not designed yet.
+
+   **UPDATE 2026-12-27 night (first real user shapes):** Dustin's
+   Angle_Bracket_Fillet family (×4 densities, manifest user_stl) shows
+   BOTH new facts: (a) fillets along 45° MITER edges → 2× 135.0°-span
+   cylinder patches per file at every density (span = 180° − dihedral;
+   §1's "90° sector for a box edge" is not the only real case, and
+   assemble.py's 90° span guard blocks the whole family — handoff §9);
+   (b) E2E prims report torus patches on Medium (2) / Hard (6) — first
+   real-shape torus signal; genuine toroidal blends vs detector artifacts
+   unverified.
 4. Typical tessellation density of incoming STLs? Fillet detectability hinges
    on facets-per-arc vs min_faces=40 (see §2). If files are coarse, we may
    need a different detector for thin fillet strips (e.g. adjacency-driven

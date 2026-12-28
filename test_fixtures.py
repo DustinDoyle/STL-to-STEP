@@ -11,6 +11,8 @@ Covers both input paths:
     hinge segmentation matrix, end-to-end reconstruction volumes, the
     primitives.py sphere/torus detection counts (EXPECT_PRIMS), and the
     prims-augmented option-B assembled volumes (EXPECT_ASSEMBLE_PRIMS_VOL).
+  * User real-shape STL families (manifest user_stl section): mesh sanity
+    vs Dustin's ground-truth volumes (test_fixtures.py user_stl_section).
 
 Usage: .venv/bin/python test_fixtures.py [--workers N]
        [--levels coarse,medium,fine] [--filter SUBSTR]
@@ -574,6 +576,68 @@ def stl_section(stl_exports, manifest_shapes, failures, tmp_dir,
             failures.append("mixed_winding")
 
 
+def user_stl_section(user_stl, failures, name_filter=None):
+    """Mesh sanity for Dustin's real-shape STL families (manifest user_stl):
+    watertight / winding / euler / volume vs his ground-truth volumes
+    (4 sig figs -> 1e-3-relative tolerance) / bbox extents.
+
+    Deliberately does NOT pin pipeline behaviour (hinge patch counts, E2E
+    exit codes): the fillet routing + span-tool decisions
+    (work/HANDOFF_filleted_box_fidelity_exit4_20261227.md §9) will
+    legitimately change those; pin after Dustin's call, per the
+    "pin current behavior" convention.
+    """
+    import stl_io
+    for family in sorted(user_stl):
+        if name_filter is not None and name_filter not in family:
+            continue
+        fam = user_stl[family]
+        want_ext = fam.get("bbox_extents_measured")
+        for lvl in sorted(fam["files"]):
+            m = fam["files"][lvl]
+            tag = f"user/{family}/{lvl}"
+            try:
+                path = os.path.join(STL_DIR, m["file"])
+                faces = stl_io.read_faces(path)
+                st = stl_io.mesh_stats(faces)
+                _, n_flipped = stl_io.orient_faces(faces)
+                bad = []
+                if not st["watertight"]:
+                    bad.append("not watertight")
+                if st["euler"] != m["euler"]:
+                    bad.append(f"euler={st['euler']} want {m['euler']}")
+                if n_flipped:
+                    bad.append(f"flipped={n_flipped}")
+                exp = float(m["volume_dustin"])
+                rel = abs(st["volume"] - exp) / max(abs(exp), 1.0)
+                if rel > 1e-3:
+                    bad.append(f"volume={st['volume']:.3f} want {exp:.1f} "
+                               f"(rel {rel:.1e})")
+                ext = None
+                if st["bbox"] is not None:
+                    ext = [st["bbox"][3] - st["bbox"][0],
+                           st["bbox"][4] - st["bbox"][1],
+                           st["bbox"][5] - st["bbox"][2]]
+                if want_ext is not None:
+                    if ext is None:
+                        bad.append("bbox missing")
+                    elif any(abs(g - w) > 0.01
+                             for g, w in zip(ext, want_ext)):
+                        bad.append(f"bbox extents={[round(e, 4) for e in ext]} "
+                                   f"want {want_ext}")
+                ok = not bad
+                det = (f"tris={st['triangles']} vol={st['volume']:.3f} "
+                       f"(dustin {exp:.0f}, rel {rel:.1e}) "
+                       f"watertight={st['watertight']} euler={st['euler']}")
+                if bad:
+                    det += " | " + "; ".join(bad)
+            except Exception as exc:
+                ok, det = False, f"ERROR: {exc!r}"
+            print(f"{tag:34s} {'OK' if ok else 'FAIL'}  {det}", flush=True)
+            if not ok:
+                failures.append(tag)
+
+
 def _parse_args(argv=None):
     p = argparse.ArgumentParser(
         description="Ground-truth pipeline fixture tests")
@@ -673,6 +737,8 @@ def main(argv=None):
         stl_section(doc["stl_exports"], doc["shapes"], failures, tmp_dir,
                     levels=args.levels, name_filter=name_filter,
                     n_workers=args.workers)
+        user_stl_section(doc.get("user_stl", {}), failures,
+                         name_filter=name_filter)
 
     print(f"\n{'ALL FIXTURE TESTS PASSED' if not failures else 'FAILURES: ' + ', '.join(failures)}")
     return 1 if failures else 0
