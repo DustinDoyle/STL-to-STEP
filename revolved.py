@@ -1,4 +1,6 @@
 """Recover analytic revolved profiles for tiered, mostly axisymmetric meshes."""
+from collections import Counter
+
 import numpy as np
 
 from hinge import perp_basis
@@ -649,7 +651,7 @@ def _fit_profile(path, triangles, vertex_rz, tiers, diag, preserve_caps=False,
             return None
         fit = seg["fit"]
         if fit["kind"] == "line":
-            profile.append(("line", start, end))
+            profile.append(_FittedSegment(("line", start, end), fit))
         else:
             c, radius = fit["center"], fit["radius"]
             if (abs(np.linalg.norm(start - c) - radius) > max(tol * 10, 1e-3)
@@ -667,8 +669,197 @@ def _fit_profile(path, triangles, vertex_rz, tiers, diag, preserve_caps=False,
             mid = c + radius * np.array([np.cos(amid), np.sin(amid)])
             if mid[0] < -tol:
                 return None
-            profile.append(("arc", start, mid, end))
+            profile.append(_FittedSegment(("arc", start, mid, end), fit))
     return profile
+
+
+class _FittedSegment(tuple):
+    """Profile segment retaining the analytic fit used to create it."""
+    def __new__(cls, values, fit):
+        obj = super().__new__(cls, values)
+        obj.fit = fit
+        return obj
+
+
+def _reconcile_spherical_profile(profile, diag):
+    """Make spherical arcs and their adjacent profile curves exactly consistent.
+
+    Near a tangent junction, tiny differences between independently fitted
+    cylinder and sphere radii move the intersection along the axis. The arc
+    through that junction is then slightly off-axis, and OCCT emits a generic
+    surface of revolution.
+    """
+    n = len(profile)
+    if n == 0:
+        return None
+    tol = max(1e-4, diag * 2e-5)
+    fits = [getattr(seg, "fit", None) for seg in profile]
+
+    def sphere(i):
+        f = fits[i]
+        return (f is not None and f["kind"] == "arc"
+                and abs(float(f["center"][0])) <= 1e-12)
+
+    def vertical(i):
+        seg = profile[i]
+        return (seg[0] == "line"
+                and abs(float(seg[1][0] - seg[2][0])) <= 1e-10
+                and abs(float(seg[1][1] - seg[2][1])) > 1e-7)
+
+    spheres = [i for i in range(n) if sphere(i)]
+    if not spheres:
+        return None
+
+    points = [np.array(profile[0][1], float)]
+    points += [np.array(seg[-1], float) for seg in profile]
+    closed = bool(np.linalg.norm(points[0] - points[-1]) <= 1e-9
+                  and points[0][0] > tol)
+
+    def index(k):
+        return 0 if closed and k == n else k
+
+    def adjacent(i, side):
+        j = i - 1 if side == 0 else i + 1
+        if 0 <= j < n:
+            return j
+        if closed:
+            return j % n
+        return None
+
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i, j):
+        parent[find(j)] = find(i)
+
+    tangent = set()
+    for i in spheres:
+        f = fits[i]
+        radius = float(f["radius"])
+        zc = float(f["center"][1])
+        for side in (0, 1):
+            j = adjacent(i, side)
+            if j is None or not vertical(j):
+                continue
+            k = index(i + side)
+            q = points[k]
+            cyl = float(profile[j][1][0])
+            radial = max(tol * 3.0, 1e-4)
+            axial = np.sqrt(2.0 * radius * radial + radial * radial) + tol
+            if (q[0] > tol and abs(cyl - radius) <= radial
+                    and abs(float(q[1]) - zc) <= axial):
+                tangent.add((i, side))
+                union(i, j)
+
+    radii = {i: float(fits[i]["radius"]) for i in spheres}
+    groups = {}
+    for i in range(n):
+        groups.setdefault(find(i), []).append(i)
+    for group in groups.values():
+        ss = [i for i in group if sphere(i)]
+        if not ss or len(group) == 1:
+            continue
+        values = [float(fits[i]["radius"]) for i in ss]
+        values += [float(profile[i][1][0]) for i in group if vertical(i)]
+        if max(values) - min(values) > max(tol * 3.0, 1e-4):
+            return None
+        common = float(np.mean([float(fits[i]["radius"]) for i in ss]))
+        for i in ss:
+            radii[i] = common
+        for i in group:
+            if vertical(i):
+                for side in (0, 1):
+                    points[index(i + side)][0] = common
+
+    fixed = set()
+    for i, side in tangent:
+        k = index(i + side)
+        points[k] = np.array([radii[i], float(fits[i]["center"][1])])
+        fixed.add(k)
+
+    for i in spheres:
+        center = np.array([0.0, float(fits[i]["center"][1])])
+        radius = radii[i]
+        fit = {"kind": "arc", "center": center, "radius": radius}
+        for side in (0, 1):
+            k = index(i + side)
+            if k in fixed:
+                continue
+            q = points[k]
+            if abs(float(q[0])) <= 1e-12:
+                sign = 1.0 if q[1] >= center[1] else -1.0
+                points[k] = np.array([0.0, center[1] + sign * radius])
+                fixed.add(k)
+                continue
+            if abs(float(np.linalg.norm(q - center)) - radius) <= 1e-12:
+                continue
+            j = adjacent(i, side)
+            candidate = None
+            if j is not None and profile[j][0] == "line":
+                other = points[index(j + 1 if side == 1 else j)]
+                a = np.asarray(profile[j][1], float)
+                b = np.asarray(profile[j][2], float)
+                direction = b - a
+                length = float(np.linalg.norm(direction))
+                if length > 1e-12:
+                    direction = direction / length
+                    if abs(direction[0]) <= 1e-12:
+                        direction = np.array([0.0, 1.0])
+                    elif abs(direction[1]) <= 1e-12:
+                        direction = np.array([1.0, 0.0])
+                    line = {"kind": "line", "point": other.copy(),
+                            "dir": direction}
+                    options = _intersections(line, fit)
+                    options = [np.asarray(x, float) for x in options
+                               if abs(float(np.linalg.norm(x - center)) - radius)
+                               <= max(1e-9, radius * 1e-10)]
+                    if options:
+                        candidate = min(options, key=lambda x: np.linalg.norm(x - q))
+            if candidate is None:
+                candidate = _project(fit, q)
+            points[k] = np.asarray(candidate, float).copy()
+            fixed.add(k)
+
+    if closed:
+        points[n] = points[0].copy()
+
+    result = []
+    limit = max(0.1, diag * 0.01)
+    for i, seg in enumerate(profile):
+        start, end = points[i].copy(), points[i + 1].copy()
+        if (np.linalg.norm(start - seg[1]) > limit
+                or np.linalg.norm(end - seg[-1]) > limit
+                or np.linalg.norm(end - start) <= 1e-7
+                or min(start[0], end[0]) < -tol):
+            return None
+        if seg[0] == "line":
+            result.append(("line", start, end))
+        elif sphere(i):
+            center = np.array([0.0, float(fits[i]["center"][1])])
+            radius = radii[i]
+            a0 = np.arctan2(start[1] - center[1], start[0] - center[0])
+            a1 = np.arctan2(end[1] - center[1], end[0] - center[0])
+            m0 = np.arctan2(seg[2][1] - center[1], seg[2][0] - center[0])
+            old0 = np.arctan2(seg[1][1] - center[1], seg[1][0] - center[0])
+            old1 = np.arctan2(seg[-1][1] - center[1], seg[-1][0] - center[0])
+            ccw = (old1 - old0) % (2.0 * np.pi)
+            direction = 1.0 if ((m0 - old0) % (2.0 * np.pi)) <= ccw else -1.0
+            span = (direction * (a1 - a0)) % (2.0 * np.pi)
+            if span <= 1e-8 or span >= np.pi * 1.999:
+                return None
+            angle = a0 + direction * span / 2.0
+            mid = center + radius * np.array([np.cos(angle), np.sin(angle)])
+            if mid[0] < -tol:
+                return None
+            result.append(("arc", start, mid, end))
+        else:
+            result.append(("arc", start, np.array(seg[2], float), end))
+    return result
 
 
 def is_coaxial(feature, axis, origin, angular_tol=1e-6, offset_tol=1e-3):
@@ -829,65 +1020,95 @@ def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=No
         return None
     profile, u = chosen
 
-    def world(q):
-        return cq.Vector(*(origin + float(q[0]) * u + float(q[1]) * axis))
+    def revolve_profile(profile):
+        def world(q):
+            return cq.Vector(*(origin + float(q[0]) * u + float(q[1]) * axis))
 
-    edges = []
-    for seg in profile:
-        if seg[0] == "line":
-            edges.append(cq.Edge.makeLine(world(seg[1]), world(seg[2])))
-        else:
-            edges.append(cq.Edge.makeThreePointArc(
-                world(seg[1]), world(seg[2]), world(seg[3])))
-    if np.linalg.norm(np.asarray(profile[-1][-1]) - np.asarray(profile[0][1])) > 1e-7:
-        edges.append(cq.Edge.makeLine(world(profile[-1][-1]), world(profile[0][1])))
-    wire = cq.Wire.assembleEdges(edges)
-    if not wire.IsClosed():
-        return None
-    solid = cq.Solid.revolve(wire, [], 360.0, cq.Vector(*origin),
-                             cq.Vector(*(origin + axis)))
-    if solid.Volume() < 0:
-        import cadquery as cq
-        solid = cq.Solid(solid.wrapped.Reversed())
-    if not solid.isValid() or len(solid.Solids()) != 1:
-        return None
-    # OCCT can label a flat cap revolved about an oblique axis as a generic
-    # surface of revolution. Build the same profile about Z, where OCCT
-    # recognizes elementary surfaces, and rigidly move it into place.
-    if any(f.geomType() == "REVOLUTION" for f in solid.Faces()):
-        def local(q):
-            return cq.Vector(float(q[0]), 0.0, float(q[1]))
-
-        local_edges = []
+        edges = []
         for seg in profile:
             if seg[0] == "line":
-                local_edges.append(cq.Edge.makeLine(local(seg[1]), local(seg[2])))
+                edges.append(cq.Edge.makeLine(world(seg[1]), world(seg[2])))
             else:
-                local_edges.append(cq.Edge.makeThreePointArc(
-                    local(seg[1]), local(seg[2]), local(seg[3])))
+                edges.append(cq.Edge.makeThreePointArc(
+                    world(seg[1]), world(seg[2]), world(seg[3])))
         if np.linalg.norm(np.asarray(profile[-1][-1]) - np.asarray(profile[0][1])) > 1e-7:
-            local_edges.append(cq.Edge.makeLine(
-                local(profile[-1][-1]), local(profile[0][1])))
-        from OCP.gp import gp_Trsf
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+            edges.append(cq.Edge.makeLine(world(profile[-1][-1]), world(profile[0][1])))
+        wire = cq.Wire.assembleEdges(edges)
+        if not wire.IsClosed():
+            return None
+        solid = cq.Solid.revolve(wire, [], 360.0, cq.Vector(*origin),
+                                 cq.Vector(*(origin + axis)))
+        if solid.Volume() < 0:
+            solid = cq.Solid(solid.wrapped.Reversed())
+        if not solid.isValid() or len(solid.Solids()) != 1:
+            return None
+        # OCCT can label a flat cap revolved about an oblique axis as a generic
+        # surface of revolution. Build the same profile about Z, where OCCT
+        # recognizes elementary surfaces, and rigidly move it into place.
+        if any(f.geomType() == "REVOLUTION" for f in solid.Faces()):
+            def local(q):
+                return cq.Vector(float(q[0]), 0.0, float(q[1]))
 
-        v = np.cross(axis, u)
-        M = np.column_stack([u, v, axis])
-        tr = gp_Trsf()
-        tr.SetValues(
-            float(M[0, 0]), float(M[0, 1]), float(M[0, 2]), float(origin[0]),
-            float(M[1, 0]), float(M[1, 1]), float(M[1, 2]), float(origin[1]),
-            float(M[2, 0]), float(M[2, 1]), float(M[2, 2]), float(origin[2]))
-        canonical = cq.Solid.revolve(
-            cq.Wire.assembleEdges(local_edges), [], 360.0,
-            cq.Vector(0, 0, 0), cq.Vector(0, 0, 1))
-        if canonical.Volume() < 0:
-            canonical = cq.Solid(canonical.wrapped.Reversed())
-        moved = cq.Solid(BRepBuilderAPI_Transform(canonical.wrapped, tr, True).Shape())
-        if moved.isValid() and len(moved.Solids()) == 1 and moved.Volume() > 0:
-            solid = moved
+            local_edges = []
+            for seg in profile:
+                if seg[0] == "line":
+                    local_edges.append(cq.Edge.makeLine(local(seg[1]), local(seg[2])))
+                else:
+                    local_edges.append(cq.Edge.makeThreePointArc(
+                        local(seg[1]), local(seg[2]), local(seg[3])))
+            if np.linalg.norm(np.asarray(profile[-1][-1]) - np.asarray(profile[0][1])) > 1e-7:
+                local_edges.append(cq.Edge.makeLine(
+                    local(profile[-1][-1]), local(profile[0][1])))
+            from OCP.gp import gp_Trsf
+            from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+
+            v = np.cross(axis, u)
+            M = np.column_stack([u, v, axis])
+            tr = gp_Trsf()
+            tr.SetValues(
+                float(M[0, 0]), float(M[0, 1]), float(M[0, 2]), float(origin[0]),
+                float(M[1, 0]), float(M[1, 1]), float(M[1, 2]), float(origin[1]),
+                float(M[2, 0]), float(M[2, 1]), float(M[2, 2]), float(origin[2]))
+            canonical = cq.Solid.revolve(
+                cq.Wire.assembleEdges(local_edges), [], 360.0,
+                cq.Vector(0, 0, 0), cq.Vector(0, 0, 1))
+            if canonical.Volume() < 0:
+                canonical = cq.Solid(canonical.wrapped.Reversed())
+            moved = cq.Solid(BRepBuilderAPI_Transform(canonical.wrapped, tr, True).Shape())
+            if moved.isValid() and len(moved.Solids()) == 1 and moved.Volume() > 0:
+                solid = moved
+        return solid
+
+    solid = revolve_profile(profile)
+    if solid is None:
+        return None
     if extended and any(f.geomType() == "REVOLUTION" for f in solid.Faces()):
         solid = _spherical_segment(solid)
+    if any(f.geomType() == "REVOLUTION" for f in solid.Faces()):
+        try:
+            corrected = _reconcile_spherical_profile(profile, diag)
+            if corrected is not None:
+                candidate = revolve_profile(corrected)
+                if candidate is not None:
+                    before = Counter(f.geomType() for f in solid.Faces())
+                    after = Counter(f.geomType() for f in candidate.Faces())
+                    volume = float(solid.Volume())
+                    area = float(solid.Area())
+                    if (after["REVOLUTION"] < before["REVOLUTION"]
+                            and after["SPHERE"] > before["SPHERE"]
+                            and abs(candidate.Volume() - volume)
+                            <= max(1e-6, abs(volume) * 1e-4)
+                            and abs(candidate.Area() - area)
+                            <= max(1e-5, abs(area) * 1e-4)):
+                        import fidelity
+                        from reconstruct import check_manifold
+
+                        fidelity._solid_body(candidate.copy())
+                        if check_manifold(candidate) == 0:
+                            candidate._reconciled_spheres = True
+                            solid = candidate
+        except Exception:
+            pass
     return solid
 
 

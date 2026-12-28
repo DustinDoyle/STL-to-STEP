@@ -304,7 +304,9 @@ def recover_revolved(T):
         except Exception:
             continue
         if _accepted(T, candidate):
-            if _nearly_spherical_revolution(candidate):
+            if (_nearly_spherical_revolution(candidate)
+                    or getattr(candidate, "_reconciled_spheres", False)):
+                # Prefer the more accurate end-cap axis when one is available.
                 refined, axis = _recover_from_caps(T, [(a, o)] + symmetric)
                 if refined is not None:
                     return refined, axis

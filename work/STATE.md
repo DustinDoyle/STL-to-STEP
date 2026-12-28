@@ -194,6 +194,22 @@ source to run deviation checks — JSONs are not valid across source edits.
 
 ## 6. Current status (verified)
 
+- 2026-12-27: Rotated cylinders meeting tangent hemispherical domes now emit
+  true SPHERE faces. revolved.py reconciles nearly tangent cylinder/sphere
+  junctions only when the initial solid still has generic REVOLUTION faces,
+  and accepts a verified replacement; revolved_loops.py still prefers the
+  planar end-cap axis. tests/test_revolved.py adds full-CLI tests for a rotated
+  dome and a rotated capsule.
+  Verified: pytest 54 passed / 8 skipped (tests/test_revolved.py 23 passed);
+  filleted_box_all coarse passed. Full CLI, before (f42727c) -> after: rotated
+  cylinder + hemispherical dome exit 4 -> 0 (0.0277 mm; 1 plane, 1 cylinder,
+  1 sphere); additional rotations, a rotated capsule and a rotated stepped
+  dome also exit 0. Axis-aligned dome and Funnel_Cake, 4_Squares,
+  plate_mixed_holes, plate_blind_cone and cube_20 unchanged.
+  Still open: cavities in non-revolved bodies are detected but not
+  reconstructed; the CLI revolved retry does not cover other multi-body
+  additive failures. Only light verification was run.
+
 - 2026-12-27 late night: (a) MP5 de-branding rename (Dustin's request):
   every file whose name carried the MP5 token had it removed —
   fixtures/stl/MP5_Stock_A3_Simple.step → fixtures/stl/Stock_A3_Simple.step

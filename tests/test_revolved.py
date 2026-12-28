@@ -346,3 +346,46 @@ def test_multifeature_spherical_segments(kind, expected, tmp_path):
 
             sphere = BRepAdaptor_Surface(face.wrapped).Sphere()
             assert sphere.Radius() == pytest.approx(12.0, abs=1e-3)
+
+
+@pytest.mark.parametrize("kind,angle,axis", [
+    ("dome", 47, [1, 2, 3]),
+    ("capsule", 79, [0.3, -1, 2]),
+])
+def test_rotated_tangent_hemispheres_cli(kind, angle, axis, tmp_path):
+    import fidelity
+    import main
+
+    d = 12.0 / np.sqrt(2.0)
+    if kind == "dome":
+        profile = [(0, 0), (12, 0), (12, 20),
+                   ("arc", (d, 20 + d), (0, 32))]
+        expected = {"PLANE": 1, "CYLINDER": 1, "SPHERE": 1}
+    else:
+        profile = [(0, -12), ("arc", (d, -d), (12, 0)), (12, 20),
+                   ("arc", (d, 20 + d), (0, 32))]
+        expected = {"CYLINDER": 1, "SPHERE": 2}
+    shape = _revolved(profile)
+    assert shape.isValid()
+    path, _ = _export_shape(shape, tmp_path, kind)
+    mesh = trimesh.load(str(path), force="mesh")
+    matrix = trimesh.transformations.rotation_matrix(np.radians(angle), axis)
+    matrix[:3, 3] = [13, -7, 21]
+    mesh.apply_transform(matrix)
+    mesh.export(str(path))
+    T = np.asarray(trimesh.load(str(path), force="mesh").triangles, float)
+
+    output = tmp_path / f"{kind}_rotated.step"
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = main.run(str(path), str(output))
+    assert code == main.EXIT_OK
+    solids = cq.importers.importStep(str(output)).solids().vals()
+    assert len(solids) == 1
+    solid = solids[0]
+    surfaces = _assert_valid(solid, T)
+    assert surfaces == Counter(expected)
+    assert surfaces["REVOLUTION"] == 0
+    assert solid.Volume() == pytest.approx(shape.Volume(), rel=1e-4)
+    fidelity._solid_body(solid.copy())
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert fidelity.check(str(path), solids)
