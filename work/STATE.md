@@ -5,6 +5,23 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (verification of `94b57f2` low-aggression --skip-fillets prototype):_
+(1) Dustin's `94b57f2` (`main.py --skip-fillets`: rebuilds the accepted
+reconstruction without simple constant-radius edge fillets on prismatic/
+revolved parts; chamfers/holes/pockets/integrated blends kept; faithful
+pass keeps exit 0) VERIFIED: targeted `tests/test_skip_fillets.py`
+**6/6**; **full overnight tier: 305 PASS / 4 FAIL / 6 XFAIL / 2 XPASS**
+(exit 1) — PASS count +6 vs `29dfb1c` (the new test file), 4 FAIL = the
+known user-GT input-mesh checks, no regressions. Tracker run
+`20261228@94b57f2` (820 rows total, **0 dups**).
+(2) **Output STEP value diff vs baseline `20261228@29dfb1c`: ZERO changes**
+— all 62 fixtures byte-identical output volumes, zero exit-code changes.
+Expected: the flag defaults off; default pipeline behavior is unchanged.
+(3) Next: GUI fillet/chamfer controls (Dustin request, design agreed
+2026-12-28): fillet checkbox + Off/Low/Med/High dropdown (Low = current
+--skip-fillets; Med/High stubbed same for now), chamfer control parallel
+but RESERVED (no pipeline flag yet). Settings persist in gui_settings.json.
+
 _2026-12-28 (low-aggression `--skip-fillets` prototype):_
 `main.py --skip-fillets` rebuilds the accepted reconstruction without simple constant-radius edge fillets on prismatic and revolved parts (plate/box perimeter and edge fillets, box corner blends, single-boss torus rims, and Funnel Cake revolved-profile rim arcs). Acceptance and path selection still use the faithful solid. If simplification is applied and the faithful run passed, the sharpened STEP is written and the exit code stays 0; fidelity is printed and noted as intentionally sharper. Default behavior with the flag absent is unchanged. High-aggression integrated blends (Tent Frame gusset-to-tube) are not attempted. GUI control and aggression levels are future work.
 

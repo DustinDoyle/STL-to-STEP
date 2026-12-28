@@ -54,7 +54,7 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (tree `29dfb1c`; re-verify, don't trust)
+## 2. Verified state at handoff (tree `94b57f2`; re-verify, don't trust)
 
 - Full pytest: **208 passed** (~13 min). Harness `test_fixtures.py`:
   exit 1 with **exactly 4 known user-GT FAILs** (Chair_Tray rel 5.8e-3,
@@ -64,17 +64,14 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   original .step volumes are GT (Chair_Tray GT = 763,200 mm³; the .stl
   inputs are approximations — Chair_Tray .stl is 10× scale).
 - **Full overnight tier** (`run_local_tests.py --tier full`, TF_WORKERS=8)
-  at `29dfb1c`: **299 PASS / 4 FAIL / 6 XFAIL / 2 XPASS** (exit 1) —
-  counts identical across `60c682f`/`f159575`/`29dfb1c`, no regressions.
-  2 XPASS = `Tent_Frame` + `Chair Tray` (stabilizing; promotion deferred
-  by Dustin — "both have issues to solve"). 6 XFAIL: Part_Holder,
-  Filament_Feeder, Stock ×4.
-- **`29dfb1c` output-value diff (verified):** ONLY `Tent_Frame` changed —
-  out 1,872,596.90 → **1,871,137.42 mm³** (−1,459.48, gusset-side
-  overhang removal), rel vs GT −0.1528%, dev 1.7654 unchanged
-  (outer-hub-corner residual, intentional); faces 354 → 234, 0 BSplines.
-  All other 61 fixtures unchanged.
-- runs.csv: 758 rows, 0 dups. Tracker semantics: max_dev = max over ALL
+  at `94b57f2`: **305 PASS / 4 FAIL / 6 XFAIL / 2 XPASS** (exit 1) —
+  PASS +6 vs `29dfb1c` (new `tests/test_skip_fillets.py`, 6/6), no
+  regressions. 2 XPASS = `Tent_Frame` + `Chair Tray` (stabilizing;
+  promotion deferred by Dustin). 6 XFAIL: Part_Holder, Filament_Feeder,
+  Stock ×4.
+- **`94b57f2` output-value diff (verified):** ZERO changes — `--skip-fillets`
+  defaults off; all 62 STEP outputs identical, zero exit-code changes.
+- runs.csv: 820 rows, 0 dups. Tracker semantics: max_dev = max over ALL
   fidelity blocks (≠ Dustin's harness, which is final-block only — G1).
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
@@ -91,7 +88,8 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   **exit 4→0**, dev 10.99→1.2338, −88.8%) → `f159575` Tent_Frame rolling-ball
   tube-exit washout (out 1,874,841.85→1,872,596.90 mm³) → `29dfb1c` Tent_Frame
   symmetric C1 wrap-around (out **1,871,137.42 mm³**; faces 354→234; only
-  fixture whose STEP output changed in each round; dev 1.7654 unchanged).
+  fixture whose STEP output changed in each round; dev 1.7654 unchanged) →
+  `94b57f2` `--skip-fillets` prototype (default off; **zero output change**).
   Plus my `cf532d9` GUI night-feedback + `a5e0fb4` Help-button removal.
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
