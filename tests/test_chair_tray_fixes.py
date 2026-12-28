@@ -245,15 +245,74 @@ def test_filleted_blind_pocket_with_drain_hole_recovered(tmp_path):
     assert fidelity.check(path, [result])
 
 
+def test_tilted_channel_and_chamfer_recovery(tmp_path):
+    """tilted_features must recover a tilted cylindrical bay end-wall and a
+    45-deg front-lip chamfer on an extruded outer-contour solid with 0 BSplines."""
+    import tilted_features
+
+    # Build a synthetic block (100 x 60 x 40) with a -Y open channel (Y in [-30, -6]):
+    # - Inner bay Y in [-24, -6] has a tilted R=9 cylindrical left end-wall (tilt ~30 deg)
+    # - Front mouth Y in [-30, -24] has a vertical jaw at X=0 with a 45-deg bottom chamfer
+    block = cq.Solid.makeBox(100.0, 60.0, 40.0, cq.Vector(-50.0, -30.0, 0.0))
+    tilt_deg = 30.0
+    ax = np.array([math.sin(math.radians(tilt_deg)), 0.0, math.cos(math.radians(tilt_deg))])
+    p_mid = np.array([-15.0, -15.0, 20.0])
+    cyl = cq.Solid.makeCylinder(
+        9.5, 120.0, cq.Vector(*(p_mid - ax * 60.0)), cq.Vector(*ax)
+    )
+    slab = cq.Solid.makeBox(120.0, 18.0, 50.0, cq.Vector(-60.0, -24.0, -5.0))
+    cyl_c = cyl.intersect(slab)
+    slope = ax[0] / ax[2]
+    x_lo = p_mid[0] + (-5.0 - p_mid[2]) * slope
+    x_hi = p_mid[0] + (45.0 - p_mid[2]) * slope
+    hs = tilted_features._make_extruded_poly_3d(
+        [(x_lo, -5.0), (25.0, -5.0), (25.0, 45.0), (x_hi, 45.0)],
+        0, 2, 1, -24.0, -6.0,
+    )
+    mouth = cq.Solid.makeBox(20.0, 10.0, 50.0, cq.Vector(0.0, -32.0, -5.0))
+    chamfer_wedge = tilted_features._make_extruded_poly_3d(
+        [(-10.0, -1.0), (2.0, -1.0), (2.0, 10.0), (0.0, 10.0)],
+        0, 2, 1, -31.0, -23.5,
+    )
+    target = block.cut(cyl_c).cut(hs).cut(mouth).cut(chamfer_wedge)
+
+    # Naive vertical mid-height approximation (misses tilt and chamfer)
+    mid_slot = cq.Solid.makeBox(49.5, 18.0, 50.0, cq.Vector(-24.5, -24.0, -5.0))
+    naive = block.cut(mid_slot).cut(mouth)
+
+    path = str(tmp_path / "tilted_bay.stl")
+    _export(target, path)
+    faces = stl_io.try_load_binary_mesh(path)
+    T, N = assemble._component_triangles(faces, list(range(len(faces))))
+    V = T.reshape(-1, 3)
+    bb = tuple(float(x) for x in list(V.min(axis=0)) + list(V.max(axis=0)))
+
+    rec, n_tc = tilted_features.recover_tilted_channel_walls(
+        naive, T, N, bb, 2, check_manifold, assemble._solid_tessellates
+    )
+    assert n_tc == 1
+    rec, n_sc = tilted_features.recover_slanted_bay_chamfers(
+        rec, T, N, bb, 2, check_manifold, assemble._solid_tessellates
+    )
+    assert n_sc == 1
+    assert rec.isValid() and check_manifold(rec) == 0
+    ftypes = Counter(f.geomType() for f in rec.Faces())
+    assert ftypes.get("BSPLINE", 0) == 0
+    assert ftypes.get("CYLINDER", 0) >= 1
+    assert fidelity.check(path, [rec])
+
+
 def test_chair_tray_pockets_and_cup_holder_regression(tmp_path):
-    """Chair Tray must recover both filleted vertical pockets, the tapered cup
-    holder cone, and exact genus-4 through-hole topology with 0 BSplines."""
+    """Chair Tray must pass end-to-end fidelity (EXIT_OK) with pure-analytic
+    recovery of the tilted -Y clamp channel, front-lip 45-deg chamfers,
+    pocket-floor R=2 fillets, blind pockets, tapered cup holder, and genus-4
+    drain holes (0 BSplines)."""
     stl = os.path.join(REPO, "fixtures", "stl", "Chair Tray.stl")
     if not os.path.isfile(stl):
         pytest.skip("Chair Tray.stl fixture not present")
     out = str(tmp_path / "chair_tray.step")
     rc = main_mod.run(stl, out)
-    assert rc in (main_mod.EXIT_OK, main_mod.EXIT_FIDELITY)
+    assert rc == main_mod.EXIT_OK
     solids = cq.importers.importStep(out).solids().vals()
     assert len(solids) == 1
     s = solids[0]
@@ -261,9 +320,17 @@ def test_chair_tray_pockets_and_cup_holder_regression(tmp_path):
     ftypes = Counter(f.geomType() for f in s.Faces())
     assert ftypes.get("BSPLINE", 0) == 0
     assert ftypes.get("CONE", 0) >= 5  # 4 drain chamfers + tapered cup holder
-    # Volume within 1% of 758,809.69 mm^3 and exact Euler -6 (genus 4)
+    assert ftypes.get("TORUS", 0) >= 10  # 4 drain tori + pocket-floor fillet tori
+    assert ftypes.get("CYLINDER", 0) >= 30  # tilted clamp cylinders + pocket fillets
     in_body = fidelity._load_input(stl)[0]
     out_body = fidelity._solid_body(s)
     vol_err = abs(out_body["volume"] - in_body["volume"]) / in_body["volume"]
-    assert vol_err < 0.01
+    assert vol_err < 0.002
     assert out_body["euler"] == in_body["euler"] == -6
+    p_in = fidelity._sample(in_body)
+    p_out = fidelity._sample(out_body)
+    max_dev = max(
+        float(fidelity._distances(p_in, out_body).max()),
+        float(fidelity._distances(p_out, in_body).max()),
+    )
+    assert max_dev < 1.5

@@ -6375,6 +6375,18 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                 report["interior_ribs"] = n_ribs
         except Exception as exc:
             print(f"  interior ribs skipped: {exc}")
+    if (contour_axis is not None and bbox is not None
+            and comp_fids is not None and len(comp_fids)):
+        try:
+            import tilted_features
+            base, tf_stats = tilted_features.recover_tilted_and_floor_features(
+                base, faces, comp_fids, bbox, contour_axis,
+                _component_triangles, check_manifold, _solid_tessellates)
+            if tf_stats:
+                report.update(tf_stats)
+                n_cut += sum(tf_stats.values())
+        except Exception as exc:
+            print(f"  tilted/floor features skipped: {exc}")
     report["cuts"] = n_cut
     report["corner_triples"] = len(triples)
     report["volume"] = base.Volume()
