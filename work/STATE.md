@@ -226,7 +226,8 @@ source to run deviation checks — JSONs are not valid across source edits.
   (stl_to_step_gui.py: _MAIN_PY_EXIT_HELP / _CONVERT_3MF_EXIT_HELP +
   explain_exit_code(code, template); the command template selects the
   tool-specific table). main.py: 1=generic error, 2=input DECLINED
-  (3MF without triangles; no output written), 3=usage, 4=fidelity-gate
+  (neutral: nothing reconstructable found — covers all four decline
+  paths, any input type), 3=usage, 4=fidelity-gate
   failure. convert_3mf.py: 1=generic error, 2=strict-watertight failure
   (argparse also exits 2). Negative codes (spawn failure/signal) and
   unknown codes get clear fallbacks; exit 0 keeps showing the output
