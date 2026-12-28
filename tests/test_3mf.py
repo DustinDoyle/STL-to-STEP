@@ -361,14 +361,19 @@ import stl_io  # noqa: E402  (integration section, appended 2026-12-27)
 
 _FIXTURES_3MF = Path(__file__).resolve().parents[1] / "fixtures" / "3mf"
 SQUARES_3MF = _FIXTURES_3MF / "4_Squares_Medium_Difficulty.3mf"
-FUNNEL_3MF = _FIXTURES_3MF / "Funnel Cake Test.3mf"
+FUNNEL_3MF = _FIXTURES_3MF / "Funnel_Cake_Medium_Difficulty.3mf"
 
-# Frozen topology of the tracked fixtures, probed read-only 2026-12-27:
+# Frozen topology of the tracked fixtures, probed read-only 2026-12-27
+# (Funnel row re-probed 2026-12-28 after Dustin's rename: the old
+# "Funnel Cake Test.3mf" carried EASY geometry -- 4730 tris, V=363902.6857
+# -- and was deleted; the new file is MEDIUM geometry, a 4-body archive the
+# loader merges into one watertight mesh):
 #   4_Squares:    4 watertight bodies, 27376 tris, V=708317.6127 mm^3, chi=2
-#   Funnel Cake:  1 watertight body,   4730 tris, V=363902.6857 mm^3, chi=-10
+#   Funnel Cake:  4 archive bodies -> merged watertight, 9702 tris,
+#                 V=364656.4332 mm^3, chi=-10
 _FIXTURE_TOPOLOGY = [
     pytest.param(SQUARES_3MF, 27376, 708317.6127, 2, id="4_Squares"),
-    pytest.param(FUNNEL_3MF, 4730, 363902.6857, -10, id="FunnelCake"),
+    pytest.param(FUNNEL_3MF, 9702, 364656.4332, -10, id="FunnelCake"),
 ]
 
 
@@ -442,7 +447,9 @@ def test_hinge_circle_gate_sees_float32_noise_floor(tmp_path):
 
 @pytest.mark.parametrize(("path", "n_bodies", "raw_volume"), [
     pytest.param(SQUARES_3MF, 4, 708317.6127, id="4_Squares"),
-    pytest.param(FUNNEL_3MF, 1, 363902.6857, id="FunnelCake"),
+    # Funnel tiers touch at coincident rings -> connectivity split keeps
+    # them as ONE component (4 archive objects, 1 exported STL).
+    pytest.param(FUNNEL_3MF, 1, 364656.4332, id="FunnelCake"),
 ])
 def test_convert_3mf_export_roundtrip(path, n_bodies, raw_volume, tmp_path):
     # .3mf fixture -> converter CLI -> per-body binary STL -> trimesh:

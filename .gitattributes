@@ -5,6 +5,7 @@
 *.brep binary
 *.obj binary
 *.ply binary
+*.3mf binary
 
 # Manifests are small JSON; keep as text
 *.json text
