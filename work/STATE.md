@@ -140,6 +140,15 @@ null; fragments-only subset assembles fine — the null is NOT caused by the
 (corner-triple path). Root cause left to Grok Bot per Dustin. Full harness
 re-run at HEAD: 79 OK / 0 FAIL._
 
+_2026-12-27 (night, final verification): pulled Dustin's 24c879d (decouple
+extruded base from protruding interior ribs — assemble-level base recovery
+for Easy/Medium/Hard: assemble volume error +197-204% → −1.03/−2.07/−3.07%,
+max dev 32.07 → 5.38/5.38/7.06 mm). Those three still E2E exit 4 per
+Dustin's own note (additive rib reconstruction + concave root blends +
+segmentation fixes pending; Grok Bot's). Verified at HEAD: pytest 90/90
+(incl. Dustin's +4 extruded-profile tests), harness 79 OK / 0 FAIL, ABF
+E2E {Very_Easy: exit 0 @ 107897.0106; Easy/Medium/Hard: exit 4}._
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,
