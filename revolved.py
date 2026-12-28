@@ -368,6 +368,46 @@ def _segment(path, groups, vertex_rz, tol, diag, preserve_caps=False,
     return result
 
 
+def _fit_axis_sphere(seg, vertex_rz, tol):
+    """Constrain an accurately fitted, nearly axis-centered arc to a sphere."""
+    fit = seg["fit"]
+    if fit["kind"] != "arc":
+        return None
+    c = np.asarray(fit["center"], float)
+    # The center of a short arc is sensitive to mesh noise. Allow a small
+    # center offset only when the resulting sphere still fits every source
+    # vertex within the normal profile tolerance.
+    if abs(c[0]) > max(tol * 5.0, 0.01 * fit["radius"]):
+        return None
+    verts = np.unique(vertex_rz[seg["triangles"]].reshape(-1, 2), axis=0)
+    if len(verts) < 4:
+        return None
+    mean = verts.mean(axis=0)
+    q = verts - mean
+    mat = np.c_[2.0 * q[:, 1], np.ones(len(q))]
+    # Fit r^2 + z^2 to a circle whose center lies on the revolution axis.
+    sol, _, rank, _ = np.linalg.lstsq(
+        mat, verts[:, 0] ** 2 + q[:, 1] ** 2, rcond=None)
+    if rank < 2:
+        return None
+    zc = float(sol[0])
+    r2 = float(sol[1] + zc * zc)
+    if not np.isfinite(r2) or r2 <= 0:
+        return None
+    center = np.array([0.0, zc + float(mean[1])])
+    radius = float(np.sqrt(r2))
+    if np.max(np.abs(np.linalg.norm(verts - center, axis=1) - radius)) > tol:
+        return None
+    pts = seg["points"]
+    samples = np.vstack([pts, 0.5 * (pts[:-1] + pts[1:])])
+    original = float(np.max(np.abs(
+        np.linalg.norm(samples - c, axis=1) - fit["radius"])))
+    if np.max(np.abs(np.linalg.norm(samples - center, axis=1) - radius)) > max(
+            tol * 3.0, original + tol):
+        return None
+    return {"kind": "arc", "center": center, "radius": radius}
+
+
 def _distance(fit, p):
     p = np.asarray(p, float)
     if fit["kind"] == "arc":
@@ -460,6 +500,20 @@ def _split_planar_caps(path, triangles, p, groups, vertex_rz, tol):
 
 def _fit_analytic(path, triangles, vertex_rz, tiers, diag, preserve_caps=False,
                   extended=False):
+    snapped = []
+    profile = _fit_profile(path, triangles, vertex_rz, tiers, diag,
+                           preserve_caps=preserve_caps, extended=extended,
+                           snapped=snapped)
+    if profile is None and snapped:
+        # Preserve a previously recoverable profile if constraining an arc
+        # to the axis prevents the adjacent curves from joining.
+        return _fit_profile(path, triangles, vertex_rz, tiers, diag,
+                            preserve_caps=preserve_caps, extended=extended)
+    return profile
+
+
+def _fit_profile(path, triangles, vertex_rz, tiers, diag, preserve_caps=False,
+                 extended=False, snapped=None):
     # Section points lie on tessellation chords. Source vertices lie on the
     # original analytic surfaces and are used to recover the exact profile.
     tol = max(1e-4, diag * 2e-5)
@@ -545,6 +599,12 @@ def _fit_analytic(path, triangles, vertex_rz, tiers, diag, preserve_caps=False,
                 continue
         merged.append(seg)
     segments = merged
+
+    for seg in segments if snapped is not None else ():
+        sphere = _fit_axis_sphere(seg, vertex_rz, tol)
+        if sphere is not None:
+            seg["fit"] = sphere
+            snapped.append(True)
 
     closed = bool(np.linalg.norm(path[0] - path[-1]) <= 1e-9
                   and path[0, 0] > tol)

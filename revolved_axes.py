@@ -421,6 +421,74 @@ def revolution_axes(T):
     return out[:5]
 
 
+def cap_refined_axis(T, axis, origin):
+    """Refine a revolution axis from a planar end cap and its circular rim."""
+    T = np.asarray(T, float)
+    axis = _unit(axis)
+    origin = np.asarray(origin, float)
+    cross = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    area = np.linalg.norm(cross, axis=1)
+    mask = ((area > 1e-14)
+            & (np.abs(cross @ axis) >= area * np.cos(np.radians(1.0))))
+    if not np.any(mask):
+        return None
+    normals = cross[mask] / area[mask, None]
+    normals *= np.where(normals @ axis < 0, -1.0, 1.0)[:, None]
+    weights = area[mask]
+    caps = T[mask]
+    # Select the largest cap plane, ignoring individual tessellation facets
+    # that happen to be nearly perpendicular to the candidate axis.
+    pts = T.reshape(-1, 3)
+    diag = float(np.linalg.norm(np.ptp(pts, axis=0)))
+    tol = max(1e-4, diag * 2e-5)
+    best = None
+    best_area = 0.0
+    remaining = np.ones(len(caps), dtype=bool)
+    for _ in range(8):
+        if not np.any(remaining):
+            break
+        ids = np.flatnonzero(remaining)
+        i = ids[np.argmax(weights[ids])]
+        n = normals[i]
+        level = np.abs((caps.mean(axis=1) - caps[i, 0]) @ n)
+        group = (remaining & (normals @ n >= 1.0 - 1e-8)
+                 & (level <= tol))
+        remaining[group] = False
+        total = float(weights[group].sum())
+        if total > best_area:
+            best_area = total
+            best = group
+    if best is None or np.count_nonzero(best) < 3:
+        return None
+    normal = _unit((normals[best] * weights[best, None]).sum(axis=0))
+    k = int(np.argmax(np.abs(normal)))
+    if abs(normal[k]) > 1.0 - 1e-12:
+        normal = np.eye(3)[k] * np.sign(normal[k])
+    V = np.unique(caps[best].reshape(-1, 3), axis=0)
+    if len(V) < 8:
+        return None
+    e1, e2 = hinge.perp_basis(normal)
+    mu = V.mean(axis=0)
+    P = np.column_stack([(V - origin) @ e1, (V - origin) @ e2])
+    radii = np.linalg.norm(P, axis=1)
+    outer = P[np.abs(radii - radii.max()) <= max(tol * 10, diag * 0.002)]
+    if len(outer) < 8:
+        return None
+    A = np.column_stack([2.0 * outer, np.ones(len(outer))])
+    sol, _, rank, _ = np.linalg.lstsq(A, np.sum(outer * outer, axis=1), rcond=None)
+    if rank < 3:
+        return None
+    c = sol[:2]
+    r2 = float(sol[2] + np.dot(c, c))
+    if not np.isfinite(r2) or r2 <= 0:
+        return None
+    if np.max(np.abs(np.linalg.norm(outer - c, axis=1) - np.sqrt(r2))) > tol:
+        return None
+    center = origin + c[0] * e1 + c[1] * e2
+    center += float(np.dot(mu - center, normal)) * normal
+    return normal, center
+
+
 def is_rotationally_symmetric(T, axis, origin):
     """Check that rotating surface samples about an axis preserves the mesh."""
     import fidelity

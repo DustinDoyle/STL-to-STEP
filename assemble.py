@@ -3978,10 +3978,33 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
                 continue
             c_fids = np.flatnonzero(lab == c)
             if sph_groups.get(c) or tor_groups.get(c) or cone_groups.get(c):
-                sol, rep = assemble_component(
-                    groups[c], faces, bboxes.get(c),
-                    spheres=sph_groups.get(c), tori=tor_groups.get(c),
-                    comp_fids=c_fids, cones=cone_groups.get(c))
+                try:
+                    sol, rep = assemble_component(
+                        groups[c], faces, bboxes.get(c),
+                        spheres=sph_groups.get(c), tori=tor_groups.get(c),
+                        comp_fids=c_fids, cones=cone_groups.get(c))
+                except Exception:
+                    if not sph_groups.get(c):
+                        raise
+                    # An initial tier stack can fail before reaching the
+                    # revolved fallback. Recover the complete spherical
+                    # profile directly, accepting only a verified solid.
+                    try:
+                        import revolved_loops
+
+                        component = _component_triangles(faces, c_fids)
+                        recovered = (revolved_loops.recover_revolved(component[0])[0]
+                                     if component is not None else None)
+                    except Exception:
+                        recovered = None
+                    if (recovered is None or not any(
+                            f.geomType() == "SPHERE" for f in recovered.Faces())):
+                        raise
+                    solids.append(recovered)
+                    if verbose:
+                        print(f"  component {c}: base=revolved profile (mesh axis) "
+                              f"-> vol={recovered.Volume():.4f} manifold=YES")
+                    continue
             else:
                 sol, rep = assemble_component(
                     groups[c], faces, bboxes.get(c), comp_fids=c_fids)

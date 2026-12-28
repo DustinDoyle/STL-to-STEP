@@ -184,6 +184,26 @@ source to run deviation checks — JSONs are not valid across source edits.
 
 ## 6. Current status (verified)
 
+- 2026-12-27: Revolved recovery now emits true SPHERE faces for spherical
+  segments inside multi-feature revolved profiles (revolved.py constrains
+  axis-centered arcs to spheres; revolved_axes.py / revolved_loops.py retry
+  from a planar end-cap axis, including when the detected-axis profile fails
+  to build; assemble.py recovers a verified spherical profile if the tier
+  stack raises). tests/test_revolved.py adds 6 multi-feature spherical cases.
+  Verified: pytest 52 passed / 8 skipped; filleted_box_all coarse passed.
+  Full CLI, before (c9e80de) -> after: cylinder + spherical zone exit 4 -> 0
+  (SPHERE); cone + spherical cap, axis-aligned and rotated, exit 4 -> 0
+  (SPHERE); cylinder + spherical dome + through-bore exit 0 with REVOLUTION
+  -> exit 0 with SPHERE; torus fillet + spherical dome, axis-aligned and
+  rotated, exit 4 -> 0 (0.0276 mm; 2 plane, 3 cyl, 1 torus, 1 sphere).
+  Funnel_Cake, 4_Squares, plate_mixed_holes, plate_blind_cone, cube_20 and
+  rotated_cyl unchanged. Still open: a rotated cylinder + hemispherical dome
+  still fails CLI fidelity (exit 4) because its recovered dome stays a
+  generic REVOLUTION face that fidelity cannot tessellate; cavities in
+  non-revolved bodies are detected but not reconstructed; the CLI revolved
+  retry does not cover other multi-body additive failures. Only light
+  verification was run.
+
 - 2026-12-27: Extended revolved recovery to axis-aligned solids after an
   additive fidelity failure, cylinder-free profiles (cones, spheres, spherical
   caps), sealed internal cavities, and separate coaxial loops (main.py,

@@ -273,3 +273,76 @@ def test_coaxial_nested_loops(tmp_path):
     assert all(s.isValid() and check_manifold(s) == 0 for s in solids)
     assert sum(s.Volume() for s in solids) == pytest.approx(
         inner.Volume() + outer.Volume(), rel=1e-4)
+
+
+def _sphere_point(degrees, radius=12.0, z=20.0):
+    angle = np.radians(degrees)
+    return (float(radius * np.cos(angle)), float(z + radius * np.sin(angle)))
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("dome", {"PLANE": 1, "CYLINDER": 1, "SPHERE": 1}),
+    ("zone", {"PLANE": 2, "CYLINDER": 2, "SPHERE": 1}),
+    ("cone_cap", {"PLANE": 1, "CONE": 1, "SPHERE": 1}),
+    ("rotated_cap", {"PLANE": 1, "CONE": 1, "SPHERE": 1}),
+    ("through", {"PLANE": 1, "CYLINDER": 2, "SPHERE": 1}),
+    ("torus_and_sphere", {"PLANE": 2, "CYLINDER": 3, "TORUS": 1, "SPHERE": 1}),
+])
+def test_multifeature_spherical_segments(kind, expected, tmp_path):
+    import revolved_loops
+
+    p = _sphere_point
+    lower, upper = p(-40), p(40)
+    profiles = {
+        "dome": [(0, 0), (12, 0), (12, 20),
+                 ("arc", p(45), (0, 32))],
+        "zone": [(0, 0), (lower[0], 0), lower,
+                 ("arc", p(0), upper), (upper[0], 36), (0, 36)],
+        "cone_cap": [(0, 0), (16, 0), p(30),
+                     ("arc", p(60), (0, 32))],
+        "through": [(3, 0), (12, 0), (12, 20),
+                    ("arc", p(60), (3, 20 + np.sqrt(144 - 9)))],
+    }
+    # A lower toroidal fillet joins a wider cylinder to the spherical dome.
+    profiles["torus_and_sphere"] = [
+        (0, 0), (12, 0), (12, 3),
+        ("arc", (14 - np.sqrt(2), 3 + np.sqrt(2)), (14, 5)),
+        (14, 18), (12, 18), (12, 20),
+        ("arc", p(45), (0, 32)),
+    ]
+    profiles["rotated_cap"] = profiles["cone_cap"]
+    shape = _revolved(profiles[kind])
+    assert shape.isValid()
+    if kind in ("zone", "rotated_cap", "through"):
+        import main
+
+        path, T = _export_shape(shape, tmp_path, kind)
+        if kind == "rotated_cap":
+            mesh = _rotate(trimesh.load(str(path), force="mesh"))
+            mesh.export(str(path))
+            T = np.asarray(trimesh.load(str(path), force="mesh").triangles, float)
+        output = tmp_path / f"{kind}.step"
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = main.run(str(path), str(output))
+        assert code == main.EXIT_OK
+        solids = cq.importers.importStep(str(output)).solids().vals()
+        assert len(solids) == 1
+        solid = solids[0]
+    else:
+        _, T = _export_shape(shape, tmp_path, kind)
+        solid = revolved.build_revolved_base(
+            [], [], T, np.arange(len(T)), preserve_caps=True,
+            axis=(np.array([0.0, 0.0, 1.0]), np.zeros(3)))
+        if solid is None:
+            solid, _ = revolved_loops.recover_revolved(T)
+    assert solid is not None
+    surfaces = _assert_valid(solid, T)
+    assert surfaces == Counter(expected)
+    assert surfaces["REVOLUTION"] == 0
+    assert solid.Volume() == pytest.approx(shape.Volume(), rel=1e-4)
+    for face in solid.Faces():
+        if face.geomType() == "SPHERE":
+            from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+            sphere = BRepAdaptor_Surface(face.wrapped).Sphere()
+            assert sphere.Radius() == pytest.approx(12.0, abs=1e-3)
