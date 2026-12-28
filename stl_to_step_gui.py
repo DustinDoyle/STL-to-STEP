@@ -21,6 +21,9 @@ DEFAULT_CMD_TEMPLATE = 'python main.py "{input}" "{output}"'
 # UI preferences (batch-table column widths) persisted here between runs,
 # next to this script.  Git-ignored (see .gitignore).
 SETTINGS_PATH = Path(__file__).resolve().parent / "gui_settings.json"
+# "If file exists" collision policies (Dustin 2026-12-28: remembered
+# between sessions via gui_settings.json key "collision_policy").
+COLLISION_POLICIES = ("Ask", "Auto-increment", "Overwrite", "Skip")
 
 
 def unique_output_path(dest_dir: Path, stem: str, suffix: str = ".step") -> Path:
@@ -271,11 +274,16 @@ class STLToSTEPGui:
                 "(csv/json/md) are written to.  Defaults to <repo>/output_step.")
 
         ttk.Label(out_frame, text="If file exists:").grid(row=0, column=3, sticky="e", padx=6, pady=4)
-        self.collision_var = tk.StringVar(value="Ask")
+        # Remembered between sessions via gui_settings.json (Dustin
+        # 2026-12-28); falls back to "Ask" when absent or corrupt.
+        saved_policy = self._load_settings().get("collision_policy")
+        if saved_policy not in COLLISION_POLICIES:
+            saved_policy = "Ask"
+        self.collision_var = tk.StringVar(value=saved_policy)
         self.collision_box = ttk.Combobox(
             out_frame,
             textvariable=self.collision_var,
-            values=["Ask", "Auto-increment", "Overwrite", "Skip"],
+            values=list(COLLISION_POLICIES),
             state="readonly",
             width=15,
         )
@@ -372,6 +380,7 @@ class STLToSTEPGui:
             settings["col_widths"] = {
                 c: int(self.tree.column(c, "width")) for c in self.tree["columns"]
             }
+            settings["collision_policy"] = self.collision_var.get()
             if self.root.state() == "normal":
                 geometry = _read_window_geometry(self.root)
                 if geometry is not None:

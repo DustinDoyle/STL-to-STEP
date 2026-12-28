@@ -182,6 +182,18 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
     if ext not in SUPPORTED_EXT:
         _usage(f"unsupported input extension {ext!r} "
                f"(supported: {sorted(SUPPORTED_EXT)})")
+    # Output-path validation (Dustin 2026-12-28, filename/path robustness):
+    # a typo'd output dir or an output path that is a directory must be a
+    # clean USAGE exit (3), not a misleading DECLINED (2) from the
+    # no-output-written guard below.  Names with spaces / unicode / shell
+    # metacharacters need no special handling here: every path operation
+    # is os.path-based and no shell is ever involved (subprocess list
+    # args only); tests/test_filename_robustness.py pins the contract.
+    if os.path.isdir(out_path):
+        _usage(f"output path is an existing directory: {out_path}")
+    out_dir = os.path.dirname(out_path)
+    if not os.path.isdir(out_dir):
+        _usage(f"output directory does not exist: {out_dir}")
     # stale-output guard: a declined run must not leave yesterday's STEP
     if os.path.exists(out_path):
         os.remove(out_path)

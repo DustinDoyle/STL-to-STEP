@@ -3638,10 +3638,10 @@
      "tris": 29332,
      "watertight": true,
      "euler": -6,
-     "e2e_status_20261228": "ERROR exit 1 (routes: assemble, 4 hole-cylinder patches) -- Grok investigating; not analyzed per Dustin 2026-12-28"
+     "e2e_status_20261228": "FIDELITY_FAILED exit 4 at 65dcf76 (out 2438012.8881 mm^3 = 3.2x input 758809.69; dev 23.4927 mm > 1.9148 limit) -- was ERROR exit 1 pre-65dcf76; Grok investigating, analysis deferred per Dustin 2026-12-28"
     }
    },
-   "pipeline_status_20261228": "GT registered 2026-12-28 (Dustin): 7.632e5 mm^3, BB 342 L x 164 W x 53.2 H. Mesh vol 758809.6901 is -0.575% vs GT (see Funnel_Cake pipeline_status note for the family-wide observation). Tracker picks this file up automatically via the manifest-driven user-STL set once E2E resolves."
+   "pipeline_status_20261228": "GT registered 2026-12-28 (Dustin): 7.632e5 mm^3, BB 342 L x 164 W x 53.2 H. Mesh vol 758809.6901 is -0.575% vs GT (see Funnel_Cake pipeline_status note for the family-wide observation). Tracker picks this file up automatically via the manifest-driven user-STL set. E2E at 65dcf76: FIDELITY_FAILED exit 4 (out 2438012.8881 = 3.2x input; dev 23.49 mm) -- Grok investigating per Dustin."
   },
   "Part_Holder": {
    "source": "Dustin -- real user print (part holder). Promoted to fixtures/stl/ (tracked) 2026-12-28 per Dustin directive batch 2a. Probed read-only via stl_io 2026-12-28.",
@@ -3659,6 +3659,40 @@
     }
    },
    "pipeline_status_20261228": "GT registered 2026-12-28 (Dustin): 2.962e5 mm^3, BB 173 L x 81 W x 72 H. Mesh vol 296227.4449 is +0.0093% vs GT -- tight, Funnel-family-like. Euler -22 (genus 12) -- most complex user shape yet; E2E pending."
+  },
+  "Filament_Feeder_Meshbody": {
+   "source": "Dustin -- real user print (filament feeder meshbody). Promoted to fixtures/stl/ (tracked) 2026-12-28 per Dustin directive batch 2a. Probed read-only via stl_io 2026-12-28.",
+   "bbox_dustin": {"length": 211.0022, "width": 94.9966, "height": 25.0, "note": "Dustin 2026-12-28; matches measured extents exactly (4 decimals)"},
+   "bbox_extents_measured": [211.0022, 94.9966, 25.0],
+   "files": {
+    "filament_feeder_meshbody": {
+     "file": "Filament_Feeder_Meshbody.stl",
+     "volume_dustin": 86650.0,
+     "volume_mesh": 86652.83474792702,
+     "tris": 25753,
+     "watertight": false,
+     "euler": -19,
+     "e2e_status_20261228": "not run yet 2026-12-28"
+    }
+   },
+   "pipeline_status_20261228": "GT registered 2026-12-28 (Dustin): 8.665e4 mm^3, BB 211.0022 L x 94.9966 W x 25 H. Mesh vol 86652.8347 is +0.0033% vs GT -- tightest match of the new family; Dustin BB matches measured extents to 4 decimals. CAVEAT: mesh is NOT watertight (euler -19) -- fidelity gate may reject or mesh repair may be needed; E2E pending."
+  },
+  "Tent_Frame_2-375_Cuts": {
+   "source": "Dustin -- real user print (tent frame, cut stock). Promoted to fixtures/stl/ (tracked) 2026-12-28 per Dustin directive batch 2a. Probed read-only via stl_io 2026-12-28.",
+   "bbox_dustin": {"length": 336.0, "width": 336.0, "height": 336.0, "note": "Dustin 2026-12-28; matches measured extents exactly"},
+   "bbox_extents_measured": [336.0, 336.0, 336.0],
+   "files": {
+    "tent_frame_2-375_cuts": {
+     "file": "Tent_Frame_2-375_Cuts.stl",
+     "volume_dustin": 1874000.0,
+     "volume_mesh": 1876540.1689502047,
+     "tris": 28910,
+     "watertight": true,
+     "euler": -2,
+     "e2e_status_20261228": "FIDELITY_FAILED exit 4 (out 35461537.7374 mm^3 = 18.9x input 1876540.17; error 1789.73%; genus 2->1; max dev 389.2341 mm) -- recorded, fix ownership TBD (Grok/Dustin)"
+    }
+   },
+   "pipeline_status_20261228": "GT registered 2026-12-28 (Dustin): 1.874E6 mm^3, BB 336 x 336 x 336 (measured extents match exactly). Mesh vol 1876540.1690 is +0.1355% vs GT (inside 1% window). E2E currently FIDELITY_FAILED exit 4 -- assemble overshoots 18.9x; recorded as data point, not analyzed per Dustin's standing note on new-fixture triage."
   }
  }
 }
