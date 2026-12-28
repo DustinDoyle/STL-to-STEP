@@ -5,7 +5,10 @@ the known dimensions in fixtures/manifest.json.
 
 Covers both input paths:
   * STEP B-Rep fixtures (fixtures/*.step): box recovery + tessellated-cylinder
-    patch recovery (prism96).
+    patch recovery (prism96).  POLICY 2026-12-28 (Dustin): parametric STEP
+    inputs are out of scope for now -- only the STEP_PLAN canary (smallest
+    parametric STEP on disk) runs through the STEP section; tessellated
+    mesh-derived STEPs (inbox Stock files, tests/test_pipeline.py) stay.
   * STL mesh fixtures (fixtures/stl/*__{coarse,medium,fine}.stl): mesh sanity
     (watertight / euler / volume vs manifest), winding normalisation, the
     hinge segmentation matrix, end-to-end reconstruction volumes, the
@@ -55,6 +58,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.join(HERE, "fixtures")
 MANIFEST = os.path.join(FIX, "manifest.json")
 
+# Dustin policy 2026-12-28: parametric B-Rep STEP inputs are OUT OF SCOPE
+# for the test plan for now ("If a file is already parametric we don't need
+# to handle it at the moment" — the product path is mesh input).  The STEP
+# section therefore exercises ONE canary fixture only (the smallest
+# parametric STEP on disk) so we still catch NEW error classes if feeding
+# parametric STEP ever changes behaviour.  The other 14 parametric fixtures
+# stay on disk (audit reference) but are not test inputs; their EXPECT_*
+# entries below are kept as documentation of measured behaviour.  Unaffected
+# by this policy: the STL twins (stl_section) and the tessellated
+# mesh-derived inbox Stock STEPs (tests/test_pipeline.py STOCK_V1/V2),
+# which stay in the test plan per the same directive.
+STEP_PLAN = ("football_b10_a30",)
 # expected number of axis-aligned boxes the conservative per-solid rule
 # should recover for each fixture
 EXPECT_BOXES = {
@@ -673,7 +688,10 @@ def main(argv=None):
     args = _parse_args(argv)
     with open(MANIFEST) as fh:
         doc = json.load(fh)
-    manifest = doc["shapes"]
+    # STEP_PLAN gate (see policy comment above): only canary parametric
+    # STEP fixtures run through the STEP section; the full shapes registry
+    # is still passed to stl_section for expected_euler lookups.
+    manifest = {k: v for k, v in doc["shapes"].items() if k in STEP_PLAN}
     failures = []
     name_filter = args.filter
 
