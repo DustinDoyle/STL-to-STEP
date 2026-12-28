@@ -28,6 +28,15 @@ COLLISION_POLICIES = ("Ask", "Auto-increment", "Overwrite", "Skip")
 # unit must be declared; "" = pipeline default mm).  Persisted between
 # sessions via gui_settings.json keys "in_units" / "out_units".
 UNIT_CHOICES = ("", "mm", "cm", "inch", "ft", "m", "micron")
+# Fillet/chamfer simplification aggressiveness (Dustin 2026-12-28:
+# checkbox + Off/Low/Medium/High drop-down per feature, kept in sync).
+# "Low" maps to main.py --skip-fillets; Medium/High are stubs of the
+# same behavior for now (higher-aggression levels are future work).
+# Chamfer simplification is RESERVED: the control exists but the
+# pipeline does not strip chamfers yet, so no CLI flag is emitted.
+# Persisted via gui_settings.json keys "fillet_simplify"/"fillet_level"
+# and "chamfer_simplify"/"chamfer_level".
+SIMPLIFY_LEVELS = ("Off", "Low", "Medium", "High")
 
 # Help dialog content (Dustin 2026-12-28: "useful info, or even
 # placeholders for future info").  Keep sections short; the dialog is
@@ -64,6 +73,18 @@ UNITS (Input units / Output units drop-downs)
   (-> --out-units) scales the reconstructed solid AFTER the fidelity
   gate, so verdicts stay mm-based and the written file's numbers are
   expressed in the chosen unit.
+
+FILLET / CHAMFER SIMPLIFICATION
+  "Ignore fillets" (checkbox + Off/Low/Medium/High) rebuilds the
+  accepted reconstruction without simple constant-radius edge fillets
+  on prismatic and revolved parts (main.py --skip-fillets); holes,
+  pockets, chamfers and integrated blends are always kept, and a
+  faithful pass keeps exit 0 because the extra deviation is
+  intentional.  Low is the current behavior; Medium/High are stubs
+  pending higher-aggression levels.  "Ignore chamfers" is RESERVED --
+  the control is present and remembered, but the pipeline does not
+  strip chamfers yet, so it emits no flag.  Both choices are
+  remembered between sessions (gui_settings.json).
 
 FILE NAMES & PATHS
   Names with spaces, unicode, shell metacharacters, apostrophes or
@@ -391,6 +412,75 @@ class STLToSTEPGui:
 
         out_frame.columnconfigure(1, weight=1)
 
+        # --- Fillet / Chamfer Simplification (Dustin 2026-12-28) ---
+        # Checkbox + Off/Low/Medium/High aggressiveness drop-down per
+        # feature, kept in sync (checked <=> level != "Off").  Fillet
+        # Low = main.py --skip-fillets; Medium/High are stubs of the
+        # same behavior pending higher-aggression implementations.
+        # Chamfer control is RESERVED: wired and persisted, but no CLI
+        # flag is emitted (the pipeline does not strip chamfers yet).
+        simp_frame = ttk.LabelFrame(self.root, text="Fillet / Chamfer Simplification")
+        simp_frame.pack(fill="x", **pad)
+        self._syncing_simplify = False
+
+        saved = self._load_settings()
+        self.fillet_simplify_var = tk.BooleanVar(value=bool(saved.get("fillet_simplify", False)))
+        saved_fillet_level = saved.get("fillet_level", "Off")
+        if saved_fillet_level not in SIMPLIFY_LEVELS:
+            saved_fillet_level = "Off"
+        self.fillet_level_var = tk.StringVar(value=saved_fillet_level)
+        if self.fillet_simplify_var.get() and self.fillet_level_var.get() == "Off":
+            self.fillet_level_var.set("Low")  # checked implies an active level
+
+        ttk.Checkbutton(simp_frame, text="Ignore fillets",
+                        variable=self.fillet_simplify_var,
+                        command=self._on_fillet_check).grid(
+            row=0, column=0, sticky="w", padx=6, pady=4)
+        ttk.Label(simp_frame, text="Aggressiveness:").grid(
+            row=0, column=1, sticky="e", padx=(12, 0))
+        self.fillet_level_box = ttk.Combobox(simp_frame, textvariable=self.fillet_level_var,
+                                             values=list(SIMPLIFY_LEVELS),
+                                             state="readonly", width=10)
+        self.fillet_level_box.grid(row=0, column=2, sticky="w", padx=6, pady=4)
+        self.fillet_level_box.bind("<<ComboboxSelected>>", self._on_fillet_level)
+        ToolTip(self.fillet_level_box,
+                "How aggressively simple fillets are removed from the\n"
+                "reconstruction (main.py --skip-fillets).\n"
+                "Low = low-aggression prototype (simple constant-radius\n"
+                "edge fillets, corner blends, torus rims, spherical corners,\n"
+                "revolved profile arcs).\n"
+                "Medium/High currently behave the same as Low (stubs --\n"
+                "higher aggression is future work).\n"
+                "Holes, pockets, chamfers and integrated blends are kept;\n"
+                "a faithful pass keeps exit 0 (deviation intentional).")
+
+        self.chamfer_simplify_var = tk.BooleanVar(value=bool(saved.get("chamfer_simplify", False)))
+        saved_chamfer_level = saved.get("chamfer_level", "Off")
+        if saved_chamfer_level not in SIMPLIFY_LEVELS:
+            saved_chamfer_level = "Off"
+        self.chamfer_level_var = tk.StringVar(value=saved_chamfer_level)
+        if self.chamfer_simplify_var.get() and self.chamfer_level_var.get() == "Off":
+            self.chamfer_level_var.set("Low")
+
+        ttk.Checkbutton(simp_frame, text="Ignore chamfers",
+                        variable=self.chamfer_simplify_var,
+                        command=self._on_chamfer_check).grid(
+            row=1, column=0, sticky="w", padx=6, pady=4)
+        ttk.Label(simp_frame, text="Aggressiveness:").grid(
+            row=1, column=1, sticky="e", padx=(12, 0))
+        self.chamfer_level_box = ttk.Combobox(simp_frame, textvariable=self.chamfer_level_var,
+                                              values=list(SIMPLIFY_LEVELS),
+                                              state="readonly", width=10)
+        self.chamfer_level_box.grid(row=1, column=2, sticky="w", padx=6, pady=4)
+        self.chamfer_level_box.bind("<<ComboboxSelected>>", self._on_chamfer_level)
+        ToolTip(self.chamfer_level_box,
+                "RESERVED: chamfer removal is not yet implemented in the\n"
+                "pipeline -- chamfers are always kept today.  This control\n"
+                "is wired and remembered but emits no CLI flag yet; setting\n"
+                "it has no effect until pipeline support lands.")
+
+        simp_frame.columnconfigure(3, weight=1)
+
         # --- Queue Controls ---
         btn_bar = ttk.Frame(self.root)
         btn_bar.pack(fill="x", padx=8, pady=2)
@@ -493,6 +583,11 @@ class STLToSTEPGui:
             settings["in_units"] = self.units_var.get()
             settings["out_units"] = self.out_units_var.get()
             settings["write_reports"] = bool(self.write_reports_var.get())
+            # Fillet/chamfer simplification (Dustin 2026-12-28).
+            settings["fillet_simplify"] = bool(self.fillet_simplify_var.get())
+            settings["fillet_level"] = self.fillet_level_var.get()
+            settings["chamfer_simplify"] = bool(self.chamfer_simplify_var.get())
+            settings["chamfer_level"] = self.chamfer_level_var.get()
             if self.root.state() == "normal":
                 geometry = _read_window_geometry(self.root)
                 if geometry is not None:
@@ -503,6 +598,57 @@ class STLToSTEPGui:
             SETTINGS_PATH.write_text(json.dumps(settings, indent=2), encoding="utf-8")
         except (OSError, ValueError, tk.TclError) as exc:
             self.status_var.set(f"Could not save window settings: {exc}")
+
+    # --- Fillet/chamfer checkbox <-> drop-down sync (Dustin 2026-12-28) ---
+    # The checkbox is the quick on/off; the drop-down picks the level.
+    # Invariant: checked <=> level != "Off".  Checking with level "Off"
+    # snaps to "Low" (the current --skip-fillets behavior); unchecking
+    # snaps the level back to "Off".  _syncing_simplify guards against
+    # re-entrant callbacks.
+
+    def _on_fillet_check(self):
+        if self._syncing_simplify:
+            return
+        self._syncing_simplify = True
+        try:
+            if self.fillet_simplify_var.get():
+                if self.fillet_level_var.get() == "Off":
+                    self.fillet_level_var.set("Low")
+            else:
+                self.fillet_level_var.set("Off")
+        finally:
+            self._syncing_simplify = False
+
+    def _on_fillet_level(self, _event=None):
+        if self._syncing_simplify:
+            return
+        self._syncing_simplify = True
+        try:
+            self.fillet_simplify_var.set(self.fillet_level_var.get() != "Off")
+        finally:
+            self._syncing_simplify = False
+
+    def _on_chamfer_check(self):
+        if self._syncing_simplify:
+            return
+        self._syncing_simplify = True
+        try:
+            if self.chamfer_simplify_var.get():
+                if self.chamfer_level_var.get() == "Off":
+                    self.chamfer_level_var.set("Low")
+            else:
+                self.chamfer_level_var.set("Off")
+        finally:
+            self._syncing_simplify = False
+
+    def _on_chamfer_level(self, _event=None):
+        if self._syncing_simplify:
+            return
+        self._syncing_simplify = True
+        try:
+            self.chamfer_simplify_var.set(self.chamfer_level_var.get() != "Off")
+        finally:
+            self._syncing_simplify = False
 
     def _browse_cwd(self):
         d = filedialog.askdirectory(title="Select the folder containing main.py (repo root)")
@@ -850,6 +996,15 @@ class STLToSTEPGui:
         out_units = self.out_units_var.get().strip()
         if out_units and "{out_units}" not in tmpl:
             cmd = f"{cmd} --out-units {out_units}"
+        # Fillet/chamfer simplification (Dustin 2026-12-28).  Fillet levels
+        # Low/Medium/High all map to main.py --skip-fillets for now --
+        # Medium/High are stubs of Low pending higher-aggression pipeline
+        # work.  Chamfer simplification is RESERVED: the pipeline does not
+        # strip chamfers yet, so no flag is emitted for it.
+        if self.fillet_simplify_var.get() and self.fillet_level_var.get() != "Off":
+            if "--skip-fillets" not in cmd:
+                cmd = f"{cmd} --skip-fillets"
+        # (chamfer: reserved -- no --skip-chamfers support in main.py yet.)
         return cmd
 
     def _run_worker(self, dest: Path):
