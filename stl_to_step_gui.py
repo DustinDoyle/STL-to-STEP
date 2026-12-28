@@ -41,8 +41,8 @@ def unique_output_path(dest_dir: Path, stem: str, suffix: str = ".step") -> Path
 # exits 2 on bad flags).
 _MAIN_PY_EXIT_HELP = {
     1: "conversion failed (generic error)",
-    2: ("input DECLINED — the 3MF carries no triangles "
-        "(nothing to convert); no output was written"),
+    2: ("input DECLINED — the pipeline could not reconstruct a solid "
+        "from this input; no output was written"),
     3: "usage error — bad arguments (input path/extension or command template)",
     4: ("fidelity gate failure — the reconstructed STEP did not match the "
         "input within tolerance (volume/topology/deviation)"),
@@ -54,7 +54,7 @@ _CONVERT_3MF_EXIT_HELP = {
 }
 
 
-def explain_exit_code(code, template):
+def explain_exit_code(code, template, stdout=None):
     """Plain-English explanation of a non-zero exit code, or None when the
     code is 0/None (nothing to explain).  `template` is the GUI's command
     template string; it selects the tool-specific code table."""
@@ -65,6 +65,16 @@ def explain_exit_code(code, template):
     else:
         table = _MAIN_PY_EXIT_HELP
     expl = table.get(code)
+    if code == 2 and table is _MAIN_PY_EXIT_HELP and stdout:
+        declined = [line.strip() for line in stdout.splitlines()
+                    if line.strip().startswith("DECLINED:")]
+        if any(line.endswith("3MF carries no triangles") for line in declined):
+            expl = ("input DECLINED — the 3MF carries no triangles "
+                    "(nothing to convert); no output was written")
+        elif any("no cylindrical or plane patches" in line for line in declined):
+            expl = ("input DECLINED — no cylindrical or plane patches were "
+                    "detected, so no solid could be reconstructed; "
+                    "no output was written")
     if expl is None:
         if code < 0:
             return ("the conversion command could not be started, "
@@ -748,6 +758,7 @@ class STLToSTEPGui:
             t0 = time.perf_counter()
             exit_code = None
             stderr_text = ""
+            stdout_text = ""
 
             try:
                 # posix=True on every platform: the command template quotes
@@ -763,7 +774,7 @@ class STLToSTEPGui:
                     stderr=subprocess.PIPE,
                     text=True,
                 )
-                _, stderr_text = self.active_proc.communicate()
+                stdout_text, stderr_text = self.active_proc.communicate()
                 exit_code = self.active_proc.returncode
             except Exception as exc:
                 stderr_text = str(exc)
@@ -800,7 +811,7 @@ class STLToSTEPGui:
                 # Plain-English explanation of the exit code in the note
                 # column itself (Dustin 2026-12-28), followed by the raw
                 # stderr snippet when there is one.
-                expl = explain_exit_code(exit_code, self.cmd_var.get())
+                expl = explain_exit_code(exit_code, self.cmd_var.get(), stdout_text)
                 if expl is None:  # e.g. exit 0 but the batch was cancelled
                     expl = f"conversion command ended (exit code {exit_code})"
                 note = (expl if not stderr_snippet

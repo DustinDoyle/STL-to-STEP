@@ -203,6 +203,24 @@ source to run deviation checks — JSONs are not valid across source edits.
 
 ## 6. Current status (verified)
 
+- 2026-12-27: Tetris STL conversion fixed. The STL loader already read every
+  triangle; reconstruct.build_boxes rejected the concave L/T shapes, and the
+  GUI (2b3abff) described every main.py exit 2 as a 3MF with no triangles.
+  stl_to_step_gui.explain_exit_code now gives a generic declined explanation
+  and reserves the missing-triangles message for an actually empty 3MF.
+  main.py tries planar_polyhedra.py only when an STL/3MF conversion is declined
+  and cavity recovery did not succeed. It sews closed sharp-edged planar
+  polyhedra into merged planar faces and verifies the exported STEP.
+  Verified: all six tetris_L/tetris_T STLs changed from exit 2 to exit 0 with
+  one valid solid and 0.0000 mm deviation (L: 24000 mm3, 8 planes; T: 32000
+  mm3, 10 planes). pytest 67 passed / 8 skipped; filleted_box_all coarse
+  passed. Funnel_Cake, 4_Squares, plate_mixed_holes and cube_20 unchanged.
+  Still open: the planar fallback is limited to declined STL/3MF meshes with
+  at most 5000 triangles and angles of at least 30 degrees between distinct
+  adjacent planes; it does not apply to STEP inputs. The GUI itself was not
+  launched (tkinter unavailable); its message helper was tested directly.
+  Only light verification was run.
+
 - 2026-12-28: GUI batch table "Output / Error Snippet" note column now
   carries a plain-English explanation of every non-zero exit code
   (stl_to_step_gui.py: _MAIN_PY_EXIT_HELP / _CONVERT_3MF_EXIT_HELP +

@@ -130,6 +130,20 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True):
     if code in (EXIT_DECLINED, EXIT_FIDELITY):
         if _recover_cavities(in_path, out_path, min_fam):
             return EXIT_OK
+    if code == EXIT_DECLINED and os.path.splitext(in_path)[1].lower() in (".stl", ".3mf"):
+        try:
+            import planar_polyhedra
+            solids = planar_polyhedra.recover(os.path.abspath(in_path),
+                                              os.path.abspath(out_path))
+        except Exception as exc:
+            print(f"main: planar polyhedron recovery skipped: {exc}")
+            solids = None
+        if solids:
+            vol = sum(s.Volume() for s in solids)
+            print(f"RESULT: OK exit={EXIT_OK} in={os.path.abspath(in_path)} "
+                  f"out={os.path.abspath(out_path)} solids={len(solids)} "
+                  f"volume={vol:.4f}")
+            return EXIT_OK
     return code
 
 
