@@ -5,6 +5,30 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (verification of `60c682f` Chair_Tray tilted-channel recovery +
+full overnight tier):_
+(1) Dustin's `60c682f` (`tilted_features.py` — tilted clamp channels, bay
+chamfers, pocket-floor fillets; wired into `assemble.py` after
+`_fuse_interior_ribs`) VERIFIED: targeted `tests/test_chair_tray_fixes.py`
+**11/11**; **full overnight tier (`run_local_tests.py --tier full`,
+TF_WORKERS=8): 299 PASS / 4 FAIL / 6 XFAIL / 2 XPASS** (exit 1). The 4 FAIL
+= the known user-GT input-mesh checks (Chair_Tray input vol rel 5.8e-3,
+Filament not-watertight, Part_Holder euler −23, Tent_Frame input rel
+1.4e-3) — unchanged, no regressions.
+(2) **Chair_Tray E2E exit 4 → 0** (tracker `20261228@60c682f`): out
+759,819.98 mm³ (−0.4429% vs GT 763200; Dustin's exact B-Rep 758,844.12 =
+input mesh +0.005%), **max dev 10.9936 → 1.2338 mm (−88.8%)**, 131 analytic
+faces, 0 BSplines. Regression diff vs `a5e0fb4`: **Chair_Tray 4→0 is the
+ONLY exit-code change**; no volume drift on any other part.
+(3) **2 XPASS** — stabilizing parts now passing; harness says "consider
+promoting": `Tent_Frame` (+0.0449%, dev 1.7654) and `Chair Tray` (dev
+1.2338). 6 XFAIL remain stabilizing: Part_Holder, Filament_Feeder, Stock
+×4. Promotion stabilizing→passing in `local_test_tiers.json` is Dustin's
+call (registry = his harness).
+(4) runs.csv: 634 rows, **0 dups**. Note: the Chair_Tray harness FAIL line
+persists despite E2E exit 0 — it measures the input mesh (758809) vs GT
+(763200), a 0.58% gap = a GT-ruling item, not a pipeline defect.
+
 _2026-12-28 (verification of `dc797c5` fillet refinement + GUI Help-button
 removal + handoff wiring):_
 (1) Dustin's `dc797c5` (high-aspect gusset/outer-hub fillet refinement in
