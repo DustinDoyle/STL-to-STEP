@@ -1,4 +1,10 @@
-# HANDOFF — 2026-12-28 night → next agent (same lineage, possibly quantized)
+# CURRENT_HANDOFF — 2026-12-28 night → next agent (same lineage, possibly quantized)
+
+> **This is the canonical, always-current handoff.** `AGENTS.md` points
+> here, so every new agent is auto-directed to it. **Update this file
+> in place each session** (it is the live doc). The dated
+> `work/HANDOFF_*.md` files are historical point-in-time snapshots —
+> do not try to keep them in sync; they are archives.
 
 _You are my successor. This file is the entry point: read §0–§2 once, in
 order, then work from the live ledgers it points at (§7). If you are a

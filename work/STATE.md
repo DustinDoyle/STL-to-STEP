@@ -1,8 +1,9 @@
 # STATE.md — handoff document
 
-_**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
-current session handoff (verified baseline, ground rules, open items,
-gotchas). This file remains the full historical ledger._
+_**NEW AGENT: start with `work/CURRENT_HANDOFF.md`** — the canonical,
+always-current handoff (verified baseline, ground rules, open items,
+gotchas); `AGENTS.md` points here. This file remains the full historical
+ledger._
 
 _2026-12-28 (High-aspect fillet refinement in tubular_joint.py — Tent_Frame_2-375_Cuts.stl):_
 (1) Diagnosis of residual high-aspect fillet gaps after `8cd52f7` (baseline overall `in->out 2.3600 / out->in 2.8890 mm`): per-region comparison against `Tent_Frame_2-375_Cuts.stl` localized all >0.2 mm error to three blend regions while the other five regions were already exact (`<= 0.17 mm`):
