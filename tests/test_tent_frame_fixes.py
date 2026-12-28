@@ -92,8 +92,37 @@ def test_tent_frame_fixture_pure_analytic_exit_0():
         assert section_slabs._solid_euler(sol) == -2
 
         in_bodies = fidelity._load_input(stl)
-        vol_err = abs(sol.Volume() - in_bodies[0]["volume"]) / in_bodies[0]["volume"]
-        assert vol_err < 0.005
+        in_b = in_bodies[0]
+        vol_err = abs(sol.Volume() - in_b["volume"]) / in_b["volume"]
+        assert vol_err < 0.001
 
         geom_types = {f.geomType() for f in sol.Faces()}
-        assert geom_types <= {"PLANE", "CYLINDER", "TORUS", "SPHERE"}
+        assert geom_types <= {"PLANE", "CYLINDER", "CONE", "TORUS", "SPHERE"}
+        assert "CONE" in geom_types  # tapered gusset-end fillet cones
+
+        # High-aspect fillet quality: overall and per-region max deviation < 2.0 mm
+        import numpy as np
+        out_b = fidelity._solid_body(sol)
+        pts_in = fidelity._sample(in_b)
+        pts_out = fidelity._sample(out_b)
+        d_io = fidelity._distances(pts_in, out_b)
+        d_oi = fidelity._distances(pts_out, in_b)
+        assert float(d_io.max()) < 2.0
+        assert float(d_oi.max()) < 2.0
+
+        # Outer hub corner blend (no flat-shelf regression)
+        for pts, d in ((pts_in, d_io), (pts_out, d_oi)):
+            ax, ay, az = np.abs(pts[:, 0]), np.abs(pts[:, 1]), np.abs(pts[:, 2])
+            r = np.linalg.norm(pts, axis=1)
+            in_hub = (ax < 60) & (ay < 60) & (az < 60)
+            in_inner = in_hub & (pts[:, 0] < 0) & (pts[:, 1] > 0) & (pts[:, 2] < 0)
+            in_outer = in_hub & ~in_inner & (r > 33.8)
+            assert in_outer.any()
+            assert float(d[in_outer].max()) < 2.0
+
+        # Gusset-end transition region (no vertical-cliff regression)
+        for pts, d in ((pts_in, d_io), (pts_out, d_oi)):
+            u_arm = np.max(np.abs(pts), axis=1)
+            end_zone = (u_arm >= 215) & (u_arm <= 270)
+            assert end_zone.any()
+            assert float(d[end_zone].max()) < 2.0

@@ -696,18 +696,54 @@ def _build_gusset_fillets(arms, gussets, O, r_fil):
         angm = 0.5 * (ang1 + ang2)
         m_arc = np.array([u_c + r_fil * np.cos(angm), w_c + r_fil * np.sin(angm)])
 
-        # Inset clip solid so fillet strips end cleanly before the full-round gusset edge
-        inset = (H + 2.0) if gus["full_round"] else 0.0
-        gus_clip = _make_gusset_solid(gus, O, thickness_half=r_out, inset=inset)
-        if gus_clip is None:
-            continue
+        # Determine whether we can use pure-analytic tapered cone clipping for
+        # full-round gusset ends (eliminates the vertical step where gusset width
+        # narrows below u_c and smoothly merges the R_fil fillet into the tube).
+        use_cone_taper = False
+        r_big = float(gus["r_big"])
+        r_end = gus.get("r_end")
+        cx, cy = float(gus["c_big"][0]), float(gus["c_big"][1])
+        if gus["full_round"] and r_end is not None and float(r_end) > 0.5:
+            r_end_v = float(r_end)
+            r_big_f = r_big + H
+            r_end_f = r_end_v + H
+            v_cen_f = r_out + r_end_f
+            disc = (r_big_f - r_end_f) ** 2 - (cy - v_cen_f) ** 2
+            w_mid = 0.5 * (H + float(t_tube[1]))
+            if disc > 1.0 and r_out > w_mid > H:
+                # Tube-wall radial chord slope from w=H to w_mid (purely from R_out, H, R_fil)
+                slope = float(
+                    (np.sqrt(r_out ** 2 - H ** 2) - np.sqrt(r_out ** 2 - w_mid ** 2))
+                    / (w_mid - H)
+                )
+                slope = float(np.clip(slope, 0.1, 1.5))
+                r_big_0 = r_big_f - slope * (H + 1.0)
+                r_end_0 = r_end_f - slope * (H + 1.0)
+                if r_big_0 > 0.5 and r_end_0 > 0.5:
+                    u0_f = cx - float(np.sqrt(disc))
+                    d_u = np.array([u0_f - cx, v_cen_f - cy], dtype=float)
+                    d_u /= max(float(np.linalg.norm(d_u)), 1e-9)
+                    T_u = np.array([cx, cy], dtype=float) + r_big_f * d_u
+                    T_v = np.array([T_u[1], T_u[0]], dtype=float)
+                    use_cone_taper = True
+
+        gus_clip = None
+        if not use_cone_taper:
+            inset = (H + 2.0) if gus["full_round"] else 0.0
+            gus_clip = _make_gusset_solid(gus, O, thickness_half=r_out, inset=inset)
+            if gus_clip is None:
+                continue
 
         # 4 fillet strips per gusset (2 arms x 2 sides of w)
-        for (arm_ax, arm_sign, gus_u_ax, gus_u_sign) in (
-            (a1, s1, a2, s2),
-            (a2, s2, a1, s1),
-        ):
+        xdir_g = np.zeros(3); xdir_g[a1] = s1
+        ydir_g = np.zeros(3); ydir_g[a2] = s2
+        arm_specs = (
+            (a1, s1, a2, s2, (u0_f, v_cen_f) if use_cone_taper else None, T_u if use_cone_taper else None),
+            (a2, s2, a1, s1, (v_cen_f, u0_f) if use_cone_taper else None, T_v if use_cone_taper else None),
+        )
+        for (arm_ax, arm_sign, gus_u_ax, gus_u_sign, c_end_2d, t_pt_2d) in arm_specs:
             L_arm = arm_by_axis[arm_ax]["length"]
+            ext_len = min(float(L_arm), float(u0_f)) if use_cone_taper else float(L_arm)
             for gus_w_sign in (-1, 1):
                 xdir = np.zeros(3); xdir[gus_u_ax] = gus_u_sign
                 ydir = np.zeros(3); ydir[w] = gus_w_sign
@@ -726,18 +762,63 @@ def _build_gusset_fillets(arms, gussets, O, r_fil):
                     .lineTo(0.0, 0.0)
                     .close()
                 )
-                strip = wp.extrude(float(L_arm)).val().intersect(gus_clip)
+                strip = wp.extrude(ext_len).val()
+                if use_cone_taper:
+                    w_ax = np.zeros(3); w_ax[w] = gus_w_sign
+                    h_cone = r_out + 3.0
+                    # Start cone at w = -1.0 (never coplanar with strip vertex at w = 0)
+                    c_big_0 = O + cx * xdir_g + cy * ydir_g - 1.0 * w_ax
+                    c_end_0 = O + c_end_2d[0] * xdir_g + c_end_2d[1] * ydir_g - 1.0 * w_ax
+                    cone_big = cq.Solid.makeCone(
+                        float(r_big_0), float(r_big_0 + slope * h_cone), float(h_cone),
+                        cq.Vector(*c_big_0), cq.Vector(*w_ax),
+                    )
+                    cone_end = cq.Solid.makeCone(
+                        float(r_end_0), float(r_end_0 + slope * h_cone), float(h_cone),
+                        cq.Vector(*c_end_0), cq.Vector(*w_ax),
+                    )
+                    t_arm = float(t_pt_2d[0] if arm_ax == a1 else t_pt_2d[1])
+                    box_span = max(float(L_arm), float(u0_f)) + 10.0
+
+                    def _arm_box(t_lo, t_hi):
+                        lo_b = O - np.array([box_span, box_span, box_span], dtype=float)
+                        hi_b = O + np.array([box_span, box_span, box_span], dtype=float)
+                        if arm_sign > 0:
+                            lo_b[arm_ax] = O[arm_ax] + t_lo
+                            hi_b[arm_ax] = O[arm_ax] + t_hi
+                        else:
+                            lo_b[arm_ax] = O[arm_ax] - t_hi
+                            hi_b[arm_ax] = O[arm_ax] - t_lo
+                        return cq.Solid.makeBox(
+                            float(hi_b[0] - lo_b[0]),
+                            float(hi_b[1] - lo_b[1]),
+                            float(hi_b[2] - lo_b[2]),
+                            cq.Vector(*lo_b),
+                        )
+
+                    strip = strip.cut(cone_big.intersect(_arm_box(0.0, t_arm)))
+                    strip = strip.cut(cone_end.intersect(_arm_box(t_arm, u0_f + 5.0)))
+                else:
+                    strip = strip.intersect(gus_clip)
                 if strip.Volume() > 1.0:
                     solids.append(strip)
 
-        # Outer corner concave sphere fillet on the non-arm side of w (or both if 2-way elbow)
+        # Outer corner concave sphere fillet on the non-arm side of w (or both if 2-way elbow).
+        # Cap with a convex sphere passing through (0, 0, R_out) and analytically tangent to
+        # the concave R_fil corner sphere at (s1*u_c, s2*u_c, s_out*w_c), eliminating the
+        # flat shelf artifact at the outer hub transition.
+        denom_cap = 2.0 * (r_out + r_fil - w_c)
+        z_c = ((r_out + r_fil) ** 2 - 2.0 * (u_c ** 2) - w_c ** 2) / denom_cap if denom_cap > 1e-6 else 0.0
+        r_cap = r_out - z_c - 0.05  # 0.05 mm inside north pole avoids single-point tangent pinch
+        use_sphere_cap = (denom_cap > 1e-6 and z_c < 0.0 and r_cap > r_out + 0.5)
         tw_o = min(r_out - 2.0, float(t_tube[1]) + 0.33 * H)
         third_arm = arm_by_axis.get(w)
         out_signs = [-third_arm["sign"]] if third_arm is not None else [-1, 1]
         for s_out in out_signs:
+            ext_w = r_out if use_sphere_cap else tw_o
             lo = np.array(O, dtype=float)
             dims_box = np.zeros(3, dtype=float)
-            for ax_i, sg_i, ext_i in ((a1, s1, u_c), (a2, s2, u_c), (w, s_out, tw_o)):
+            for ax_i, sg_i, ext_i in ((a1, s1, u_c), (a2, s2, u_c), (w, s_out, ext_w)):
                 dims_box[ax_i] = ext_i
                 if sg_i < 0:
                     lo[ax_i] -= ext_i
@@ -745,15 +826,20 @@ def _build_gusset_fillets(arms, gussets, O, r_fil):
                 float(dims_box[0]), float(dims_box[1]), float(dims_box[2]),
                 cq.Vector(*lo),
             )
-            w_dir = np.zeros(3); w_dir[w] = s_out
-            cyl_clip = cq.Solid.makeCylinder(
-                float(u_c), float(tw_o), cq.Vector(*O), cq.Vector(*w_dir)
-            )
             sph_c = np.array(O, dtype=float)
             sph_c[a1] += s1 * u_c
             sph_c[a2] += s2 * u_c
             sph_c[w] += s_out * w_c
-            oc = box_s.intersect(cyl_clip).cut(_make_full_sphere(r_fil, sph_c))
+            if use_sphere_cap:
+                cap_c = np.array(O, dtype=float)
+                cap_c[w] += s_out * z_c
+                oc = box_s.intersect(_make_full_sphere(r_cap, cap_c)).cut(_make_full_sphere(r_fil, sph_c))
+            else:
+                w_dir = np.zeros(3); w_dir[w] = s_out
+                cyl_clip = cq.Solid.makeCylinder(
+                    float(u_c), float(tw_o), cq.Vector(*O), cq.Vector(*w_dir)
+                )
+                oc = box_s.intersect(cyl_clip).cut(_make_full_sphere(r_fil, sph_c))
             if oc.Volume() > 1.0:
                 solids.append(oc)
 
