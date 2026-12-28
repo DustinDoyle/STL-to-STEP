@@ -5,6 +5,9 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (low-aggression `--skip-fillets` prototype):_
+`main.py --skip-fillets` rebuilds the accepted reconstruction without simple constant-radius edge fillets on prismatic and revolved parts (plate/box perimeter and edge fillets, box corner blends, single-boss torus rims, and Funnel Cake revolved-profile rim arcs). Acceptance and path selection still use the faithful solid. If simplification is applied and the faithful run passed, the sharpened STEP is written and the exit code stays 0; fidelity is printed and noted as intentionally sharper. Default behavior with the flag absent is unchanged. High-aggression integrated blends (Tent Frame gusset-to-tube) are not attempted. GUI control and aggression levels are future work.
+
 _2026-12-28 (verification of `29dfb1c` symmetric C1 wrap-around tube-exit
 fillets):_
 (1) Dustin's `29dfb1c` (symmetric C1 tri-arc analytic torus wrap-around

@@ -75,8 +75,11 @@ import json
 import os
 import sys
 from collections import defaultdict
+from contextvars import ContextVar
 
 import numpy as np
+
+_skip_fillets_applied = ContextVar("skip_fillets_applied", default=None)
 
 import stl_io
 from hinge import adjacency, components, perp_basis
@@ -1137,7 +1140,8 @@ def build_hemisphere_cap(sph, boss_axis, side):
     return sph_solid.cut(box)
 
 
-def _apply_primitives(base, bosses, bbox, triples, spheres, tori, report):
+def _apply_primitives(base, bosses, bbox, triples, spheres, tori, report,
+                      skip_fillets=False):
     """Apply optional primitives.py spheres/tori to an assembled component.
 
     * torus rim fillets: a single boss cylinder is extended to the component
@@ -1183,6 +1187,9 @@ def _apply_primitives(base, bosses, bbox, triples, spheres, tori, report):
                     Rb, n_hi - n_lo, cq.Vector(*(p0 + a * n_lo)),
                     cq.Vector(*a), 360.0)
         for t, side in rims:
+            if skip_fillets:
+                report["skipped_torus_rims"] = report.get("skipped_torus_rims", 0) + 1
+                continue
             end_axial = float(np.dot(p0, a)) + (b_hi if side > 0 else b_lo)
             try:
                 tool = build_torus_rim_tool(t, a, side, end_axial)
@@ -1206,6 +1213,9 @@ def _apply_primitives(base, bosses, bbox, triples, spheres, tori, report):
         if any(np.linalg.norm(c - Q) < CORNER_DEDUP_TOL for Q in triple_pts) or \
                 any(np.linalg.norm(c - d) < CORNER_DEDUP_TOL for d in done_centres):
             n_dup += 1
+            continue
+        if skip_fillets:
+            report["skipped_sphere_corners"] = report.get("skipped_sphere_corners", 0) + 1
             continue
         try:
             base = base.cut(build_sphere_corner_tool(sph, signs), tol=FUZZ_TOL)
@@ -6029,6 +6039,9 @@ def _recover_rotated_revolved(pt_list, faces, bbox, base, comp_fids,
             }
             if holes:
                 report["hole"] = len(holes)
+            info = getattr(profile_base, "_profile_info", None)
+            if info is not None:
+                report["_profile_info"] = info
             return profile_base, report
 
         try:
@@ -6040,12 +6053,114 @@ def _recover_rotated_revolved(pt_list, faces, bbox, base, comp_fids,
             print(f"  rotated revolved cuts skipped: {exc}")
             continue
         if accepted(candidate):
+            info = getattr(profile_base, "_profile_info", None)
+            if info is not None and "_profile_info" not in report:
+                report["_profile_info"] = info
+                report["_revolved_axis_used"] = (axis, origin)
+                report["_revolved_patches"] = patches
             return candidate, report
     return None
 
 
+
+def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
+                                 tori, comp_fids, cones, raw_triangles):
+    """Rebuild an already accepted component without simple edge fillets.
+
+    Acceptance stays based on the faithful solid passed in.  The sharpened
+    rebuild is used only when it is a valid manifold solid.
+    """
+    from reconstruct import check_manifold
+
+    skipped = 0
+    notes = []
+    revolved_base = None
+    revolved_axis = None
+    patches = pt_list
+    info = report.get("_profile_info")
+    base_name = str(report.get("base", ""))
+    if info is not None and base_name.startswith("revolved profile"):
+        import revolved
+        sharp, n_arcs = revolved.sharpen_revolved_solid_from_info(info)
+        if n_arcs:
+            revolved_base = sharp
+            revolved_axis = report.get("_revolved_axis_used")
+            skipped += n_arcs
+            notes.append(f"{n_arcs} revolved profile fillet arc(s)")
+            if report.get("_revolved_patches") is not None:
+                patches = report["_revolved_patches"]
+        else:
+            return solid, report
+
+    # A directly returned revolved profile has no later feature cuts.
+    if (revolved_base is not None and report.get("cuts", 0) == 0
+            and "_revolved_axis_used" not in report
+            and report.get("_revolved_patches") is None):
+        if revolved_base.isValid() and check_manifold(revolved_base) == 0:
+            out = dict(report)
+            out["volume"] = revolved_base.Volume()
+            out["skip_fillets_applied"] = skipped
+            out["skip_fillets_note"] = ", ".join(notes)
+            applied = _skip_fillets_applied.get()
+            if applied is not None:
+                applied.append(skipped)
+            print("  skip-fillets: omitted " + ", ".join(notes))
+            return revolved_base, out
+
+    # Specialized recovery paths are outside this low-aggression prototype.
+    if base_name.startswith(("section slabs", "revolved profile (mesh axis)")):
+        return solid, report
+    if base_name.startswith("revolved profile") and revolved_base is None:
+        return solid, report
+
+    try:
+        rebuilt, rebuilt_report = assemble_component(
+            patches, faces, bbox, spheres=spheres, tori=tori,
+            comp_fids=comp_fids, cones=cones,
+            _revolved_base=revolved_base,
+            _revolved_axis=revolved_axis,
+            _raw_triangles=raw_triangles,
+            skip_fillets=True, _simplify_rebuild=True)
+    except Exception as exc:
+        print(f"  skip-fillets rebuild skipped: {exc}")
+        return solid, report
+
+    if (rebuilt is None or not rebuilt.isValid()
+            or check_manifold(rebuilt) != 0 or len(rebuilt.Solids()) != 1):
+        return solid, report
+
+    for key, label in (
+        ("skipped_edge_fillets", "edge fillet(s)"),
+        ("skipped_corner_triples", "corner blend(s)"),
+        ("skipped_torus_rims", "torus rim fillet(s)"),
+        ("skipped_sphere_corners", "spherical corner blend(s)"),
+    ):
+        n = int(rebuilt_report.get(key, 0) or 0)
+        if n:
+            skipped += n
+            notes.append(f"{n} {label}")
+
+    # If the faithful solid used a revolved base but no arc was sharpened,
+    # the rebuild above started from the tier stack and may differ.  Keep
+    # the faithful solid unless something was actually omitted.
+    if skipped <= 0:
+        return solid, report
+    if base_name.startswith("revolved profile") and revolved_base is None:
+        # Rebuilt without the accepted revolved profile: do not replace it.
+        return solid, report
+
+    rebuilt_report["skip_fillets_applied"] = skipped
+    rebuilt_report["skip_fillets_note"] = ", ".join(notes)
+    applied = _skip_fillets_applied.get()
+    if applied is not None:
+        applied.append(skipped)
+    print("  skip-fillets: omitted " + ", ".join(notes))
+    return rebuilt, rebuilt_report
+
+
 def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None,
-                      _revolved_base=None, _revolved_axis=None, _raw_triangles=None):
+                      _revolved_base=None, _revolved_axis=None, _raw_triangles=None,
+                      skip_fillets=False, _simplify_rebuild=False):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
     pt_list: cylinder patches whose face_ids fall in this component.
@@ -6053,6 +6168,22 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     spheres, tori: optional primitives.py records of this component.  When
     both are empty/None the behaviour is exactly the hinge-only path.
     """
+    if skip_fillets and not _simplify_rebuild:
+        import revolved
+        token = revolved._record_profile.set(True)
+        try:
+            solid, report = assemble_component(
+                pt_list, faces, bbox, spheres=spheres, tori=tori,
+                comp_fids=comp_fids, cones=cones,
+                _revolved_base=_revolved_base, _revolved_axis=_revolved_axis,
+                _raw_triangles=_raw_triangles, skip_fillets=False)
+        finally:
+            revolved._record_profile.reset(token)
+        if solid is None:
+            return solid, report
+        return _simplify_assembled_component(
+            solid, report, pt_list, faces, bbox, spheres, tori,
+            comp_fids, cones, _raw_triangles)
     import cadquery as cq
     from reconstruct import check_manifold
 
@@ -6085,6 +6216,10 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         if _revolved_base is not None:
             base = _revolved_base
             report["base"] = "revolved profile (%d coaxial tiers)" % len(fams[0])
+            info = getattr(_revolved_base, "_profile_info", None)
+            if info is not None:
+                report["_profile_info"] = info
+                report["_revolved_axis_used"] = _revolved_axis
         elif (len(bosses) == 1 and bbox is not None
               and comp_fids is not None and len(comp_fids)):
             # A small cylindrical boss protruding from an extruded contour
@@ -6264,12 +6399,14 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         except Exception as exc:
             print(f"  blind pockets skipped: {exc}")
     if not bosses and bbox is not None and comp_fids is not None:
-        try:
-            perimeter = _build_perimeter_fillets(
-                base, faces, comp_fids, bbox, classes)
-        except Exception as exc:
-            print(f"  perimeter fillet construction skipped: {exc}")
-            perimeter = None
+        perimeter = None
+        if not _simplify_rebuild:
+            try:
+                perimeter = _build_perimeter_fillets(
+                    base, faces, comp_fids, bbox, classes)
+            except Exception as exc:
+                print(f"  perimeter fillet construction skipped: {exc}")
+                perimeter = None
         if perimeter is not None:
             base, n_rounded = perimeter
             report["rounded_corners"] = n_rounded
@@ -6316,6 +6453,9 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     remaining_fillets = edge_fillets
     if profile_arcs:
         report["skipped_profile_arcs"] = len(profile_arcs)
+    if _simplify_rebuild and remaining_fillets:
+        report["skipped_edge_fillets"] = len(remaining_fillets)
+        remaining_fillets = []
     for pt in remaining_fillets:
         span = float(pt["angle_span_deg"])
         if not (1.0 < span < 175.0):
@@ -6337,6 +6477,9 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             base = _clean_fillet_cut_result(base)
             n_cut += 1
     triples = find_corner_triples(remaining_fillets)
+    if _simplify_rebuild and triples:
+        report["skipped_corner_triples"] = len(triples)
+        triples = []
     for Q, trio in triples:
         R = max(float(t["radius"]) for t in trio)
         base = base.cut(build_corner_tool(Q, octant_signs(trio), R), tol=FUZZ_TOL)
@@ -6353,9 +6496,11 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             len(bosses) == 1 and match_cap_sphere(sp, bosses[0]) is not None)]
     if spheres or tori:
         base, n_prim = _apply_primitives(base, bosses, bbox, triples,
-                                         spheres, tori, report)
+                                         spheres, tori, report,
+                                         skip_fillets=_simplify_rebuild)
         n_cut += n_prim
-    if not bosses and bbox is not None and comp_fids is not None:
+    if (not bosses and bbox is not None and comp_fids is not None
+            and not _simplify_rebuild):
         try:
             base, n_rounded = _apply_rounded_outer_corners(
                 base, faces, comp_fids, bbox, classes, triples, spheres,
@@ -6391,6 +6536,8 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     report["corner_triples"] = len(triples)
     report["volume"] = base.Volume()
     report["manifold_bad_edges"] = check_manifold(base)
+    if _simplify_rebuild:
+        return base, report
     # Tier stacks approximate transitions with straight cones. Only retry
     # a single coaxial family when the completed assembly fails fidelity.
     single_hollow = False
@@ -6451,6 +6598,11 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                                         and (after["passed"] or strictly_better)
                                         and candidate.isValid()
                                         and check_manifold(candidate) == 0):
+                                    info = getattr(profile_base, "_profile_info", None)
+                                    if info is not None:
+                                        candidate_report["_profile_info"] = info
+                                        candidate_report["_revolved_axis_used"] = (
+                                            axis_info if has_bore else None)
                                     return candidate, candidate_report
             except Exception as exc:
                 print(f"  revolved profile skipped: {exc}")
@@ -6616,7 +6768,8 @@ def component_bboxes(faces, lab, n_comp):
     return out
 
 
-def assemble_main(json_paths, out_path="assembled.step", verbose=True):
+def assemble_main(json_paths, out_path="assembled.step", verbose=True,
+                  skip_fillets=False):
     """Load hinge patch JSONs, assemble one solid per patch-bearing mesh
     component, export a compound. -> (n_solids, ok)."""
     import cadquery as cq
@@ -6779,7 +6932,8 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
                         groups[c], faces, bboxes.get(c),
                         spheres=sph_groups.get(c), tori=tor_groups.get(c),
                         comp_fids=c_fids, cones=cone_groups.get(c),
-                        _raw_triangles=raw_by_comp.get(c))
+                        _raw_triangles=raw_by_comp.get(c),
+                        skip_fillets=skip_fillets)
                 except Exception:
                     if not sph_groups.get(c):
                         raise
@@ -6805,7 +6959,8 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
             else:
                 sol, rep = assemble_component(
                     groups[c], faces, bboxes.get(c), comp_fids=c_fids,
-                    _raw_triangles=raw_by_comp.get(c))
+                    _raw_triangles=raw_by_comp.get(c),
+                    skip_fillets=skip_fillets)
             if sol is None:
                 print(f"  component {c}: NO BASE ({rep}) -- skipped")
                 continue

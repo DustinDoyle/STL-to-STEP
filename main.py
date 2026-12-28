@@ -115,6 +115,11 @@ def parse_args(argv):
                         f"input triangles, else {MIN_FAM_DEFAULT})")
     p.add_argument("--no-fidelity-check", action="store_true",
                    help="skip comparison of output solids with the input")
+    p.add_argument("--skip-fillets", action="store_true",
+                   help="omit simple constant-radius edge fillets on prismatic "
+                        "and revolved parts, leaving the sharp edge or rim so "
+                        "the STEP is easier to edit (low-aggression prototype; "
+                        "holes, pockets, chamfers and integrated blends are kept)")
     p.add_argument("--units", default="", metavar="U",
                    help="unit of STL input coordinates (mm|cm|inch|ft|m|"
                         "micron; default mm). 3MF/STEP carry their own "
@@ -183,8 +188,182 @@ def _count_patches(json_path):
 _gap_diagnostics = ContextVar("gap_diagnostics", default=None)
 
 
+
+def _solid_stats(solids):
+    import collections
+    faces = collections.Counter()
+    for solid in solids:
+        for face in solid.Faces():
+            faces[face.geomType()] += 1
+    return faces
+
+
+def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
+                       out_scale=1.0):
+    """Replace a faithful reconstruction with its low-aggression sharp-edge form.
+
+    The faithful pipeline has already chosen and validated the output.  This
+    pass rebuilds the subtractive assembly with simple fillets omitted, and
+    keeps that rebuild only when it is the same part with local edge changes.
+    Intentional fillet deviation does not turn a passing faithful result into
+    exit 4.
+    """
+    import cadquery as cq
+    import assemble
+    import fidelity
+    from reconstruct import check_manifold
+
+    out_path = os.path.abspath(out_path)
+    in_path = os.path.abspath(in_path)
+    if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
+        return code
+    try:
+        faithful = cq.importers.importStep(out_path).solids().vals()
+    except Exception as exc:
+        print(f"main: --skip-fillets skipped: {exc}")
+        return code
+    if not faithful:
+        return code
+
+    # The written STEP may already be scaled by --out-units.  Compare and
+    # rebuild in millimetres, then reapply the output scale.
+    faithful_mm = faithful
+    if out_scale != 1.0:
+        faithful_mm = [s.scale(1.0 / out_scale) for s in faithful]
+
+    with tempfile.TemporaryDirectory(prefix="cadrev_skip_fillets_") as td:
+        work = in_path
+        ext = os.path.splitext(in_path)[1].lower()
+        n_faces = None
+        if ext == ".3mf":
+            import io3mf
+            import stl_io
+            verts, faces = io3mf.load(in_path)
+            work = os.path.join(td, "input.stl")
+            stl_io.write_binary_stl(work, verts, faces)
+            n_faces = len(faces)
+        elif ext == ".stl":
+            import stl_io
+            n_faces = stl_io.count_triangles(in_path)
+        if min_fam is None:
+            if n_faces is not None and n_faces < COARSE_FACE_THRESHOLD:
+                min_fam = MIN_FAM_COARSE
+            else:
+                min_fam = MIN_FAM_DEFAULT
+        try:
+            import cone_fit
+            import hinge
+            import planes
+            import primitives
+            hinge_json = os.path.join(td, "hinge_patches.json")
+            planes_json = os.path.join(td, "plane_patches.json")
+            hinge.main(work, json_out=hinge_json, min_fam=min_fam)
+            planes.main(work, json_out=planes_json)
+            sphs, tors = primitives.detect_primitives(work)
+            cones = cone_fit.detect_cones(work)
+            route_jsons = [hinge_json, planes_json]
+            if sphs or tors:
+                prims_json = os.path.join(td, "primitives.json")
+                primitives.write_primitives_json(prims_json, work, sphs, tors)
+                route_jsons.append(prims_json)
+            if cones:
+                cones_json = os.path.join(td, "cones.json")
+                cone_fit.write_cones_json(cones_json, work, cones)
+                route_jsons.append(cones_json)
+            simp_path = os.path.join(td, "simplified.step")
+            applied = []
+            token = assemble._skip_fillets_applied.set(applied)
+            try:
+                assemble.assemble_main(route_jsons, out_path=simp_path,
+                                       verbose=True, skip_fillets=True)
+            finally:
+                assemble._skip_fillets_applied.reset(token)
+            simplified = (cq.importers.importStep(simp_path).solids().vals()
+                          if os.path.isfile(simp_path) else [])
+        except Exception as exc:
+            print(f"main: --skip-fillets skipped: {exc}")
+            return code
+
+        if not applied:
+            print("main: --skip-fillets: no simple separable fillets were omitted")
+            return code
+        if not simplified or len(simplified) != len(faithful_mm):
+            print("main: --skip-fillets: no compatible simplified assembly; "
+                  "keeping the faithful reconstruction")
+            return code
+        if not all(s.isValid() and check_manifold(s) == 0 for s in simplified):
+            print("main: --skip-fillets: simplified assembly is not a valid "
+                  "manifold; keeping the faithful reconstruction")
+            return code
+
+        faithful_sorted = sorted(faithful_mm, key=lambda s: s.Volume())
+        simplified_sorted = sorted(simplified, key=lambda s: s.Volume())
+        changed = False
+        for a, b in zip(faithful_sorted, simplified_sorted):
+            try:
+                ba = fidelity._solid_body(a.copy())
+                bb = fidelity._solid_body(b.copy())
+            except Exception:
+                print("main: --skip-fillets: could not compare simplified "
+                      "assembly; keeping the faithful reconstruction")
+                return code
+            if ba["euler"] != bb["euler"] or ba["closed"] != bb["closed"]:
+                print("main: --skip-fillets: simplified topology differs; "
+                      "keeping the faithful reconstruction")
+                return code
+            diag = float(ba.get("diag") or 0.0) or 1.0
+            try:
+                d1 = fidelity._distances(fidelity._sample(ba), bb)
+                d2 = fidelity._distances(fidelity._sample(bb), ba)
+                dev = float(max(d1.max(), d2.max()))
+            except Exception:
+                dev = abs(a.Volume() - b.Volume())
+            if dev > max(5.0, 0.25 * diag):
+                print("main: --skip-fillets: simplified assembly differs too "
+                      f"much from the faithful result (deviation {dev:.4f} mm); "
+                      "keeping the faithful reconstruction")
+                return code
+            if dev > 1e-4 or abs(a.Volume() - b.Volume()) > max(1e-4, 1e-6 * abs(a.Volume())):
+                changed = True
+            if _solid_stats([a]) != _solid_stats([b]):
+                changed = True
+        if not changed:
+            print("main: --skip-fillets: no simple separable fillets were omitted")
+            return code
+
+        export_solids = simplified
+        if out_scale != 1.0:
+            export_solids = [s.scale(out_scale) for s in simplified]
+        comp = cq.Compound.makeCompound(export_solids)
+        cq.exporters.export(comp, out_path)
+        vol = sum(s.Volume() for s in export_solids)
+        print("main: --skip-fillets applied; sharp edges replace simple "
+              "constant-radius fillets")
+        if fidelity_check:
+            print("main: --skip-fillets fidelity below is measured against the "
+                  "filleted input; deviation at omitted fillets is intentional")
+            try:
+                faithful_ok = fidelity.check(work, simplified)
+            except Exception as exc:
+                faithful_ok = False
+                print(f"main: --skip-fillets fidelity report skipped: {exc}")
+            if code == EXIT_OK:
+                print("main: --skip-fillets keeps exit 0 because the faithful "
+                      "reconstruction passed before simplification"
+                      + ("" if faithful_ok else
+                         "; the simplified solid is intentionally sharper"))
+                print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
+                      f"solids={len(export_solids)} volume={vol:.4f} "
+                      "(--skip-fillets)")
+                return EXIT_OK
+        print(f"RESULT: {'OK' if code == EXIT_OK else 'FIDELITY_FAILED'} "
+              f"exit={code} in={in_path} out={out_path} "
+              f"solids={len(export_solids)} volume={vol:.4f} (--skip-fillets)")
+        return code
+
+
 def run(in_path, out_path, min_fam=None, fidelity_check=True,
-        in_scale=1.0, out_scale=1.0):
+        in_scale=1.0, out_scale=1.0, skip_fillets=False):
     diagnostics = {}
     token = _gap_diagnostics.set(diagnostics)
     try:
@@ -215,6 +394,10 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True,
         try:
             code = _run_with_fallbacks(effective_in, out_path, min_fam,
                                        fidelity_check, out_scale=out_scale)
+            if skip_fillets and code in (EXIT_OK, EXIT_FIDELITY):
+                code = _apply_skip_fillets(
+                    effective_in, out_path, min_fam, code,
+                    fidelity_check=fidelity_check, out_scale=out_scale)
         finally:
             if units_td is not None:
                 units_td.cleanup()
@@ -576,12 +759,16 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     in_path, out_path, min_fam, in_scale, out_scale = parse_args(argv)
+    options = argv[:argv.index("--")] if "--" in argv else argv
+    skip_fillets = any(a.startswith("--skip-") and "--skip-fillets".startswith(a)
+                       for a in options)
     try:
+        extra = {"skip_fillets": True} if skip_fillets else {}
         if "--no-fidelity-check" in argv:
             return run(in_path, out_path, min_fam, fidelity_check=False,
-                      in_scale=in_scale, out_scale=out_scale)
+                      in_scale=in_scale, out_scale=out_scale, **extra)
         return run(in_path, out_path, min_fam,
-                   in_scale=in_scale, out_scale=out_scale)
+                   in_scale=in_scale, out_scale=out_scale, **extra)
     except SystemExit:
         raise
     except Exception:

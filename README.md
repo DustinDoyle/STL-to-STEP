@@ -50,6 +50,17 @@ Requires Python 3.12 and: `cadquery==2.8.0`, `OCP==7.9.3.1`, `trimesh`,
 # subtractive reconstruction (hinge JSON -> STEP)
 .venv/bin/python assemble.py <hinge.json> [...] [-o out.step]
 
+# full pipeline
+.venv/bin/python main.py <input.stl|step|3mf> <output.step>
+
+# low-aggression prototype: omit simple constant-radius edge fillets on
+# prismatic and revolved parts, leaving sharp edges/rims for easier editing.
+# Default (flag absent) is unchanged. Holes, pockets, chamfers and deeply
+# integrated blends are kept. When simplification is applied, fidelity is
+# still reported against the filleted input, but a faithful pass keeps exit 0
+# because the extra deviation is intentional.
+.venv/bin/python main.py --skip-fillets <input> <output.step>
+
 # regenerate the fixture ground truth
 .venv/bin/python make_fixtures.py
 ```

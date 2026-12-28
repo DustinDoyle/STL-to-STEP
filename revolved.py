@@ -1,9 +1,12 @@
 """Recover analytic revolved profiles for tiered, mostly axisymmetric meshes."""
 from collections import Counter
+from contextvars import ContextVar
 
 import numpy as np
 
 from hinge import perp_basis
+
+_record_profile = ContextVar("record_revolved_profile", default=False)
 
 
 def _unit(v):
@@ -1715,6 +1718,7 @@ def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=No
                 )
     except Exception:
         solid = None
+    variable_rims_applied = solid is not None
     if solid is None:
         solid = revolve_profile(profile)
     if solid is None:
@@ -1746,7 +1750,167 @@ def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=No
                             solid = candidate
         except Exception:
             pass
+    if _record_profile.get():
+        solid._profile_info = {
+            "profile": profile,
+            "revolve": revolve_profile,
+            "variable_rims": bool(variable_rims_applied),
+        }
     return solid
+
+
+def _line_intersection_2d(a1, a2, b1, b2):
+    """Intersection of the infinite lines through (a1, a2) and (b1, b2)."""
+    d1 = np.asarray(a2, float) - np.asarray(a1, float)
+    d2 = np.asarray(b2, float) - np.asarray(b1, float)
+    n1 = float(np.linalg.norm(d1))
+    n2 = float(np.linalg.norm(d2))
+    if n1 < 1e-12 or n2 < 1e-12:
+        return None
+    den = _cross(d1, d2)
+    if abs(den) < 1e-6 * n1 * n2:
+        return None
+    t = _cross(np.asarray(b1, float) - np.asarray(a1, float), d2) / den
+    return np.asarray(a1, float) + t * d1
+
+
+def _arc_span_deg(seg):
+    p1 = np.asarray(seg[1], float)
+    pm = np.asarray(seg[2], float)
+    p2 = np.asarray(seg[3], float)
+    fit, _ = _circle(np.array([p1, pm, p2]))
+    if fit is None:
+        return None, None
+    c = np.asarray(fit["center"], float)
+    r = float(fit["radius"])
+    a1 = np.arctan2(p1[1] - c[1], p1[0] - c[0])
+    am = np.arctan2(pm[1] - c[1], pm[0] - c[0])
+    a2 = np.arctan2(p2[1] - c[1], p2[0] - c[0])
+    d12 = (a2 - a1) % (2.0 * np.pi)
+    d1m = (am - a1) % (2.0 * np.pi)
+    sweep = d12 if d1m <= d12 else d12 - 2.0 * np.pi
+    return abs(float(np.degrees(sweep))), r
+
+
+def sharpen_profile_fillets(profile):
+    """Replace simple circular fillet arcs by the sharp intersection of
+    their two adjacent non-parallel line segments.
+
+    Chamfers (straight lines), shelves, tiers and large profile arcs whose
+    neighbours do not meet at a reasonable corner are left unchanged.
+    Returns (profile, number_of_arcs_replaced).
+    """
+    n = len(profile)
+    if n < 3:
+        return profile, 0
+    closed = np.linalg.norm(
+        np.asarray(profile[-1][-1], float) - np.asarray(profile[0][1], float)
+    ) <= 1e-4
+    corners = {}
+    for i, seg in enumerate(profile):
+        if seg[0] != "arc":
+            continue
+        if not closed and (i == 0 or i == n - 1):
+            continue
+        prev = profile[(i - 1) % n]
+        nxt = profile[(i + 1) % n]
+        if prev[0] != "line" or nxt[0] != "line":
+            continue
+        span, radius = _arc_span_deg(seg)
+        if span is None or radius is None or radius <= 1e-6:
+            continue
+        # Edge fillets are short corner blends, not large profile arcs.
+        if span < 15.0 or span > 135.0:
+            continue
+        hit = _line_intersection_2d(prev[1], prev[2], nxt[1], nxt[2])
+        if hit is None or hit[0] < -1e-6:
+            continue
+        start = np.asarray(seg[1], float)
+        end = np.asarray(seg[3], float)
+        mid = np.asarray(seg[2], float)
+        limit = max(4.0 * radius, 1e-3)
+        if (np.linalg.norm(hit - start) > limit
+                or np.linalg.norm(hit - end) > limit
+                or np.linalg.norm(hit - mid) > limit):
+            continue
+        # The sharp corner must stay on the same side of the chord as the arc,
+        # otherwise the replacement would invert the blend.
+        chord = end - start
+        side_mid = _cross(chord, mid - start)
+        side_hit = _cross(chord, hit - start)
+        if side_mid * side_hit < 0 and abs(side_hit) > 1e-8:
+            continue
+        corners[i] = np.asarray(hit, float)
+    if not corners:
+        return profile, 0
+
+    rebuilt = []
+    for i, seg in enumerate(profile):
+        if i in corners:
+            continue
+        pts = [np.asarray(q, float).copy() for q in seg[1:]]
+        prev_i = (i - 1) % n
+        next_i = (i + 1) % n
+        if prev_i in corners:
+            pts[0] = corners[prev_i].copy()
+        if next_i in corners:
+            pts[-1] = corners[next_i].copy()
+        if seg[0] == "line" and np.linalg.norm(pts[0] - pts[1]) < 1e-9:
+            continue
+        rebuilt.append((seg[0], *pts))
+    if len(rebuilt) < 3:
+        return profile, 0
+    return rebuilt, len(corners)
+
+
+def sharpen_revolved_solid_from_info(info):
+    """Sharpen a stored revolved profile. -> (solid or None, n_replaced)."""
+    if not info or info.get("variable_rims"):
+        return None, 0
+    profile = info.get("profile")
+    revolve = info.get("revolve")
+    if not profile or revolve is None:
+        return None, 0
+    sharp, n = sharpen_profile_fillets(profile)
+    if n <= 0:
+        return None, 0
+    try:
+        rebuilt = revolve(sharp)
+    except Exception:
+        return None, 0
+    if rebuilt is None or not rebuilt.isValid() or len(rebuilt.Solids()) != 1:
+        return None, 0
+    return rebuilt, n
+
+
+def sharpen_revolved_solid(solid):
+    """Rebuild a revolved base with simple profile fillet arcs sharpened.
+
+    Returns (solid, n_replaced).  If the profile is unavailable, variable
+    rim blends were applied, or no arc qualifies, the original solid is
+    returned with n_replaced = 0.
+    """
+    info = getattr(solid, "_profile_info", None)
+    if not info or info.get("variable_rims"):
+        return solid, 0
+    profile = info.get("profile")
+    revolve = info.get("revolve")
+    if not profile or revolve is None:
+        return solid, 0
+    sharp, n = sharpen_profile_fillets(profile)
+    if n <= 0:
+        return solid, 0
+    try:
+        rebuilt = revolve(sharp)
+    except Exception:
+        return solid, 0
+    if rebuilt is None or not rebuilt.isValid() or len(rebuilt.Solids()) != 1:
+        return solid, 0
+    try:
+        rebuilt._profile_info = info
+    except Exception:
+        pass
+    return rebuilt, n
 
 
 def compare(T, shape):
