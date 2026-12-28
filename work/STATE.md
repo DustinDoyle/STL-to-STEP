@@ -130,6 +130,16 @@ docs commit rebased cleanly (b39487f on 20415ac); manifest user_stl note
 updated to record Very_Easy exit 0; make_fixtures.py now preserves ALL
 foreign top-level manifest sections on regeneration._
 
+_2026-12-27 (night, fba-fine null-bool bisect): fba-fine E2E at HEAD
+still exit 4 (unchanged additive vol 11178.4805). New internal failure
+mode documented in handoff §6 status note: Dustin's new fillet fallback
+fires but dies with ValueError: Null TopoDS_Shape in the corner-tool cut
+(assemble.py:3909). Bisected: clean-11-only patch subset reproduces the
+null; fragments-only subset assembles fine — the null is NOT caused by the
+4 artifact fragments, it is triggered by the clean 90° fillet arrangement
+(corner-triple path). Root cause left to Grok Bot per Dustin. Full harness
+re-run at HEAD: 79 OK / 0 FAIL._
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,

@@ -182,6 +182,24 @@ def _fillet_signature(route_jsons):
 
 ## 6. fba-fine blocker — Q5 tessellation leak (separate decision)
 
+**STATUS NOTE (2026-12-28, HEAD c2143b5, post-Dustin 20415ac):** fba-fine
+E2E still exit 4 with unchanged additive volume (11178.4805, ratio 0.245)
+— no user-visible change. But the internal failure mode shifted: Dustin's
+new fidelity-gated fillet fallback now fires ("trying subtractive assembly
+for filleted features") and dies in `assemble_component`'s corner-tool cut
+(assemble.py:3909, `base.cut(build_corner_tool(Q, octant_signs(trio), R),
+tol=FUZZ_TOL)`) with `ValueError: Null TopoDS_Shape object` (OCCT bool
+returned null) → "filleted assembly fallback skipped" → exit 4. Bisected on
+the hinge JSON (15 cylinders): clean-11-only subset → SAME null;
+fragments-only subset → assembles fine (1 solid, manifold, vol 47991.8242).
+**The null is NOT caused by the 4 artifact fragments** — the trigger is the
+clean 90° fillet arrangement (corner-triple path in the new arbitrary-span
+geometry). Options 1-3 below (hinge-side de-fragmentation) remain valid for
+patch-count accuracy (15 vs 12 true bands), but the fba-fine exit-4 at HEAD
+is a corner-tool boolean failure in the new code; root cause is Grok Bot's.
+(Easy/Medium Angle_Bracket do NOT hit the null — their fillet fallback
+produces 1 solid that then fails fidelity.)
+
 Measured 2026-12-27 (`hinge.main(fba__fine.stl, min_fam=50)` — the value
 main.py's auto heuristic picks for the 209,180-triangle file): **15
 patches = 11 exact 90.0° spans + 4 partial-span fragments**:
