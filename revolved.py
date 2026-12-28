@@ -136,6 +136,87 @@ def _ordered(segs, ids, tol, allow_closed=False):
     return path, np.asarray(triangles, int)
 
 
+def _ordered_outer_component(segs, ids, tol, allow_closed=False):
+    """Extract the largest clean outer meridional component from section segments.
+
+    Used only by the failure-only revolved fallback when internal cuts (e.g.
+    blind side bores reaching the revolution axis) inject extra fragments along
+    r = 0 that prevent _ordered() from chaining all segments as one path.
+    """
+    from scipy.spatial import cKDTree
+
+    if len(segs) < 3:
+        return None
+    pts = segs.reshape(-1, 2)
+    parent = list(range(len(pts)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, j in cKDTree(pts).query_pairs(tol):
+        x, y = find(i), find(j)
+        if x != y:
+            parent[y] = x
+    roots, labels = {}, []
+    for i in range(len(pts)):
+        x = find(i)
+        if x not in roots:
+            roots[x] = len(roots)
+        labels.append(roots[x])
+    labels = np.asarray(labels).reshape(-1, 2)
+    coords = np.zeros((len(roots), 2))
+    coords[labels.reshape(-1)] = pts
+    adj = [[] for _ in roots]
+    for e, (i, j) in enumerate(labels):
+        if i != j:
+            adj[i].append((int(j), e))
+            adj[j].append((int(i), e))
+
+    visited = set()
+    best = None
+    best_score = -1.0
+    for start in range(len(roots)):
+        if start in visited or not adj[start]:
+            continue
+        comp_v = []
+        comp_e = set()
+        stack = [start]
+        visited.add(start)
+        while stack:
+            u = stack.pop()
+            comp_v.append(u)
+            for v, e in adj[u]:
+                comp_e.add(e)
+                if v not in visited:
+                    visited.add(v)
+                    stack.append(v)
+        if len(comp_e) < 3 or any(len(adj[v]) > 2 for v in comp_v):
+            continue
+        ends = [v for v in comp_v if len(adj[v]) == 1]
+        is_closed = allow_closed and len(ends) == 0
+        if not is_closed:
+            if len(ends) != 2:
+                continue
+            if any(abs(coords[e, 0]) > max(tol, 1e-4) for e in ends):
+                continue
+        c_pts = coords[comp_v]
+        max_r = float(c_pts[:, 0].max())
+        z_span = float(c_pts[:, 1].max() - c_pts[:, 1].min())
+        if max_r <= max(tol, 1e-3) or z_span <= max(tol, 1e-3):
+            continue
+        score = max_r * z_span
+        if score > best_score:
+            best_score = score
+            best = (sorted(comp_e), is_closed)
+    if best is None:
+        return None
+    e_list, is_closed = best
+    return _ordered(segs[e_list], ids[e_list], tol, allow_closed=is_closed)
+
+
 def _line(pts):
     pts = np.asarray(pts, float)
     c = pts.mean(axis=0)
@@ -925,7 +1006,8 @@ def _spherical_segment(solid):
     return solid
 
 
-def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=None):
+def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=None,
+                        extra_excluded=None):
     """Build a revolved base from source triangles, excluding cut holes.
 
     Returns None unless a clean meridional profile can be recovered.
@@ -969,15 +1051,28 @@ def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=No
     radial = np.linalg.norm(rel - axial[:, :, None] * axis, axis=2)
     vertex_rz = np.stack([radial, axial], axis=-1)
 
+    tol = max(1e-5, diag * 1e-7)
+
+    # Prefer a profile supported by another meridional section.
+    def same(a, b):
+        if len(a) != len(b):
+            return False
+        limit = max(0.01, diag * 0.0002)
+        return all(
+            x[0] == y[0] and all(np.linalg.norm(p - q) <= limit
+                                 for p, q in zip(x[1:], y[1:]))
+            for x, y in zip(a, b)
+        )
+
     profiles = []
     failed = 0
+    early_abort = False
     # Irrational-looking offsets avoid aligning the section with mesh vertices.
     for k in range(16):
         angle = 0.137 + k * 2.0 * np.pi / 16.0
         u = np.cos(angle) * e1 + np.sin(angle) * e2
         segs, tri = _section(source, origin, axis, u)
-        ordered = _ordered(segs, tri, max(1e-5, diag * 1e-7),
-                           allow_closed=True)
+        ordered = _ordered(segs, tri, tol, allow_closed=True)
         if ordered is None:
             continue
         if extended:
@@ -992,30 +1087,77 @@ def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=No
             if extended:
                 failed += 1
                 if failed >= 3 and not profiles:
-                    return None
+                    early_abort = True
+                    break
             continue
         profiles.append((profile, u))
         if len(profiles) >= 3:
             break
-    if len(profiles) < 2:
-        return None
-
-    # Prefer a profile supported by another meridional section.
-    def same(a, b):
-        if len(a) != len(b):
-            return False
-        limit = max(0.01, diag * 0.0002)
-        return all(
-            x[0] == y[0] and all(np.linalg.norm(p - q) <= limit
-                                 for p, q in zip(x[1:], y[1:]))
-            for x, y in zip(a, b)
-        )
 
     chosen = None
-    for profile, u in profiles:
-        if sum(same(profile, other) for other, _ in profiles) >= 2:
-            chosen = (profile, u)
-            break
+    if not early_abort and len(profiles) >= 2:
+        for profile, u in profiles:
+            if sum(same(profile, other) for other, _ in profiles) >= 2:
+                chosen = (profile, u)
+                break
+
+    fb_excluded = set(excluded)
+    if chosen is None and not early_abort:
+        for feat in (extra_excluded or []):
+            if "face_ids" in feat and not is_coaxial(feat, axis, origin):
+                fb_excluded.update(int(i) for i in feat["face_ids"])
+    if chosen is None and not early_abort and fb_excluded:
+        # Failure-only fallback (only when non-coaxial cuts are present):
+        # exclude non-coaxial secondary cuts (e.g. tapered bores or partial-arc
+        # transverse holes), extract the outer meridional envelope when
+        # internal bores inject fragments at r = 0, and scan all 16 sections to
+        # find the majority consensus profile.
+        if len(fb_excluded) > len(excluded):
+            fb_keep = np.array([int(i) not in fb_excluded for i in ids],
+                               dtype=bool)
+            fb_source = T[fb_keep]
+            if len(fb_source) >= 4:
+                fb_rel = fb_source - origin
+                fb_axial = fb_rel @ axis
+                fb_radial = np.linalg.norm(
+                    fb_rel - fb_axial[:, :, None] * axis, axis=2)
+                fb_vrz = np.stack([fb_radial, fb_axial], axis=-1)
+            else:
+                fb_source, fb_vrz = source, vertex_rz
+        else:
+            fb_source, fb_vrz = source, vertex_rz
+
+        fb_profiles = []
+        for k in range(16):
+            angle = 0.137 + k * 2.0 * np.pi / 16.0
+            u = np.cos(angle) * e1 + np.sin(angle) * e2
+            segs, tri = _section(fb_source, origin, axis, u)
+            ordered = _ordered(segs, tri, tol, allow_closed=True)
+            if ordered is None:
+                ordered = _ordered_outer_component(
+                    segs, tri, tol, allow_closed=True)
+            if ordered is None:
+                continue
+            if extended:
+                profile = _fit_analytic(
+                    ordered[0], ordered[1], fb_vrz,
+                    list(tiers) + coaxial, diag,
+                    preserve_caps=preserve_caps, extended=True)
+            else:
+                profile = _fit_analytic(
+                    ordered[0], ordered[1], fb_vrz,
+                    list(tiers) + coaxial, diag,
+                    preserve_caps=preserve_caps)
+            if profile:
+                fb_profiles.append((profile, u))
+
+        best_count = 1
+        for profile, u in fb_profiles:
+            cnt = sum(same(profile, other) for other, _ in fb_profiles)
+            if cnt > best_count:
+                best_count = cnt
+                chosen = (profile, u)
+
     if chosen is None:
         return None
     profile, u = chosen

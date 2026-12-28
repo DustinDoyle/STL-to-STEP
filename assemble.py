@@ -4782,7 +4782,9 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
 
     remaining_fillets = [
         pt for pt in classes.get("fillet", [])
-        if id(pt) not in contour_baked_fillets and not _is_protruding_rib_patch(pt)
+        if id(pt) not in contour_baked_fillets
+        and not _is_protruding_rib_patch(pt)
+        and not included_in_profile(pt)
     ]
     for pt in remaining_fillets:
         base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
@@ -4856,15 +4858,24 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                         # still eligible for the revolved fallback.
                         before = None
                     if before is None or not before["passed"]:
+                        extra_excl = (
+                            list(cones or [])
+                            + list(classes.get("concave_fillet", []))
+                        )
                         profile_base = revolved.build_revolved_base(
-                            fams[0], classes.get("hole", []), T, comp_fids)
+                            fams[0], classes.get("hole", []), T, comp_fids,
+                            extra_excluded=extra_excl)
                         if profile_base is not None:
                             largest = max(fams[0], key=lambda t: float(t["radius"]))
                             axis_info = (revolved._unit(largest["axis"]),
                                          np.asarray(largest["point"], float))
-                            has_bore = any(
-                                revolved.is_coaxial(h, *axis_info)
-                                for h in classes.get("hole", []))
+                            has_bore = (
+                                any(revolved.is_coaxial(h, *axis_info)
+                                    for h in classes.get("hole", []))
+                                or any(revolved.is_coaxial(c, *axis_info)
+                                       and classify_cone(c, faces) == "concave"
+                                       for c in (cones or []))
+                            )
                             candidate, candidate_report = assemble_component(
                                 pt_list, faces, bbox, spheres=spheres, tori=tori,
                                 comp_fids=comp_fids, cones=cones,
@@ -4872,7 +4883,14 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                                 _revolved_axis=axis_info if has_bore else None)
                             if candidate is not None:
                                 after = revolved.compare(T, candidate)
-                                if (after is not None and after["passed"]
+                                strictly_better = (
+                                    after is not None
+                                    and (before is None
+                                         or (after["deviation"] < before["deviation"]
+                                             and after["volume_error"] < before["volume_error"]))
+                                )
+                                if (after is not None
+                                        and (after["passed"] or strictly_better)
                                         and candidate.isValid()
                                         and check_manifold(candidate) == 0):
                                     return candidate, candidate_report
