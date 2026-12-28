@@ -4,6 +4,40 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
+_2026-12-28 (local multi-tier test harness):_
+Added `run_local_tests.py` and `local_test_tiers.json`; see README.md
+"Local multi-tier tests". Run from the repository root in WSL:
+
+```bash
+.venv/bin/python run_local_tests.py --tier smoke     # fast daily check
+.venv/bin/python run_local_tests.py --tier medium    # broader verification
+.venv/bin/python run_local_tests.py --tier full      # full / overnight
+.venv/bin/python run_local_tests.py --list           # list tiers and real parts
+```
+
+- `smoke` (target under 2–3 min): fast pytest tests, 6 coarse core fixtures,
+  3 synthetic plates, and 3 fast passing real parts. Slow pytest files/tests
+  listed in `tiers.smoke.pytest_deselect` run in `medium` and `full`.
+- `medium` (target 5–15 min): all pytest tests, 15 medium core fixtures,
+  all 8 synthetic plates, 5 revolved fixtures, and all 14 passing real parts.
+- `full` (overnight): all pytest tests, the complete fixture harness
+  (45 core STL cases), all 8 plates, all 23 revolved fixtures, and all
+  22 real parts (14 passing + 8 stabilizing).
+- Real parts live in `local_test_tiers.json` → `real_parts`. `passing` parts
+  must succeed and run in medium and full; `stabilizing` parts run in full
+  (or with `--include-stabilizing`), where exits 2 and 4 are `XFAIL` unless
+  `--strict`. To promote a part, verify it with
+  `.venv/bin/python run_local_tests.py --only-real --real-set stabilizing --real-filter "Chair Tray" --strict`,
+  change its `status` from `"stabilizing"` to `"passing"`, and set
+  `"smoke": true` only if it is fast. Demote by setting `stabilizing` and
+  `"smoke": false`.
+- Verification: smoke exited 0 in 130.7 s with 3 workers; 117 PASS
+  (105 pytest, 6 core, 3 plates, 3 real), 0 failures. The slowest case was
+  `4_Squares_Medium_Difficulty.3mf` at 112.7 s. Medium and full were checked
+  with `--list` and `--dry-run` only.
+- `tests/test_units.py`: the GUI unit-choice test now reads `UNIT_CHOICES`
+  from the GUI source, so it also runs where Tkinter is not installed.
+
 _2026-12-28 (Part_Holder: inset-cap outer silhouette + transverse multi-bay + interior blind-pocket recovery):_
 (1) In `assemble.py`, added `_near_cap_contour_base()` (invoked in `_outer_contour_base._fallback()` when `_mid_section_contour_base()` returns `None`) to recover an extruded outer silhouette from agreeing near-cap sections when both end caps are inset by perimeter fillets/chamfers and interior bays prevent fixed mid-height slices from matching, requiring 100% vertex/centroid containment.
 (2) In `assemble.py`, added `_cut_transverse_bays()` to detect opposing large interior planar walls perpendicular to the extrusion axis and reconstruct multi-bay divider-wall solids cleanly by fusing wall slabs with continuous surviving rail extrusions (verified valid, watertight manifold, and tessellatable via `_solid_tessellates()`).
@@ -377,6 +411,8 @@ accepted intermediate step.
   Coarse STL fixtures need `min_fam=20`.
 - Reconstruct: `.venv/bin/python reconstruct.py [-o out.step] [--full-span 350] <patch.json> [...]`
 - Assemble (option B, subtractive): `.venv/bin/python assemble.py <hinge.json> [...] [-o out.step]`
+- Local test tiers: `.venv/bin/python run_local_tests.py --tier smoke|medium|full`
+  (registry: `local_test_tiers.json`; see README.md).
 - Full test suite: `.venv/bin/python test_fixtures.py` (~3.7 min wall,
   TF_WORKERS=8, measured 2026-12-26 night post-upstream-perf-commits;
   the ~200K-triangle fine levels dominate the floor task: football-fine

@@ -57,7 +57,7 @@ Requires Python 3.12 and: `cadquery==2.8.0`, `OCP==7.9.3.1`, `trimesh`,
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest tests/ -q        # unit tests (~1 min)
+.venv/bin/python -m pytest tests/ -q        # all unit and regression tests
 .venv/bin/python test_fixtures.py           # full ground-truth suite
 ```
 
@@ -68,6 +68,71 @@ pinned to 1 thread per worker — never threads, to avoid oversubscription);
 default 8 workers, ~3× faster than serial. Options: `--workers N`,
 `--levels coarse,medium,fine`, `--filter SUBSTR`. Wall time is floored by the
 slowest single task (`filleted_box_all__fine`).
+
+### Local multi-tier tests
+
+Run these from the repository root in WSL:
+
+```bash
+.venv/bin/python run_local_tests.py --tier smoke
+.venv/bin/python run_local_tests.py --tier medium
+.venv/bin/python run_local_tests.py --tier full
+```
+
+| Tier | Target | Contents |
+|---|---|---|
+| `smoke` | under 2–3 minutes | Fast pytest tests (7 files, excluding two slow individual tests), 6 coarse core fixtures, 3 synthetic plates, and 3 fast passing real parts |
+| `medium` | 5–15 minutes | All pytest tests, all 15 core shapes at medium detail, all 8 synthetic plates, 5 synthetic revolved fixtures, and all 14 passing real parts |
+| `full` | overnight | All pytest tests, the complete `test_fixtures.py` suite (45 core STL cases across coarse, medium, and fine), all 8 synthetic plates, all 23 synthetic revolved fixtures, and all 22 real parts |
+
+The tiers are configured in `local_test_tiers.json`. Smoke's
+`pytest_deselect` list defers slow pytest files and individual tests to
+`medium` and `full`; plain `.venv/bin/python -m pytest tests/ -q` still runs
+everything. The runner pins numerical-library threads to one per process and,
+by default, uses one fewer worker than the available CPUs, up to six, further
+limited by available memory.
+
+**Real-world parts.** Each entry in `real_parts` has a `path`, `family`,
+`status`, and optional `smoke` flag, notes, expected `volume`, and `solids`.
+
+- `passing`: the part must convert successfully. All passing parts run in
+  `medium` and `full`; only those with `"smoke": true` also run in `smoke`.
+- `stabilizing`: the part is still being worked on and runs by default only in
+  `full`. A declined conversion (exit 2) or fidelity rejection (exit 4) is
+  reported as `XFAIL` and does not fail the run, unless `--strict` is given.
+  Crashes, timeouts, and missing files still fail. If a stabilizing part
+  succeeds, it is reported as `XPASS`.
+
+To **promote** a part, verify it with `--only-real --real-set stabilizing
+--real-filter "Chair Tray" --strict`, then edit its entry in
+`local_test_tiers.json`: change `"status": "stabilizing"` to
+`"status": "passing"` and update its `note`. It will then run in `medium` and
+`full`. Also set `"smoke": true` only if it is fast enough for the smoke tier.
+To demote a regressed part, set its status back to `stabilizing` and
+`"smoke": false`. Add new parts to `real_parts` as `stabilizing`; unregistered
+STL and 3MF files in `fixtures/stl/` and `fixtures/3mf/` are automatically
+included in `full` as stabilizing. The private `inbox/` directory is not scanned.
+
+```bash
+# Preview tiers and commands
+.venv/bin/python run_local_tests.py --list
+.venv/bin/python run_local_tests.py --tier medium --dry-run
+
+# Run selected real parts only
+.venv/bin/python run_local_tests.py --only-real --real-set stabilizing --real-filter "Chair Tray"
+.venv/bin/python run_local_tests.py --only-real --real-set all --real-filter "Funnel_Cake,Angle_Bracket"
+
+# Add stabilizing parts to medium, and limit parallelism
+.venv/bin/python run_local_tests.py --tier medium --include-stabilizing --workers 2
+
+# Run the full tier overnight, appending end-to-end results to work/runs.csv
+nohup .venv/bin/python run_local_tests.py --tier full --log-run > /tmp/stl-to-step-full.log 2>&1 &
+```
+
+Each run saves logs and `summary.json` in a unique directory under
+`out/local_tests/` (ignored by git) and prints stage and case timings.
+`--log-run` is the only option that writes to the tracked `work/runs.csv`.
+See `.venv/bin/python run_local_tests.py --help` for all options.
 
 ## Repository layout
 
@@ -86,6 +151,7 @@ slowest single task (`filleted_box_all__fine`).
 | `cone_fit.py`, `feature_classify.py`, `feature_tree.py`, `hybrid.py` | experimental analysis tools |
 | `make_fixtures.py` | ground-truth fixture generator |
 | `test_fixtures.py` | standalone parallel fixture suite |
+| `run_local_tests.py`, `local_test_tiers.json` | local smoke / medium / full test tiers and real-part registry |
 | `tests/test_pipeline.py` | pytest unit tests |
 | `tests/test_3mf.py` | pytest: 3MF reader/converter + stl_io `.3mf` routing |
 | `fixtures/` | ground-truth STEP + STL + manifest |

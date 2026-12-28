@@ -91,11 +91,21 @@ def test_from_mm_factor_roundtrip():
 
 
 def test_gui_unit_choices_cover_known_units():
-    import stl_to_step_gui
+    import ast
     import units
+    # Read the literal GUI choices without requiring Tkinter in headless runs.
+    with open(os.path.join(ROOT, "stl_to_step_gui.py"), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    choices = None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "UNIT_CHOICES"
+                for target in node.targets):
+            choices = ast.literal_eval(node.value)
+    assert choices is not None, "UNIT_CHOICES not found in stl_to_step_gui.py"
     # every canonical display unit must be selectable in the GUI
     for u in units.KNOWN_UNITS:
-        assert u in stl_to_step_gui.UNIT_CHOICES
+        assert u in choices
 
 
 # ---------------------------------------------------------------- CLI E2E
