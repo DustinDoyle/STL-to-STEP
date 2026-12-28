@@ -140,57 +140,39 @@ def test_synthetic_oblique_bracket_convex_and_concave_fillets(tmp_path):
     assert fidelity.check(stl_path, solids)
 
 
-@pytest.mark.parametrize("level", ["Easy", "Medium", "Hard"])
-def test_angle_bracket_fillet_ribbed_extruded_base(tmp_path, level):
-    """Protruding interior ribs on Easy/Medium/Hard do not prevent
-    assemble_main() from recovering the exact 10-face analytic V-bracket base."""
-    import cone_fit
-    import hinge
-    import planes
-    import primitives
-    import stl_io
-
+@pytest.mark.parametrize(
+    "level,expected_vol,expected_gtypes",
+    [
+        ("Easy", 109028.05, {"PLANE": 16, "CYLINDER": 3, "CONE": 1}),
+        ("Medium", 110186.24, {"PLANE": 19, "CYLINDER": 10, "TORUS": 2, "CONE": 1}),
+        (
+            "Hard",
+            111314.45,
+            {"PLANE": 22, "CYLINDER": 19, "TORUS": 4, "CONE": 1, "BSPLINE": 4},
+        ),
+    ],
+)
+def test_angle_bracket_fillet_ribbed_e2e(tmp_path, level, expected_vol, expected_gtypes):
+    """Full main.py E2E on Easy/Medium/Hard recovers the extruded V-bracket
+    plus all protruding interior ribs with their analytic chamfers/fillets."""
     stl_path = os.path.join(
         REPO, "fixtures", "stl", f"Angle_Bracket_Fillet_{level}.stl"
     )
     assert os.path.isfile(stl_path)
 
-    n_faces = stl_io.count_triangles(stl_path)
-    min_fam = (
-        main_mod.MIN_FAM_COARSE
-        if n_faces < main_mod.COARSE_FACE_THRESHOLD
-        else main_mod.MIN_FAM_DEFAULT
-    )
-    hj = str(tmp_path / "hinge.json")
-    pj = str(tmp_path / "planes.json")
-    hinge.main(stl_path, json_out=hj, min_fam=min_fam)
-    planes.main(stl_path, json_out=pj)
-    sphs, tors = primitives.detect_primitives(stl_path)
-    cones = cone_fit.detect_cones(stl_path)
-    route_jsons = [hj, pj]
-    if sphs or tors:
-        pr = str(tmp_path / "prims.json")
-        primitives.write_primitives_json(pr, stl_path, sphs, tors)
-        route_jsons.append(pr)
-    if cones:
-        cn = str(tmp_path / "cones.json")
-        cone_fit.write_cones_json(cn, stl_path, cones)
-        route_jsons.append(cn)
-
-    out_step = str(tmp_path / f"{level.lower()}_asm.step")
-    n_sol, ok = assemble.assemble_main(route_jsons, out_path=out_step, verbose=False)
-    assert ok
-    assert n_sol == 1
+    out_step = str(tmp_path / f"{level.lower()}.step")
+    rc = main_mod.run(stl_path, out_step)
+    assert rc == main_mod.EXIT_OK
     assert os.path.isfile(out_step)
 
     solids = cq.importers.importStep(out_step).solids().vals()
     assert len(solids) == 1
     solid = solids[0]
     assert solid.isValid()
-    assert math.isclose(solid.Volume(), 107897.01, rel_tol=1e-3)
+    assert math.isclose(solid.Volume(), expected_vol, rel_tol=1e-3)
     gtypes = Counter(f.geomType() for f in solid.Faces())
-    assert gtypes == {"PLANE": 8, "CYLINDER": 2}
-    assert _cylinder_radii(solid) == [5.0, 10.0]
+    assert gtypes == expected_gtypes
+    assert fidelity.check(stl_path, solids)
 
 
 def test_synthetic_ribbed_bracket_and_non_extruded_guards(tmp_path):
@@ -239,12 +221,12 @@ def test_synthetic_ribbed_bracket_and_non_extruded_guards(tmp_path):
     assert ok and n_sol == 1
     solid = cq.importers.importStep(out_step).solids().vals()[0]
     assert solid.isValid()
-    assert math.isclose(solid.Volume(), base_vol, rel_tol=2e-3)
+    assert math.isclose(solid.Volume(), ribbed.val().Volume(), rel_tol=2e-3)
+    assert solid.Volume() > base_vol + 100.0
     gtypes = Counter(f.geomType() for f in solid.Faces())
-    assert gtypes == {"PLANE": 8, "CYLINDER": 2}
-    radii = _cylinder_radii(solid)
-    assert math.isclose(radii[0], 3.0, abs_tol=0.02)
-    assert math.isclose(radii[1], 7.0, abs_tol=0.02)
+    assert gtypes.get("BSPLINE", 0) == 0
+    assert gtypes["CYLINDER"] >= 2
+    assert fidelity.check(stl_rib, [solid])
 
     # Guard 1: Stepped L-bracket (caps at Z=0 and Z=20 do NOT match) must NOT
     # be hijacked by the protrusion-tolerant branch.

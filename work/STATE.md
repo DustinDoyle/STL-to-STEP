@@ -4,6 +4,32 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
+_2026-12-27 (additive interior ribs & edge blends on extruded bases):
+implemented general additive interior rib reconstruction in `assemble.py`
+(`_fuse_interior_ribs()`, plus `_outer_contour_base(..., return_cap=True)`
+with triangle-centroid protrusion detection so sharp gusset ribs whose
+vertices lie on the cap boundary are also detected). For each connected
+component of protruding interior triangles outside the extruded cap polygon,
+`_fuse_interior_ribs()` recovers the dominant axial rib bounds
+(`[z_bot, z_top]`) and vertical front plane(s), builds a wall-penetrating
+2D prism clipped to the front half-spaces, fuses it onto the extruded base,
+and classifies each sharp rib-band edge against the local rib mesh via
+bidirectional ray-mesh hits along the adjacent-face normal bisector to
+recover exact equal-distance chamfers (`d = delta / sin(phi/2)`) and
+concave/convex fillets (`R = delta / (1/cos(phi/2) - 1)`) with size
+equalization across C1-tangent edges. All four `Angle_Bracket_Fillet`
+fixtures now pass full `main.py` CLI with exit code 0:
+`Very_Easy` (107,897.01 mm³, +0.003%, 0.0120 mm, 10 faces: 8 PLANE + 2 CYLINDER),
+`Easy` (109,028.05 mm³, +0.004%, 0.0120 mm, 20 faces: 16 PLANE + 3 CYLINDER + 1 CONE, 0 BSPLINE),
+`Medium` (110,186.24 mm³, +0.004%, 0.0120 mm, 32 faces: 19 PLANE + 10 CYLINDER + 2 TORUS + 1 CONE, 0 BSPLINE),
+`Hard` (111,314.45 mm³, +0.004%, 0.0182 mm, 50 faces: 22 PLANE + 19 CYLINDER + 4 TORUS + 1 CONE + 4 BSPLINE vertex blends).
+Updated `tests/test_extruded_profile.py` for full E2E assertions on
+`Easy`/`Medium`/`Hard` and full ribbed-volume verification on the
+synthetic 60° ribbed V-bracket; `pytest -q` 78 passed, 8 skipped;
+regression fixtures (`filleted_box_all`, `Funnel_Cake_Medium_Difficulty.stl`,
+`4_Squares_Medium_Difficulty.3mf`, `tetris_L__coarse.stl`,
+`cube_20__medium.stl`, `plate_holes__fine.stl`) all pass unchanged._
+
 _2026-12-27 (decouple extruded base from protruding interior ribs):
 extended `assemble._outer_contour_base()` to accept matching-cap
 non-rectangular extruded profiles with localized additive interior

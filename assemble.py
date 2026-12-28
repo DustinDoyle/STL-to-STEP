@@ -2886,22 +2886,26 @@ def _extrude_contour_with_arcs(axis, low, high, poly, arc_patches, tol):
 
 
 def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
-                        concave_fillets=None):
+                        concave_fillets=None, return_cap=False):
     """Extrude a non-rectangular cap outline that encloses the whole component.
 
-    Returns (solid, axis or None, baked_fillet_ids). Existing rectangular-style
-    components return (base, None, set()) unchanged.
+    Returns (solid, axis or None, baked_fillet_ids), or with return_cap=True
+    (solid, axis or None, baked_fillet_ids, protruding_cap_poly or None).
+    Existing rectangular-style components return base unchanged.
     """
     from reconstruct import check_manifold
+    def _ret(sol, ax, baked, cap=None):
+        return (sol, ax, baked, cap) if return_cap else (sol, ax, baked)
+
     data = _component_triangles(faces, comp_fids)
     if data is None:
-        return base, None, set()
+        return _ret(base, None, set())
     T, N = data
     lo = np.asarray(bbox[:3], float)
     hi = np.asarray(bbox[3:], float)
     dims = hi - lo
     if np.any(dims <= 1e-6):
-        return base, None, set()
+        return _ret(base, None, set())
     tol = max(1e-3, 2e-5 * float(dims.max()))
     V = np.unique(T.reshape(-1, 3), axis=0)
     candidates = []
@@ -2959,9 +2963,11 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
             continue
         # Prefer the larger outline when the opposite cap is inset by fillets.
         caps.sort(key=lambda item: -_poly_area_2d(item[1]))
+        C_all = T.mean(axis=1)
         for side, p in caps:
             contained, _ = _polygon_relation_2d(V[:, axes], p, max(tol, 0.005))
-            all_contained = bool(np.all(contained))
+            c_cont, _ = _polygon_relation_2d(C_all[:, axes], p, max(tol, 0.005))
+            all_contained = bool(np.all(contained) and np.all(c_cont))
             matching = False
             for other_side, other in caps:
                 if other_side == side:
@@ -2985,8 +2991,12 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                 # (excluding stepped solids, bossed plates, and outer flanges).
                 if not protrusion_ok:
                     continue
-                out_v = V[~contained]
-                z_out = out_v[:, axis]
+                out_pts = []
+                if not np.all(contained):
+                    out_pts.append(V[~contained])
+                if not np.all(c_cont):
+                    out_pts.append(C_all[~c_cont])
+                z_out = np.vstack(out_pts)[:, axis]
                 if (np.any(z_out <= lo[axis] + tol)
                         or np.any(z_out >= hi[axis] - tol)):
                     continue
@@ -2996,7 +3006,7 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                  bake_patches, not protrusion_ok))
             break
     if not candidates:
-        return base, None, set()
+        return _ret(base, None, set())
     candidates.sort(key=lambda c: (-c[0], -c[1], -c[2]))
     source_vol = abs(float(np.einsum(
         "ij,ij->i", T[:, 0] - lo,
@@ -3012,7 +3022,7 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
         return (vol >= (1.0 - PROTRUSION_MAX_VOL_FRAC) * source_vol
                 and abs(vol - source_vol) < abs(base_vol - source_vol))
 
-    for _, _, _, axis, p, bake_patches, strict in candidates:
+    for all_cont, _, _, axis, p, bake_patches, strict in candidates:
         try:
             baked_ids = set()
             cand = None
@@ -3037,10 +3047,510 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                 if (not cand.isValid() or check_manifold(cand) != 0
                         or not _vol_ok(vol, strict)):
                     continue
-            return cand, axis, baked_ids
+            return _ret(cand, axis, baked_ids, None if all_cont else p)
         except Exception as exc:
             print(f"  outer contour candidate skipped: {exc}")
-    return base, None, set()
+    return _ret(base, None, set())
+
+def _clip_poly_halfspace_2d(poly, n2, d):
+    """Clip a 2D polygon to the half-space n2 . x <= d."""
+    if len(poly) < 3:
+        return np.empty((0, 2))
+    out = []
+    prev = poly[-1]
+    pin = float(np.dot(prev, n2)) <= d + 1e-9
+    for cur in poly:
+        cin = float(np.dot(cur, n2)) <= d + 1e-9
+        if cin != pin:
+            dp = float(np.dot(prev, n2)) - d
+            dc = float(np.dot(cur, n2)) - d
+            denom = dp - dc
+            if abs(denom) > 1e-12:
+                t = dp / denom
+                out.append(prev + t * (cur - prev))
+        if cin:
+            out.append(cur)
+        prev, pin = cur, cin
+    dedup = []
+    for pt in out:
+        if not dedup or float(np.linalg.norm(pt - dedup[-1])) > 1e-6:
+            dedup.append(pt)
+    if len(dedup) >= 2 and float(np.linalg.norm(dedup[0] - dedup[-1])) <= 1e-6:
+        dedup.pop()
+    return np.asarray(dedup, float) if len(dedup) >= 3 else np.empty((0, 2))
+
+
+def _convex_hull_2d(pts):
+    """Monotone-chain 2D convex hull."""
+    pts = np.unique(np.round(pts, 6), axis=0)
+    if len(pts) < 3:
+        return pts
+    pts = pts[np.lexsort((pts[:, 1], pts[:, 0]))]
+
+    def _cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower = []
+    for p in pts:
+        while len(lower) >= 2 and _cross(lower[-2], lower[-1], p) <= 1e-9:
+            lower.pop()
+        lower.append(p)
+    upper = []
+    for p in reversed(pts):
+        while len(upper) >= 2 and _cross(upper[-2], upper[-1], p) <= 1e-9:
+            upper.pop()
+        upper.append(p)
+    return np.asarray(lower[:-1] + upper[:-1], float)
+
+
+def _face_normal_at_edge_param(face, edge, u):
+    """Outward unit normal of an OCCT face evaluated at parameter u on edge."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve2d
+    from OCP.GeomLProp import GeomLProp_SLProps
+    from OCP.TopAbs import TopAbs_REVERSED
+
+    c2d = BRepAdaptor_Curve2d(edge, face)
+    uv = c2d.Value(u)
+    surf = BRep_Tool.Surface_s(face)
+    props = GeomLProp_SLProps(surf, uv.X(), uv.Y(), 1, 1e-7)
+    if not props.IsNormalDefined():
+        return None
+    n = props.Normal()
+    v = np.array([n.X(), n.Y(), n.Z()], float)
+    if face.Orientation() == TopAbs_REVERSED:
+        v = -v
+    nv = float(np.linalg.norm(v))
+    return v / nv if nv > 1e-12 else None
+
+
+def _ray_mesh_hit(origin, direction, T, N):
+    """Bidirectional Moller-Trumbore ray-triangle hit returning (signed_s, idx)
+    with smallest |s| whose triangle normal faces the ray (|n . d| > 0.3)."""
+    v0 = T[:, 0]
+    e1 = T[:, 1] - v0
+    e2 = T[:, 2] - v0
+    d = direction
+    h = np.cross(d, e2)
+    a = np.einsum("ij,ij->i", e1, h)
+    valid = np.abs(a) > 1e-9
+    if not np.any(valid):
+        return None, None
+    idx = np.flatnonzero(valid)
+    f = 1.0 / a[idx]
+    s = origin - v0[idx]
+    u = f * np.einsum("ij,ij->i", s, h[idx])
+    m = (u >= -1e-4) & (u <= 1.0 + 1e-4)
+    if not np.any(m):
+        return None, None
+    idx, f, s, u = idx[m], f[m], s[m], u[m]
+    q = np.cross(s, e1[idx])
+    v = f * np.einsum("ij,j->i", q, d)
+    m2 = (v >= -1e-4) & (u + v <= 1.0 + 1e-4)
+    if not np.any(m2):
+        return None, None
+    idx, f, q = idx[m2], f[m2], q[m2]
+    t = f * np.einsum("ij,ij->i", e2[idx], q)
+    nd = np.abs(N[idx] @ d)
+    m3 = nd > 0.3
+    if not np.any(m3):
+        return None, None
+    idx, t = idx[m3], t[m3]
+    best = int(np.argmin(np.abs(t)))
+    return float(t[best]), int(idx[best])
+
+
+def _classify_rib_edge(edge, f1, f2, Tc, Nc):
+    """Classify a sharp rib edge against local rib mesh triangles.
+
+    Returns (kind, size) where kind is None (sharp), 'chamfer' (equal distance
+    d), or 'fillet' (radius R).
+    """
+    import math
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+
+    c = BRepAdaptor_Curve(edge)
+    u0, u1 = c.FirstParameter(), c.LastParameter()
+    cents = Tc.mean(axis=1)
+    samples = []
+    for frac in (0.35, 0.5, 0.65):
+        u = u0 + frac * (u1 - u0)
+        p = c.Value(u)
+        pm = np.array([p.X(), p.Y(), p.Z()], float)
+        n1 = _face_normal_at_edge_param(f1, edge, u)
+        n2 = _face_normal_at_edge_param(f2, edge, u)
+        if n1 is None or n2 is None:
+            continue
+        dot = float(np.clip(np.dot(n1, n2), -1.0, 1.0))
+        if abs(dot) > 0.999:
+            continue
+        b = n1 + n2
+        bn = float(np.linalg.norm(b))
+        if bn < 1e-6:
+            continue
+        b = b / bn
+        phi = math.acos(dot)
+        s, tid = _ray_mesh_hit(pm, b, Tc, Nc)
+        if s is None or abs(s) < 0.08:
+            samples.append((None, 0.0))
+            continue
+        delta = abs(s)
+        hit_pt = pm + s * b
+        d2 = np.linalg.norm(cents - hit_pt, axis=1)
+        not_f1 = (Nc @ n1) < 0.995
+        not_f2 = (Nc @ n2) < 0.995
+        between = (Nc @ b) > max(0.5, math.cos(phi / 2.0) - 0.05)
+        local = (d2 < max(1.8 * delta, 1.0)) & not_f1 & not_f2 & between
+        if np.any(local):
+            ln = Nc[local]
+        else:
+            near = (d2 < max(2.5 * delta, 1.5)) & not_f1 & not_f2 & between
+            ln = Nc[near] if np.any(near) else Nc[[tid]]
+        u_perp = n1 - n2
+        un = float(np.linalg.norm(u_perp))
+        if un < 1e-9:
+            continue
+        u_perp = u_perp / un
+        # Measure normal variation in the cross-section plane (b, u_perp):
+        # flat or conical chamfers have constant n . u_perp (~0), while
+        # cylindrical/toroidal fillets sweep from -sin(phi/2) to +sin(phi/2).
+        perp_spread = float(np.ptp(ln @ u_perp)) if len(ln) > 1 else 0.0
+        if perp_spread > 0.15:
+            denom = (1.0 / math.cos(phi / 2.0)) - 1.0
+            if denom > 1e-4:
+                samples.append(("fillet", delta / denom))
+        else:
+            denom = math.sin(phi / 2.0)
+            if denom > 1e-4:
+                samples.append(("chamfer", delta / denom))
+    if not samples:
+        return None, 0.0
+    kinds = [x[0] for x in samples if x[0] is not None]
+    if len(kinds) < 2:
+        return None, 0.0
+    kind = max(set(kinds), key=kinds.count)
+    vals = [x[1] for x in samples if x[0] == kind]
+    return kind, float(np.median(vals))
+
+
+def _equalize_blend_sizes(items, rel_tol=0.03, abs_tol=0.05):
+    """Equalize nearly-identical chamfer/fillet sizes so C1-tangent edges
+    receive exact matching parameters despite STL chordal sag."""
+    if len(items) <= 1:
+        return items
+    vals = [x[0] for x in items]
+    order = np.argsort(vals)
+    clusters = []
+    for idx in order:
+        v = vals[idx]
+        placed = False
+        for cl in clusters:
+            ref = cl[0][0]
+            if abs(v - ref) <= max(abs_tol, rel_tol * ref):
+                cl.append((v, idx))
+                placed = True
+                break
+        if not placed:
+            clusters.append([(v, idx)])
+    new_vals = list(vals)
+    for cl in clusters:
+        med = float(np.median([x[0] for x in cl]))
+        for _, idx in cl:
+            new_vals[idx] = med
+    return [(new_vals[i],) + items[i][1:] for i in range(len(items))]
+
+
+def _fuse_interior_ribs(base, faces, comp_fids, bbox, axis, cap_poly):
+    """Reconstruct additive interior stiffening ribs protruding from an
+    extruded contour base, including analytic chamfers and concave/convex
+    fillets on each fused rib's edges."""
+    import cadquery as cq
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from OCP.TopExp import TopExp
+    from OCP.TopoDS import TopoDS
+    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+    from reconstruct import check_manifold
+
+    data = _component_triangles(faces, comp_fids)
+    if data is None:
+        return base, 0
+    T, N = data
+    e1 = T[:, 1] - T[:, 0]
+    e2 = T[:, 2] - T[:, 0]
+    areas = 0.5 * np.linalg.norm(np.cross(e1, e2), axis=1)
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    axes = [j for j in range(3) if j != axis]
+    tol = max(1e-3, 2e-5 * float((hi - lo).max()))
+    tol_2d = max(tol, 0.01)
+
+    # Identify interior triangles protruding outside cap_poly (vertex or centroid)
+    V_flat = T.reshape(-1, 3)
+    cont_v, _ = _polygon_relation_2d(V_flat[:, axes], cap_poly, tol_2d)
+    tri_v_out = ~np.all(cont_v.reshape(-1, 3), axis=1)
+    cents = T.mean(axis=1)
+    cont_c, bdry_c = _polygon_relation_2d(cents[:, axes], cap_poly, tol_2d)
+    tri_c_out = (~cont_c) & (~bdry_c)
+    in_interior = (cents[:, axis] > lo[axis] + tol) & (cents[:, axis] < hi[axis] - tol)
+    out_ids = np.flatnonzero((tri_v_out | tri_c_out) & in_interior)
+    if len(out_ids) < 4:
+        return base, 0
+
+    # Connected components by shared vertices
+    flat = T[out_ids].reshape(-1, 3)
+    _, inv = np.unique(np.round(flat, 4), axis=0, return_inverse=True)
+    tri = np.asarray(inv).reshape(-1, 3)
+    vmap = {}
+    rows, cols = [], []
+    for i, (a, b, c) in enumerate(tri.tolist()):
+        for u in (a, b, c):
+            if u in vmap:
+                rows.append(i)
+                cols.append(vmap[u])
+            else:
+                vmap[u] = i
+    graph = coo_matrix((np.ones(len(rows)), (rows, cols)),
+                       shape=(len(out_ids), len(out_ids)))
+    n_comp, labels = connected_components(graph, directed=False)
+
+    source_vol = abs(float(np.einsum(
+        "ij,ij->i", T[:, 0] - lo,
+        np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
+    cur_solid = base
+    n_ribs = 0
+
+    for c_idx in range(n_comp):
+        cids = out_ids[labels == c_idx]
+        if len(cids) < 4:
+            continue
+        Tc, Nc, Ac = T[cids], N[cids], areas[cids]
+
+        def _dom_axial(sign):
+            m = (Nc[:, axis] * sign) > 0.99
+            if not np.any(m):
+                return None
+            zs = Tc[m][:, :, axis].mean(axis=1)
+            as_ = Ac[m]
+            order = np.argsort(zs)
+            best_z, best_a = None, 0.0
+            i0 = 0
+            while i0 < len(order):
+                i1 = i0 + 1
+                while i1 < len(order) and zs[order[i1]] - zs[order[i0]] <= 0.05:
+                    i1 += 1
+                grp = order[i0:i1]
+                ga = float(as_[grp].sum())
+                if ga > best_a:
+                    best_a = ga
+                    best_z = float(np.average(zs[grp], weights=as_[grp]))
+                i0 = i1
+            return best_z
+
+        z_bot = _dom_axial(-1.0)
+        z_top = _dom_axial(+1.0)
+        if z_bot is None or z_top is None or z_top <= z_bot + 0.1:
+            continue
+
+        vm = np.abs(Nc[:, axis]) < 0.05
+        if not np.any(vm):
+            continue
+        v_ids = np.flatnonzero(vm)
+        v_clusters = []
+        for idx in v_ids:
+            n2 = Nc[idx, axes]
+            nn = float(np.linalg.norm(n2))
+            if nn < 0.9:
+                continue
+            n2 = n2 / nn
+            d = float(np.dot(Tc[idx][:, axes].mean(axis=0), n2))
+            placed = False
+            for cl in v_clusters:
+                if float(np.dot(cl["n"], n2)) > 0.999 and abs(cl["d"] - d) <= 0.05:
+                    cl["area"] += float(Ac[idx])
+                    cl["ids"].append(idx)
+                    placed = True
+                    break
+            if not placed:
+                v_clusters.append({"n": n2, "d": d, "area": float(Ac[idx]), "ids": [idx]})
+        if not v_clusters:
+            continue
+        v_clusters.sort(key=lambda cl: -cl["area"])
+        max_va = v_clusters[0]["area"]
+        front_planes = []
+        for cl in v_clusters:
+            if cl["area"] < 0.25 * max_va:
+                continue
+            c_n = np.average(Nc[cl["ids"]][:, axes], axis=0, weights=Ac[cl["ids"]])
+            c_n = c_n / np.linalg.norm(c_n)
+            c_d = float(np.average(
+                np.einsum("ijk,k->ij", Tc[cl["ids"]][:, :, axes], c_n).mean(axis=1),
+                weights=Ac[cl["ids"]]))
+            front_planes.append((c_n, c_d))
+        if not front_planes:
+            continue
+
+        # Build 2D rib prism polygon extending cleanly into cap_poly walls
+        Vc_2d = np.unique(np.round(Tc.reshape(-1, 3)[:, axes], 5), axis=0)
+        n_avg = np.sum([fp[0] for fp in front_planes], axis=0)
+        n_avg = n_avg / max(float(np.linalg.norm(n_avg)), 1e-9)
+        t_avg = np.array([-n_avg[1], n_avg[0]])
+        extra = []
+        for step in (2.0, 1.0, 0.5):
+            for dv in (-step * n_avg, step * t_avg, -step * t_avg,
+                       -step * n_avg + step * t_avg, -step * n_avg - step * t_avg):
+                cand_pts = Vc_2d + dv
+                c_in, c_bd = _polygon_relation_2d(cand_pts, cap_poly, tol_2d)
+                ok_pts = cand_pts[c_in & (~c_bd)]
+                if len(ok_pts):
+                    extra.append(ok_pts)
+        all_pts = np.vstack([Vc_2d] + extra) if extra else Vc_2d
+        poly = _convex_hull_2d(all_pts)
+        for n2, d in front_planes:
+            poly = _clip_poly_halfspace_2d(poly, n2, d)
+        if len(poly) < 3:
+            continue
+
+        try:
+            rib_tool = build_planar_hole_tool(axis, z_bot, z_top, poly, eps=0.0)
+            rib_solids = rib_tool.Solids()
+            if len(rib_solids) != 1:
+                continue
+            fused = _clean_fillet_cut_result(cur_solid.fuse(rib_solids[0], tol=FUZZ_TOL))
+            if (len(fused.Solids()) != 1 or not fused.isValid()
+                    or check_manifold(fused) != 0):
+                continue
+        except Exception:
+            continue
+
+        # Classify rib-band edges of fused for chamfers and fillets
+        shape = fused.wrapped
+        ef_map = TopTools_IndexedDataMapOfShapeListOfShape()
+        TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, ef_map)
+        chamfer_edges = []
+        fillet_edges = []
+        for i in range(1, ef_map.Extent() + 1):
+            edge = TopoDS.Edge_s(ef_map.FindKey(i))
+            c = BRepAdaptor_Curve(edge)
+            p0 = c.Value(c.FirstParameter())
+            p1 = c.Value(c.LastParameter())
+            z0_e = (p0.X(), p0.Y(), p0.Z())[axis]
+            z1_e = (p1.X(), p1.Y(), p1.Z())[axis]
+            if min(z0_e, z1_e) < z_bot - 0.15 or max(z0_e, z1_e) > z_top + 0.15:
+                continue
+            flist = ef_map.FindFromIndex(i)
+            if flist.Extent() != 2:
+                continue
+            f1 = TopoDS.Face_s(flist.First())
+            f2 = TopoDS.Face_s(flist.Last())
+            kind, val = _classify_rib_edge(edge, f1, f2, Tc, Nc)
+            if kind is None:
+                continue
+            pm = c.Value(0.5 * (c.FirstParameter() + c.LastParameter()))
+            pm_arr = np.array([pm.X(), pm.Y(), pm.Z()], float)
+            is_axial = abs(z1_e - z0_e) > 0.5 * (z_top - z_bot)
+            if kind == "chamfer":
+                chamfer_edges.append((val, is_axial, pm_arr))
+            elif kind == "fillet":
+                fillet_edges.append((val, is_axial, pm_arr))
+
+        chamfer_edges = _equalize_blend_sizes(chamfer_edges)
+        fillet_edges = _equalize_blend_sizes(fillet_edges)
+
+        def _apply_by_midpoints(sol, op_cls, items, match_2d=False):
+            if not items:
+                return sol
+            sh = sol.wrapped
+            emap = TopTools_IndexedDataMapOfShapeListOfShape()
+            TopExp.MapShapesAndAncestors_s(sh, TopAbs_EDGE, TopAbs_FACE, emap)
+            op = op_cls(sh)
+            matched = 0
+            for val, target_mid in items:
+                best_e, best_d = None, 0.5
+                for j in range(1, emap.Extent() + 1):
+                    ej = TopoDS.Edge_s(emap.FindKey(j))
+                    cj = BRepAdaptor_Curve(ej)
+                    p0j = cj.Value(cj.FirstParameter())
+                    p1j = cj.Value(cj.LastParameter())
+                    pj = cj.Value(0.5 * (cj.FirstParameter() + cj.LastParameter()))
+                    pa = np.array([pj.X(), pj.Y(), pj.Z()], float)
+                    if match_2d:
+                        z0j = (p0j.X(), p0j.Y(), p0j.Z())[axis]
+                        z1j = (p1j.X(), p1j.Y(), p1j.Z())[axis]
+                        if abs(z1j - z0j) < 0.3 * (z_top - z_bot):
+                            continue
+                        if max(z0j, z1j) < z_bot - 0.5 or min(z0j, z1j) > z_top + 0.5:
+                            continue
+                        if abs(z1j - z0j) > 1.5 * (z_top - z_bot):
+                            continue
+                        dj = float(np.linalg.norm(pa[axes] - target_mid[axes]))
+                    else:
+                        dj = float(np.linalg.norm(pa - target_mid))
+                    if dj < best_d:
+                        best_d = dj
+                        best_e = ej
+                if best_e is not None:
+                    op.Add(float(val), best_e)
+                    matched += 1
+            if matched == 0:
+                return sol
+            try:
+                op.Build()
+                if not op.IsDone():
+                    return None
+                out_s = cq.Shape(op.Shape()).Solids()
+                if len(out_s) != 1:
+                    return None
+                out_s = _clean_fillet_cut_result(out_s[0])
+                if out_s.isValid() and check_manifold(out_s) == 0:
+                    return out_s
+            except Exception:
+                return None
+            return None
+
+        res_sol = fused
+        if chamfer_edges:
+            hz = [(v, m) for v, ax, m in chamfer_edges if not ax]
+            ax = [(v, m) for v, ax, m in chamfer_edges if ax]
+            if hz:
+                cand = _apply_by_midpoints(res_sol, BRepFilletAPI_MakeChamfer, hz)
+                if cand is not None:
+                    res_sol = cand
+            if ax:
+                cand = _apply_by_midpoints(res_sol, BRepFilletAPI_MakeChamfer, ax,
+                                           match_2d=True)
+                if cand is not None:
+                    res_sol = cand
+        if fillet_edges:
+            all_f = [(v, m) for v, _, m in fillet_edges]
+            cand = _apply_by_midpoints(res_sol, BRepFilletAPI_MakeFillet, all_f)
+            if cand is None:
+                hz_f = [(v, m) for v, ax, m in fillet_edges if not ax]
+                ax_f = [(v, m) for v, ax, m in fillet_edges if ax]
+                tmp = res_sol
+                if hz_f:
+                    c1 = _apply_by_midpoints(tmp, BRepFilletAPI_MakeFillet, hz_f)
+                    if c1 is not None:
+                        tmp = c1
+                if ax_f:
+                    c2 = _apply_by_midpoints(tmp, BRepFilletAPI_MakeFillet, ax_f,
+                                             match_2d=True)
+                    if c2 is not None:
+                        tmp = c2
+                cand = tmp
+            if cand is not None:
+                res_sol = cand
+
+        if (res_sol.isValid() and check_manifold(res_sol) == 0
+                and abs(res_sol.Volume() - source_vol) < abs(cur_solid.Volume() - source_vol)):
+            cur_solid = res_sol
+            n_ribs += 1
+
+    return cur_solid, n_ribs
+
 
 
 def _intermediate_planar_regions(T, N, axis, lo, hi, tol):
@@ -3805,6 +4315,8 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     # (Funnel_Cake): fuse the whole tier stack, bridge axial gaps with cone
     # frusta, extend the extreme tiers to the bbox (build_tier_stack).
     contour_baked_fillets = set()
+    contour_axis = None
+    contour_cap_poly = None
     bosses = classes.get("boss", [])
     if bosses:
         fams = coaxial_families(bosses)
@@ -3823,11 +4335,13 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         base = cq.Solid.makeBox(x1 - x0, y1 - y0, z1 - z0, cq.Vector(x0, y0, z0))
         report["base"] = "bbox box"
         contour_baked_fillets = set()
+        contour_axis = None
+        contour_cap_poly = None
         if comp_fids is not None and len(comp_fids):
             try:
-                base, contour_axis, contour_baked_fillets = _outer_contour_base(
+                base, contour_axis, contour_baked_fillets, contour_cap_poly = _outer_contour_base(
                     base, faces, comp_fids, bbox, classes.get("fillet", []),
-                    classes.get("concave_fillet", []))
+                    classes.get("concave_fillet", []), return_cap=True)
                 if contour_axis is not None:
                     report["base"] = "outer contour"
                     report["outer_contour_axis"] = contour_axis
@@ -3962,6 +4476,15 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         if n_rounded:
             report["rounded_corners"] = n_rounded
             n_cut += n_rounded
+    if (contour_axis is not None and contour_cap_poly is not None
+            and bbox is not None and comp_fids is not None and len(comp_fids)):
+        try:
+            base, n_ribs = _fuse_interior_ribs(
+                base, faces, comp_fids, bbox, contour_axis, contour_cap_poly)
+            if n_ribs:
+                report["interior_ribs"] = n_ribs
+        except Exception as exc:
+            print(f"  interior ribs skipped: {exc}")
     report["cuts"] = n_cut
     report["corner_triples"] = len(triples)
     report["volume"] = base.Volume()
