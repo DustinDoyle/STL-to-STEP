@@ -247,7 +247,11 @@ beyond the Funnel trio. Verified on top of Grok Bot's 0ce5b6c/cf3828d
 (rebased): pytest **104/104** (Grok Bot added 9 tests), harness green,
 Funnel E2E ladder unchanged except Hard (rejected output 285,975.28 →
 286,464.54 under his cone_fit change; still exit 4, genus collapse —
-gate still correct). Hard STL on origin since 4bdee4a.**_
+gate still correct). Hard STL on origin since 4bdee4a. Later same day:
+Very_Easy GT arrived (3.655e5; mesh 365360.4570, pin rel 3.8e-4) —
+**Funnel_Cake ladder COMPLETE, 5/5 pins** (easiest 3.662e5 / very_easy
+3.655e5 / easy 3.640e5 / medium 3.644e5 / hard 3.602e5); remaining
+inbox files ignored per Dustin 2026-12-28.**_
 
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
