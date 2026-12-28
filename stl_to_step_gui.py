@@ -24,6 +24,69 @@ SETTINGS_PATH = Path(__file__).resolve().parent / "gui_settings.json"
 # "If file exists" collision policies (Dustin 2026-12-28: remembered
 # between sessions via gui_settings.json key "collision_policy").
 COLLISION_POLICIES = ("Ask", "Auto-increment", "Overwrite", "Skip")
+# STL unit choices (Dustin 2026-12-28: STL is unitless by spec, so the
+# unit must be declared; "" = pipeline default mm).  Persisted between
+# sessions via gui_settings.json keys "in_units" / "out_units".
+UNIT_CHOICES = ("", "mm", "cm", "inch", "ft", "m", "micron")
+
+# Help dialog content (Dustin 2026-12-28: "useful info, or even
+# placeholders for future info").  Keep sections short; the dialog is
+# read-only + scrollable.  Future-info sections are marked explicitly.
+HELP_TEXT = """\
+CADREV STL-to-STEP BATCH HARNESS — QUICK REFERENCE
+
+WHAT THIS DOES
+  Each queued file is converted by running main.py (Command template
+  above) once, from the Working dir:
+      input mesh/STEP -> segmentation (hinge/planes/primitives)
+      -> parametric B-Rep reconstruction -> STEP export
+      -> per-body fidelity gate (volume, topology, deviation).
+  The fidelity gate compares the OUTPUT solids against the INPUT body
+  and decides OK vs FIDELITY-rejected; the gate is honest, not tuned
+  to pass.
+
+EXIT CODES (per file, column "exit")
+  0  OK              converted and passed the fidelity gate
+  1  ERROR            pipeline exception (see note column / traceback)
+  2  DECLINED         shape declined (no reconstructable primitives)
+  3  USAGE            bad arguments (missing input/dir, unknown unit,
+                      empty or unsupported extension)
+  4  FIDELITY_FAILED  output produced but failed the fidelity gate;
+                      retained for inspection in the destination folder
+
+UNITS (Units / Output units drop-downs)
+  STL files carry NO unit metadata — the format is unitless by
+  specification.  Declare the unit with the "Units" drop-down (->
+  main.py --units); default is mm, the slicer convention.  Accepted:
+  mm, cm, inch, ft, m, micron (aliases: um, in).  .3mf files declare
+  their own unit in the archive and .step files in the schema — those
+  ignore the input drop-down (a note is printed).  "Output units"
+  (-> --out-units) scales the reconstructed solid AFTER the fidelity
+  gate, so verdicts stay mm-based and the written file's numbers are
+  expressed in the chosen unit.
+
+FILE NAMES & PATHS
+  Names with spaces, unicode, shell metacharacters, apostrophes or
+  case-variant extensions are handled: the pipeline never spawns a
+  shell (list-args + os.path only).  A file whose name starts with a
+  dash needs the POSIX "--" separator on the command line; the GUI's
+  queue never produces that case.  The output directory must exist
+  (a missing one is a clean USAGE error, not a silent decline).
+
+BATCH REPORTS & COLLISION POLICY
+  "If file exists" picks the collision policy (Ask / Auto-increment /
+  Overwrite / Skip); both it and the unit choices are remembered
+  between sessions (gui_settings.json).  Options menu: "Write batch
+  log files" toggles the per-batch csv/json/md reports in the
+  destination folder (the on-screen table is unaffected).
+
+--- FUTURE / PLACEHOLDER SECTIONS (not implemented yet) ---
+  * Unit auto-detection heuristics (bbox plausibility vs. typical
+    part sizes) — placeholder; explicit declaration is the honest
+    default for now.
+  * Batch profiles (save/load named argument sets) — placeholder.
+  * Parallel conversion workers — placeholder.
+"""
 
 
 def unique_output_path(dest_dir: Path, stem: str, suffix: str = ".step") -> Path:
@@ -212,9 +275,11 @@ class STLToSTEPGui:
         ToolTip(self.cmd_entry,
                 "Command run once per queued file, from the Working dir.\n"
                 "Placeholders: {input} {output} {units} {tolerance} "
-                "{schema} {extra}\n"
-                "{units}/{tolerance}/{schema} are reserved: main.py accepts\n"
-                "and ignores them for now.")
+                "{schema} {extra} {out_units}\n"
+                "{units} fills main.py --units; the Units / Output units\n"
+                "drop-downs also append --units/--out-units automatically\n"
+                "when the template has no such placeholder.  {tolerance}/"
+                "{schema} are still reserved (main.py accepts, ignores).")
 
         ttk.Label(cfg_frame, text="Working dir (main.py folder):").grid(row=1, column=0, sticky="w", padx=6, pady=4)
         # Default to the folder this script lives in (= repo root, where
@@ -230,10 +295,20 @@ class STLToSTEPGui:
 
         # Optional flags
         ttk.Label(cfg_frame, text="Units:").grid(row=2, column=0, sticky="w", padx=6, pady=4)
-        self.units_var = tk.StringVar(value="")
-        self.units_entry = ttk.Entry(cfg_frame, textvariable=self.units_var, width=10)
-        self.units_entry.grid(row=2, column=1, sticky="w", padx=6, pady=4)
-        ToolTip(self.units_entry, "Reserved: main.py accepts --units but ignores it for now.")
+        # Remembered between sessions via gui_settings.json (Dustin
+        # 2026-12-28); "" = pipeline default (mm).
+        saved_in_units = self._load_settings().get("in_units", "")
+        if saved_in_units not in UNIT_CHOICES:
+            saved_in_units = ""
+        self.units_var = tk.StringVar(value=saved_in_units)
+        self.units_box = ttk.Combobox(cfg_frame, textvariable=self.units_var,
+                                      values=list(UNIT_CHOICES),
+                                      state="readonly", width=10)
+        self.units_box.grid(row=2, column=1, sticky="w", padx=6, pady=4)
+        ToolTip(self.units_box, "STL is unitless by specification -- declare\n"
+                "what the numbers mean: --units (default mm).\n"
+                "3MF files carry their own unit; STEP files declare one\n"
+                "in the schema (those ignore this choice).")
 
         ttk.Label(cfg_frame, text="Tolerance:").grid(row=2, column=2, sticky="e", padx=6, pady=4)
         self.tol_var = tk.StringVar(value="")
@@ -255,6 +330,24 @@ class STLToSTEPGui:
         ToolTip(self.extra_entry,
                 "Free text appended to every command (or substituted for\n"
                 "{extra} when the template uses it).  e.g. --min-fam 20")
+
+        # Output units (Dustin 2026-12-28: "vice versa" direction --
+        # mm -> cm / inch).  main.py --out-units scales the reconstructed
+        # solid AFTER the fidelity gate, so verdicts stay mm-based.
+        ttk.Label(cfg_frame, text="Output units:").grid(row=4, column=0, sticky="w", padx=6, pady=4)
+        saved_out_units = self._load_settings().get("out_units", "")
+        if saved_out_units not in UNIT_CHOICES:
+            saved_out_units = ""
+        self.out_units_var = tk.StringVar(value=saved_out_units)
+        self.out_units_box = ttk.Combobox(cfg_frame, textvariable=self.out_units_var,
+                                          values=list(UNIT_CHOICES),
+                                          state="readonly", width=10)
+        self.out_units_box.grid(row=4, column=1, sticky="w", padx=6, pady=4)
+        ToolTip(self.out_units_box,
+                "--out-units: unit the output STEP geometry is written in\n"
+                "(default mm = file numbers unchanged).  The solid is scaled\n"
+                "after the fidelity gate, so pass/fail verdicts are unaffected;\n"
+                "the file's numbers are simply expressed in the chosen unit.")
 
         cfg_frame.columnconfigure(1, weight=1)
         cfg_frame.columnconfigure(3, weight=1)
@@ -301,6 +394,7 @@ class STLToSTEPGui:
         # --- Queue Controls ---
         btn_bar = ttk.Frame(self.root)
         btn_bar.pack(fill="x", padx=8, pady=2)
+        ttk.Button(btn_bar, text="Help", command=self._show_help).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Add Files…", command=self._add_files).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Paste Paths…", command=self._paste_paths_dialog).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Remove Selected", command=self._remove_selected).pack(side="left", padx=(0, 6))
@@ -310,6 +404,20 @@ class STLToSTEPGui:
         self.cancel_btn.pack(side="right", padx=(6, 0))
         self.run_btn = ttk.Button(btn_bar, text="Run Batch & Generate Reports", command=self._start_batch)
         self.run_btn.pack(side="right")
+
+        # --- Options menu (Dustin 2026-12-28: "add an options drop-down
+        # field, we can add things to it later") ---
+        self.write_reports_var = tk.BooleanVar(
+            value=bool(self._load_settings().get("write_reports", True)))
+        menubar = tk.Menu(self.root)
+        options_menu = tk.Menu(menubar, tearoff=0)
+        options_menu.add_checkbutton(
+            label="Write batch log files",
+            variable=self.write_reports_var)
+        options_menu.add_separator()
+        options_menu.add_command(label="Help…", command=self._show_help)
+        menubar.add_cascade(label="Options", menu=options_menu)
+        self.root.config(menu=menubar)
 
         # --- Progress Bar ---
         self.progress_var = tk.DoubleVar(value=0.0)
@@ -381,6 +489,9 @@ class STLToSTEPGui:
                 c: int(self.tree.column(c, "width")) for c in self.tree["columns"]
             }
             settings["collision_policy"] = self.collision_var.get()
+            settings["in_units"] = self.units_var.get()
+            settings["out_units"] = self.out_units_var.get()
+            settings["write_reports"] = bool(self.write_reports_var.get())
             if self.root.state() == "normal":
                 geometry = _read_window_geometry(self.root)
                 if geometry is not None:
@@ -618,6 +729,29 @@ class STLToSTEPGui:
         dlg.wait_window()
         return result["label"], bool(check_var.get()), result["entry"]
 
+    def _show_help(self):
+        """Help / quick-reference dialog (Dustin 2026-12-28: 'a help
+        button towards the top of the gui with useful info, or even
+        placeholders for future info').  Modal, read-only, scrollable."""
+        top = tk.Toplevel(self.root)
+        top.title("Help — STL-to-STEP batch harness")
+        top.geometry("720x560")
+        top.transient(self.root)
+        top.grab_set()
+        frm = ttk.Frame(top, padding=8)
+        frm.pack(fill="both", expand=True)
+        txt = tk.Text(frm, wrap="word", height=30, width=90,
+                      state="disabled", background=self.root.cget("background"))
+        yscroll = ttk.Scrollbar(frm, orient="vertical", command=txt.yview)
+        txt.configure(yscrollcommand=yscroll.set)
+        txt.pack(side="left", fill="both", expand=True)
+        yscroll.pack(side="right", fill="y")
+        ttk.Button(frm, text="Close", command=top.destroy).pack(side="bottom", pady=(8, 0))
+        txt.configure(state="normal")
+        txt.delete("1.0", "end")
+        txt.insert("end", HELP_TEXT)
+        txt.configure(state="disabled")
+
     def _ask_collision(self, target: Path):
         """Thread-safe prompt for overwrite / manual rename / skip.
 
@@ -700,12 +834,21 @@ class STLToSTEPGui:
             units=self.units_var.get().strip(),
             tolerance=self.tol_var.get().strip(),
             schema=self.schema_var.get().strip(),
+            out_units=self.out_units_var.get().strip(),
             extra=self.extra_var.get().strip(),
         )
         # If placeholders weren't used in the template, append extra args cleanly
         extra = self.extra_var.get().strip()
         if extra and "{extra}" not in tmpl:
             cmd = f"{cmd} {extra}"
+        # Units: the drop-downs are the primary control (Dustin 2026-12-28);
+        # append the flags when the template has no placeholder for them.
+        units = self.units_var.get().strip()
+        if units and "{units}" not in tmpl:
+            cmd = f"{cmd} --units {units}"
+        out_units = self.out_units_var.get().strip()
+        if out_units and "{out_units}" not in tmpl:
+            cmd = f"{cmd} --out-units {out_units}"
         return cmd
 
     def _run_worker(self, dest: Path):
@@ -843,13 +986,17 @@ class STLToSTEPGui:
             self.cancel_btn.config(state="disabled")
             ok_count = sum(1 for r in results if r["status"] == "OK")
             err_count = sum(1 for r in results if r["status"] == "ERROR")
+            reports_note = (f"Reports saved to {dest}" if report_paths
+                            else "batch log files disabled (Options menu)")
             self.status_var.set(
-                f"Done in {total_elapsed:.2f}s — OK: {ok_count}, Error: {err_count}. Reports saved to {dest}"
+                f"Done in {total_elapsed:.2f}s — OK: {ok_count}, Error: {err_count}. {reports_note}"
             )
+            saved_lines = ("\n".join(str(p.name) for p in report_paths)
+                           or "(disabled via Options > Write batch log files)")
             self._modal_prompt(
                 "Batch Complete",
                 f"Processed {len(results)} file(s) in {total_elapsed:.2f}s.\n\n"
-                f"Reports saved:\n" + "\n".join(str(p.name) for p in report_paths),
+                f"Reports saved:\n" + saved_lines,
                 ["OK"],
                 default_label="OK",
             )
@@ -873,6 +1020,8 @@ class STLToSTEPGui:
         self.root.after(0, lambda: self.progress_var.set(pct))
 
     def _write_reports(self, dest: Path, stamp: str, results: list[dict], total_elapsed: float) -> list[Path]:
+        if not self.write_reports_var.get():
+            return []  # Options > Write batch log files is off
         base = dest / f"conversion_report_{stamp}"
         csv_path = base.with_suffix(".csv")
         json_path = base.with_suffix(".json")

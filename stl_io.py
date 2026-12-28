@@ -434,6 +434,40 @@ def count_triangles(path):
     return n
 
 
+def scale_stl(in_path, out_path, factor):
+    """Write an STL copy with every vertex scaled by ``factor``.
+
+    Unit conversion for unitless STL input (units.py / main.py
+    --units): the file's numbers are interpreted in the declared unit
+    and rescaled to millimetres before the pipeline sees them.  Binary
+    STL takes the fast numpy path; ASCII STL falls back to a vectorised
+    vertex-line parse.  Winding/normals are recomputed by the writer,
+    and the float32 quantisation matches the binary reader's noise
+    floor, so downstream circle gates behave exactly as for the raw file.
+    """
+    factor = float(factor)
+    if not np.isfinite(factor) or factor <= 0.0:
+        raise ValueError(f"scale factor must be finite and > 0: {factor!r}")
+    mesh = try_load_binary_mesh(in_path)
+    if mesh is not None and mesh.triangles is not None:
+        tris = np.asarray(mesh.triangles, np.float64) * factor
+        verts = tris.reshape(-1, 3)
+        faces = np.arange(len(tris) * 3, dtype=np.int64).reshape(-1, 3)
+        write_binary_stl(out_path, verts, faces)
+        return
+    # ASCII fallback: pull every "vertex x y z" triple, in file order.
+    import re
+    with open(in_path, "r", encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+    triples = re.findall(
+        r"vertex\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)", text)
+    if not triples:
+        raise ValueError(f"no 'vertex' lines found in ASCII STL: {in_path}")
+    arr = np.array(triples, dtype=np.float64) * factor
+    write_binary_stl(out_path, arr.reshape(-1, 3),
+                     np.arange(len(arr), dtype=np.int64).reshape(-1, 3))
+
+
 def try_load_binary_stl_arrays(path, dec=6, return_stats=False):
     """Read a binary STL (or .3mf) directly into (N, C, vids, vxyz).
 

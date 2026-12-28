@@ -35,9 +35,22 @@ Flags:
                 a B-Rep face count is not a tessellation density.
   --no-fidelity-check
                 skip the per-body volume, topology and surface comparison
+  --units U     unit of STL input coordinates (mm|cm|inch|ft|m|micron;
+                default mm).  STL is unitless by specification -- the
+                number must be declared.  .3mf files carry their own
+                unit (used as-is, flag noted-and-ignored); .step files
+                declare the length unit in the schema (OCCT reads mm).
+  --out-units U
+                unit of the OUTPUT STEP geometry (default mm).  The
+                reconstructed solid is uniformly scaled AFTER the
+                fidelity gate, so verdicts stay mm-based and relative
+                errors are unchanged.  This OCCT build has no
+                write.stepunit parameter, so the conversion is a true
+                geometry scale: the file's numbers are in U, and any CAD
+                app reading it interprets them as its own default unit.
 Reserved flags (accepted, ignored for now -- GUI design-brief
 placeholders; real knobs land later):
-  --units U   --tolerance T   --schema S
+  --tolerance T   --schema S
 
 Run from the repo root (or point the GUI's Working dir at it); main.py
 puts its own directory on sys.path so imports work from anywhere.
@@ -60,7 +73,7 @@ EXIT_USAGE = 3
 EXIT_FIDELITY = 4
 
 SUPPORTED_EXT = {".stl", ".step", ".stp", ".3mf"}
-RESERVED_FLAGS = ("--units", "--tolerance", "--schema")
+RESERVED_FLAGS = ("--tolerance", "--schema")
 
 # min_fam policy (STATE.md 7 #17).  The harness passes min_fam per
 # tessellation level (coarse 20, medium/fine 50); coarse chord strips
@@ -102,13 +115,40 @@ def parse_args(argv):
                         f"input triangles, else {MIN_FAM_DEFAULT})")
     p.add_argument("--no-fidelity-check", action="store_true",
                    help="skip comparison of output solids with the input")
+    p.add_argument("--units", default="", metavar="U",
+                   help="unit of STL input coordinates (mm|cm|inch|ft|m|"
+                        "micron; default mm). 3MF/STEP carry their own "
+                        "units and ignore this flag (a note is printed).")
+    p.add_argument("--out-units", default="", metavar="U",
+                   help="unit of the output STEP geometry (default mm): the "
+                        "solid is scaled after the fidelity gate, so verdicts "
+                        "stay mm-based.")
     for flag in RESERVED_FLAGS:
         p.add_argument(flag, default=None, metavar="V",
                        help="reserved, accepted and ignored for now")
     args = p.parse_args(argv)
     if args.min_fam is not None and args.min_fam < 1:
         _usage("--min-fam must be >= 1")
-    return args.input, args.output, args.min_fam
+    in_scale = _unit_scale(args.units, "--units")
+    out_scale = _unit_scale(args.out_units, "--out-units")
+    return args.input, args.output, args.min_fam, in_scale, out_scale
+
+
+def _unit_scale(name, flag):
+    """Resolve a --units/--out-units value to a scale factor (1.0 = mm).
+
+    Empty (the GUI default) means millimetres -- the pipeline's internal
+    unit.  Unknown names are a clean USAGE exit 3 (units.canonical)."""
+    import units as units_mod
+    name = (name or "").strip()
+    if not name:
+        return 1.0
+    try:
+        if flag == "--units":
+            return units_mod.to_mm_factor(name)
+        return units_mod.from_mm_factor(name)
+    except ValueError as exc:
+        _usage(f"{flag}: {exc}")
 
 
 def _count_patches(json_path):
@@ -122,11 +162,41 @@ def _count_patches(json_path):
 _gap_diagnostics = ContextVar("gap_diagnostics", default=None)
 
 
-def run(in_path, out_path, min_fam=None, fidelity_check=True):
+def run(in_path, out_path, min_fam=None, fidelity_check=True,
+        in_scale=1.0, out_scale=1.0):
     diagnostics = {}
     token = _gap_diagnostics.set(diagnostics)
     try:
-        code = _run_with_fallbacks(in_path, out_path, min_fam, fidelity_check)
+        # Unit normalization happens ONCE, here, so every downstream path
+        # (main pipeline, exception/decline fallbacks, cavity recovery)
+        # sees millimetres.  STL is unitless by specification, so the
+        # declared --units value is the only honest interpretation; 3MF
+        # files carry their own unit and STEP declares one in the schema
+        # (both ignore --units, a note is printed).
+        effective_in = in_path
+        units_td = None
+        if in_scale != 1.0:
+            import stl_io
+            ext = os.path.splitext(in_path)[1].lower()
+            if ext == ".stl":
+                units_td = tempfile.TemporaryDirectory(prefix="cadrev_units_")
+                effective_in = os.path.join(units_td.name, "input_mm.stl")
+                stl_io.scale_stl(in_path, effective_in, in_scale)
+                print(f"main: STL input rescaled x{in_scale:g} to mm "
+                      "(--units)")
+            elif ext == ".3mf":
+                print("main: note: --units ignored for 3MF input -- the "
+                      "file's own declared unit is authoritative (already "
+                      "scaled to mm)")
+            else:
+                print("main: note: --units ignored for STEP input -- the "
+                      "schema declares the length unit (OCCT reads mm)")
+        try:
+            code = _run_with_fallbacks(effective_in, out_path, min_fam,
+                                       fidelity_check, out_scale=out_scale)
+        finally:
+            if units_td is not None:
+                units_td.cleanup()
     finally:
         _gap_diagnostics.reset(token)
     # Report only the final retained output, after every recovery attempt.
@@ -135,9 +205,11 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True):
     return code
 
 
-def _run_with_fallbacks(in_path, out_path, min_fam=None, fidelity_check=True):
+def _run_with_fallbacks(in_path, out_path, min_fam=None, fidelity_check=True,
+                        out_scale=1.0):
     try:
-        code = _run(in_path, out_path, min_fam, fidelity_check)
+        code = _run(in_path, out_path, min_fam, fidelity_check,
+                    out_scale=out_scale)
     except SystemExit:
         raise
     except Exception:
@@ -183,7 +255,8 @@ def _recover_cavities(in_path, out_path, min_fam):
     return True
 
 
-def _run(in_path, out_path, min_fam=None, fidelity_check=True):
+def _run(in_path, out_path, min_fam=None, fidelity_check=True,
+         out_scale=1.0):
     import cone_fit
     import hinge
     import planes
@@ -419,6 +492,19 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
                       f"out={out_path} solids={len(solids)} volume={vol:.4f} "
                       "(output retained for inspection)")
                 return EXIT_FIDELITY
+        if out_scale != 1.0:
+            # --out-units: scale the reconstructed solid AFTER the fidelity
+            # gate so verdicts stay mm-based (relative errors are scale
+            # invariant).  This OCCT build has no write.stepunit parameter,
+            # so the file's numbers are now literally in the requested
+            # unit; CAD apps reading it will treat them as their own
+            # default unit (mm).  FIDELITY_FAILED outputs stay in mm.
+            solids = [s.scale(out_scale) for s in solids]
+            vol = sum(s.Volume() for s in solids)
+            comp = cq.Compound.makeCompound(solids)
+            cq.exporters.export(comp, out_path)
+            print(f"main: output geometry scaled x{out_scale:g} "
+                  "(--out-units; file numbers are in the requested unit)")
         print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
               f"solids={len(solids)} volume={vol:.4f}")
         return EXIT_OK
@@ -426,11 +512,13 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    in_path, out_path, min_fam = parse_args(argv)
+    in_path, out_path, min_fam, in_scale, out_scale = parse_args(argv)
     try:
         if "--no-fidelity-check" in argv:
-            return run(in_path, out_path, min_fam, fidelity_check=False)
-        return run(in_path, out_path, min_fam)
+            return run(in_path, out_path, min_fam, fidelity_check=False,
+                      in_scale=in_scale, out_scale=out_scale)
+        return run(in_path, out_path, min_fam,
+                   in_scale=in_scale, out_scale=out_scale)
     except SystemExit:
         raise
     except Exception:
