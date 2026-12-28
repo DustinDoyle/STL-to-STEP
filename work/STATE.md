@@ -222,6 +222,33 @@ matches the Easiest file (+0.03%) far better than the Very_Easy file
 deleted on disk (moved to inbox/) — commit deletion or restore? (3) promote
 Easiest/Very_Easy/Easy from inbox/ to fixtures/stl/ for pinning?_
 
+_2026-12-28 (Dustin's routing decisions applied): (1) Funnel GT mapping
+RESOLVED — his 3.662e5 "Very_Easy" number was mislabeled; it is the
+**Easiest** file's GT ("I had the wrong name, use my number for
+easiest"). Easiest (3.662e5 vs mesh 366089.9444, rel 3.0e-4) + Easy
+(3.640e5 vs 363902.6858, rel 2.7e-4) registered + harness-pinned;
+Easiest E2E **exit 0** (366193.5253, err 0.028%, genus 3→3, max dev
+0.0171 mm). Funnel pins now 4/4 OK (easiest/easy/medium/hard, rel
+2.2–3.0e-4). (2) `fixtures/stl/5-10_arc_with_flats_extruded.step`
+deleted from git (Dustin: "I don't want step files in the stl folder");
+`fixtures/stl/Stock_{A3_Simple,A3_Very_Simple,with_A3_v2}.step` moved →
+`fixtures/` top level (git mv; md5-identical inbox copies left in place —
+tests/test_pipeline.py reads `inbox/Stock_with_A3{,_v2}.step` directly,
+so inbox Stock files must stay). fixtures/stl/ is now step-file-free.
+(3) Funnel Easiest/Easy/Very_Easy promoted inbox/ → fixtures/stl/ per
+his routing (stl → fixtures/stl, step → fixtures top level). Audit report
+updated (mapping resolved, moves recorded). Harness green, pytest 95/95.
+**OPEN:** Very_Easy file still has no Dustin GT (mesh 365360.4570, 3908
+tris, euler −6) — requested; remaining inbox promotion (4_Squares_Easy/
+Medium, Chair Tray, Filament_Feeder_Meshbody, MP_15-22_Mag_Holder,
+Tent_Frame_2-375_Cuts STLs + 5 inbox STEP files incl. 18 MB Stock_with_A3
+v1/v2) awaits Dustin's go-ahead — his active drop zone, not touched
+beyond the Funnel trio. Verified on top of Grok Bot's 0ce5b6c/cf3828d
+(rebased): pytest **104/104** (Grok Bot added 9 tests), harness green,
+Funnel E2E ladder unchanged except Hard (rejected output 285,975.28 →
+286,464.54 under his cone_fit change; still exit 4, genus collapse —
+gate still correct). Hard STL on origin since 4bdee4a.**_
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,

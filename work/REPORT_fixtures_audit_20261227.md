@@ -95,14 +95,14 @@ Dustin supplied GT 2026-12-28: Medium 3.644e5, Easy 3.640e5, 'Very Easy' 3.662e5
 
 | File | tris | euler | mesh vol | Dustin GT | delta |
 |---|---|---|---|---|---|
-| `inbox/Funnel_Cake_Easiest_Difficulty.stl` | 3506 | -4 | 366089.9444 | (none yet) | — |
-| `inbox/Funnel_Cake_Very_Easy_Difficulty.stl` | 3908 | -6 | 365360.4570 | 3.662e5 | **+0.23%** |
-| `inbox/Funnel_Cake_Easy_Difficulty.stl` | 4730 | -10 | 363902.6858 | 3.640e5 | +0.027% |
+| `fixtures/stl/Funnel_Cake_Easiest_Difficulty.stl` | 3506 | -4 | 366089.9444 | 3.662e5 | +0.03% |
+| `fixtures/stl/Funnel_Cake_Very_Easy_Difficulty.stl` | 3908 | -6 | 365360.4570 | (none — his 3.662e5 was Easiest's) | — |
+| `fixtures/stl/Funnel_Cake_Easy_Difficulty.stl` | 4730 | -10 | 363902.6858 | 3.640e5 | +0.027% |
 | `fixtures/stl/Funnel_Cake_Medium_Difficulty.stl` | 9692 | -10 | 364317.1949 | 3.644e5 | +0.023% |
 | `fixtures/stl/Funnel_Cake_Hard_Difficulty.stl` | 19642 | -10 | 360120.1082 | 3.602e5 | +0.022% |
 | `fixtures/3mf/Funnel Cake Test.3mf` | 4730 | -10 | 363902.6857 | (= Easy geometry) | — |
 
-**Observation:** Dustin's three GT numbers all sit ~+0.025% above the mesh volumes (consistent slicer/CAD offset). His 'Very Easy' 3.662e5 matches the **Easiest** file's mesh volume (366090, +0.03%) far better than the Very_Easy file's (365360, +0.23%) — consistent with Dustin verifying his easiest dimensions. E2E all exit 0: Medium STL -> 364405.31, Funnel Cake Test.3mf -> 363994.55, inbox Very_Easy -> 365460.65, inbox Easy -> 363994.95. Registered + harness-pinned in manifest `user_stl.Funnel_Cake`: Medium (GT 3.644e5) and Hard (GT 3.602e5) — both pins pass. Easiest/Very_Easy/Easy registration held until Dustin confirms the GT mapping (they remain inbox-only).
+**Observation (RESOLVED 2026-12-28):** Dustin's GT numbers all sit ~+0.025% above the mesh volumes (consistent slicer/CAD offset). His 'Very Easy' 3.662e5 was a **mislabeled Easiest** number — he confirmed this himself ('I had the wrong name, use my number for easiest'); it matches the Easiest mesh (366090, +0.03%) far better than the Very_Easy file's (365360, +0.23%). All five ladder files promoted to fixtures/stl/ per his routing policy (stl -> fixtures/stl, step -> fixtures top level); Easiest/Easy/Medium/Hard registered + harness-pinned (rel 2.2-3.0e-4). **Open:** Very_Easy file has no Dustin GT yet (mesh vol 365360.4570). E2E ladder: Easiest 366193.53 / Very_Easy 365460.65 / Easy 363994.95 / Medium 364405.31 / Funnel Cake Test.3mf 363994.55 all exit 0; Hard exit 4 (fidelity gate, genus 6->0). Also per Dustin 2026-12-28: 5-10_arc_with_flats_extruded.step deleted from git; Stock_A3_Simple / Stock_A3_Very_Simple / Stock_with_A3_v2 .step moved fixtures/stl/ -> fixtures/ top level (fixtures/stl/ now step-file-free).
 
 **Hard (received 2026-12-28):** first Funnel_Cake E2E failure — exit 4 (FIDELITY_REJECT): input 360,120.1082 mm^3 -> output 285,975.2805 (err 20.589%), Euler -10 -> 2 (genus 6 -> 0), max dev 21.09 mm. The Hard file is geometrically far denser than its siblings (20,475 hinge rows, 7,668 merged hinge directions; R=2.5/12.5/25 cylinder patches, several near-full 350-356 deg spans); the reconstruction collapses the genus-6 topology to a single genus-0 solid and the gate correctly rejects it. Mesh sanity registered + harness-pinned (volume pin passes at rel 2.2e-4); E2E fidelity is the open item. Full-family ladder volumes: Easiest 366,089.94 > Very_Easy 365,360.46 > Medium 364,317.19 > Easy 363,902.69 > Hard 360,120.11.
 

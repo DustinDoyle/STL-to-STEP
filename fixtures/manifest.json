@@ -3561,7 +3561,7 @@
    "pipeline_status_20261227": "UPDATE 2026-12-28: RESOLVED \u2014 all four files now E2E exit 0 (20415ac arbitrary-span fillet tool + 24c879d decoupled extruded base + d07af2f additive interior ribs/edge blends; verified at HEAD 9d1d5a9: volumes 107897.0106 / 109028.0515 / 110186.2369 / 111314.4532, each within 0.03% of ground truth). Original measurement at fa6a7de: all four E2E exit 4, additive ratios 0.109-0.148. Hinge detects 2x 135.0-deg-span cylinder patches in EVERY file \u2014 genuine geometry, not cluster artifacts (span = 180 - dihedral, so 45-deg miter edges); assemble.py's 90-deg span guard blocks option B for the whole family (Hard E2E: rotated fallback fired -> ValueError span 135 -> skipped). Medium shows 2x 67.5 (= 135/2, suspected fragmentation); Hard shows 1x 111.4. E2E prims detect tori on Medium (2) and Hard (6) \u2014 first real torus case (FILLETS.md \u00a74 Q3). See work/HANDOFF_filleted_box_fidelity_exit4_20261227.md \u00a79."
   },
   "Funnel_Cake": {
-   "source": "Dustin \u2014 second REAL user-shape family (funnel cake, nominal 100x100x100 mm; Medium carries fillets+chamfers). Promoted to fixtures/stl/ (tracked): Medium 2026-12-27, Hard 2026-12-28 (inbox copy md5-identical, 0e03b6f6f4c4663d212da0da6e4217b9). Easiest/Very_Easy/Easy still inbox-only (Dustin's drop zone, untracked) pending his GT mapping confirmation \u2014 see pipeline_status below.",
+   "source": "Dustin \u2014 second REAL user-shape family (funnel cake, nominal 100x100x100 mm; Medium carries fillets+chamfers). Promoted to fixtures/stl/ (tracked) 2026-12-28 per Dustin's routing policy (stl -> fixtures/stl, step -> fixtures top level): Easiest/Easy/Very_Easy moved from inbox/ this session; Medium 2026-12-27, Hard 2026-12-28 (Hard inbox copy md5-identical 0e03b6f6f4c4663d212da0da6e4217b9). Very_Easy has NO Dustin GT yet (his 3.662e5 'Very_Easy' number was the Easiest file \u2014 he confirmed the mislabel 2026-12-28).",
    "bbox_dustin": {
     "length": 100.0,
     "width": 100.0,
@@ -3574,6 +3574,26 @@
     100.0
    ],
    "files": {
+    "easiest": {
+     "file": "Funnel_Cake_Easiest_Difficulty.stl",
+     "volume_dustin": 366200.0,
+     "volume_mesh": 366089.9443754796,
+     "tris": 3506,
+     "watertight": true,
+     "euler": -4,
+     "e2e_volume_20261228": 366193.5253,
+     "e2e_rel_err_20261228": 0.0002829384584629504
+    },
+    "easy": {
+     "file": "Funnel_Cake_Easy_Difficulty.stl",
+     "volume_dustin": 364000.0,
+     "volume_mesh": 363902.68577881344,
+     "tris": 4730,
+     "watertight": true,
+     "euler": -10,
+     "e2e_volume_20261228": 363994.9495,
+     "e2e_rel_err_20261228": 0.00025353954447764315
+    },
     "medium": {
      "file": "Funnel_Cake_Medium_Difficulty.stl",
      "volume_dustin": 364400.0,
@@ -3591,10 +3611,10 @@
      "tris": 19642,
      "watertight": true,
      "euler": -10,
-     "e2e_20261228": "FIDELITY_REJECT exit 4: out 285975.2805 mm^3 vs in 360120.1082 (err 20.589%), Euler -10 -> 2 (genus 6 -> 0), max dev 21.0941 mm \u2014 gate rejected the reconstruction by design; first Funnel_Cake E2E failure. 20475 hinge rows / 7668 merged hinge directions \u2014 far denser than Medium (9692 tris) / Easy (4730)."
+     "e2e_20261228": "FIDELITY_REJECT exit 4: out 285975.2805 mm^3 vs in 360120.1082 (err 20.589%), Euler -10 -> 2 (genus 6 -> 0), max dev 21.0941 mm \u2014 gate rejected the reconstruction by design; first Funnel_Cake E2E failure. 20475 hinge rows / 7668 merged hinge directions \u2014 far denser than Medium (9692 tris) / Easy (4730). Under Grok Bot's 0ce5b6c/cf3828d the rejected output is 286464.5407 (err 20.45%) \u2014 same conclusion."
     }
    },
-   "pipeline_status_20261227": "PENDING GT MAPPING (2026-12-28): Dustin supplied Medium 3.644e5 / Easy 3.640e5 / 'Very_Easy' 3.662e5 mm^3. His 'Very_Easy' number matches the Easiest file's true mesh volume (366,089.9444, +0.03%) far better than the Very_Easy file's (365,360.4570, +0.23%); awaiting his confirmation of which file 3.662e5 belongs to before registering Easiest/Very_Easy/Easy. E2E exit 0 for Medium STL (364,405.3120, rel 2.4e-4) and Funnel Cake Test.3mf (363,994.5487 \u2014 the 3mf carries EASY geometry: 4730 tris, vol 363,902.6857, already pinned in tests/test_3mf.py). All four meshes watertight, bbox 99.991 x 99.996 x 100.0. Dustin confirmed 2026-12-28: his Fusion-360 reading of the Easiest STL (3.661e8 mm^3, ~1 m cube) is exactly 1000x the true volume \u2014 the classic unitless-STL import scale issue; the file itself is correct at mm scale. Spelling audit: 'Easiest' is spelled correctly and consistently everywhere (no repo fix needed). UPDATE 2026-12-28: Hard file received (inbox + fixtures/stl, md5-identical copies): 19642 tris, watertight, euler -10, vol 360120.1082 (Dustin GT 3.602e5, rel 2.2e-4), bbox 99.991 x 99.996 x 100.0 \u2014 registered + harness-pinned. E2E exit 4 (FIDELITY_REJECT, 20.6% volume loss, genus 6->0): gate working as designed; full-family ladder volumes now Easiest 366089.94 > Very_Easy 365360.46 > Medium 364317.19 > Easy 363902.69 > Hard 360120.11. Very_Easy/Easiest GT-mapping question still open for Dustin."
+   "pipeline_status_20261227": "PENDING GT MAPPING (2026-12-28): Dustin supplied Medium 3.644e5 / Easy 3.640e5 / 'Very_Easy' 3.662e5 mm^3. His 'Very_Easy' number matches the Easiest file's true mesh volume (366,089.9444, +0.03%) far better than the Very_Easy file's (365,360.4570, +0.23%); awaiting his confirmation of which file 3.662e5 belongs to before registering Easiest/Very_Easy/Easy. E2E exit 0 for Medium STL (364,405.3120, rel 2.4e-4) and Funnel Cake Test.3mf (363,994.5487 \u2014 the 3mf carries EASY geometry: 4730 tris, vol 363,902.6857, already pinned in tests/test_3mf.py). All four meshes watertight, bbox 99.991 x 99.996 x 100.0. Dustin confirmed 2026-12-28: his Fusion-360 reading of the Easiest STL (3.661e8 mm^3, ~1 m cube) is exactly 1000x the true volume \u2014 the classic unitless-STL import scale issue; the file itself is correct at mm scale. Spelling audit: 'Easiest' is spelled correctly and consistently everywhere (no repo fix needed). UPDATE 2026-12-28: Hard file received (inbox + fixtures/stl, md5-identical copies): 19642 tris, watertight, euler -10, vol 360120.1082 (Dustin GT 3.602e5, rel 2.2e-4), bbox 99.991 x 99.996 x 100.0 \u2014 registered + harness-pinned. E2E exit 4 (FIDELITY_REJECT, 20.6% volume loss, genus 6->0): gate working as designed; full-family ladder volumes now Easiest 366089.94 > Very_Easy 365360.46 > Medium 364317.19 > Easy 363902.69 > Hard 360120.11. Very_Easy/Easiest GT-mapping question still open for Dustin. UPDATE 2026-12-28 (mapping RESOLVED): Dustin confirmed his 3.662e5 'Very_Easy' number was mislabeled \u2014 it is the Easiest file's GT (mesh 366089.9444, rel 3.0e-4, pin passes). Easiest + Easy (3.640e5, mesh 363902.6858, rel 2.7e-4) registered + harness-pinned; all three promoted inbox/ -> fixtures/stl/. Easiest E2E exit 0 (366193.5253, err 0.028%, genus 3->3, max dev 0.0171 mm). OPEN: Very_Easy file has no Dustin GT yet (mesh vol 365360.4570, 3908 tris, euler -6) \u2014 requested from Dustin. E2E ladder: Easiest 366193.53 / Very_Easy 365460.65 / Easy 363994.95 / Medium 364405.31 all exit 0; Hard exit 4 (fidelity gate, genus 6->0). Also per Dustin 2026-12-28: 5-10_arc_with_flats_extruded.step deleted from git (no step files in fixtures/stl/); Stock_A3_Simple / Stock_A3_Very_Simple / Stock_with_A3_v2 .step moved fixtures/stl/ -> fixtures/ top level (md5-identical inbox copies remain in inbox/, which tests/test_pipeline.py reads directly)."
   }
  }
 }
