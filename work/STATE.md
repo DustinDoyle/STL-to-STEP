@@ -5,6 +5,26 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (verification of `f159575` rolling-ball tube-exit fillet washout):_
+(1) Dustin's `f159575` (pure-analytic rolling-ball tube-exit fillet washout
+in `tubular_joint.py`; 12 washout blocks carved from 2 partial analytic
+tori) VERIFIED: targeted `tests/test_tent_frame_fixes.py` **3/3**; **full
+overnight tier: 299 PASS / 4 FAIL / 6 XFAIL / 2 XPASS** (exit 1) — counts
+identical to `60c682f`, 4 FAIL = the known user-GT input-mesh checks,
+no regressions. Tracker run `20261228@f159575` (696 rows total, **0 dups**).
+(2) **Output STEP value comparison vs baseline `20261228@60c682f` (Dustin's
+explicit ask):** exactly ONE fixture's output changed —
+**Tent_Frame_2-375_Cuts.stl: 1,874,841.8457 → 1,872,596.9043 mm³
+(−2,244.94 mm³, −0.1197%)** — matching Dustin's STATE claim to the digit
+(blunt-step excess removal). rel vs GT +0.0449% → **−0.0749%**; max dev
+**1.7654 → 1.7654 (unchanged** — that residual is the outer-hub-corner
+deficit he intentionally left in scope). **All other 61 fixtures: zero
+volume change, zero exit-code change.**
+(3) Tent_Frame stays XPASS/stabilizing per Dustin ("both have issues to
+solve" — no registry promotion). GT ruling recorded earlier: Chair_Tray GT
+= original .step volume 763,200 mm³ (the .stl is a 10×-scale approximation;
+input-mesh FAIL is tessellation vs .step GT, expected).
+
 _2026-12-28 (Pure-analytic rolling-ball tube-exit fillet washout in tubular_joint.py — Tent_Frame_2-375_Cuts.stl):_
 (1) Diagnosis of remaining tube-exit fillet issue on `fixtures/stl/Tent_Frame_2-375_Cuts.stl` after `dc797c5`:
 - In `_build_gusset_fillets`, the `R = 42` gusset-to-tube fillet strips were extruded straight to `u0_f = 244.94 mm` and abruptly capped with a flat vertical planar wall (`~21.1 mm²`), leaving a `1.57–1.74 mm` blunt step across all **12 symmetric tube-exit transitions** (`3 arms × 2 gussets × 2 sides`, `|arm| in [195, 270]`).

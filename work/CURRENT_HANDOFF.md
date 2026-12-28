@@ -54,20 +54,25 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (tree `60c682f`; re-verify, don't trust)
+## 2. Verified state at handoff (tree `f159575`; re-verify, don't trust)
 
 - Full pytest: **208 passed** (~13 min). Harness `test_fixtures.py`:
   exit 1 with **exactly 4 known user-GT FAILs** (Chair_Tray rel 5.8e-3,
   Filament_Feeder not-watertight, Part_Holder not-watertight/euler −23,
   Tent_Frame input rel 1.4e-3) + 56 OK. That 4-FAIL state IS green;
-  the FAILs are input-mesh properties awaiting Dustin's GT ruling.
+  the FAILs are input-mesh properties. **GT ruling (Dustin):** the
+  original .step volumes are GT (Chair_Tray GT = 763,200 mm³; the .stl
+  inputs are approximations — Chair_Tray .stl is 10× scale).
 - **Full overnight tier** (`run_local_tests.py --tier full`, TF_WORKERS=8)
-  at `60c682f`: **299 PASS / 4 FAIL / 6 XFAIL / 2 XPASS** (exit 1). The 4
-  FAIL = the known user-GT input-mesh checks. **2 XPASS** = `Tent_Frame` +
-  `Chair Tray` (stabilizing parts now exit 0; harness says "consider
-  promoting" — registry edit is Dustin's call). 6 XFAIL still stabilizing:
-  Part_Holder, Filament_Feeder, Stock ×4.
-- runs.csv: 634 rows, 0 dups. Tracker semantics: max_dev = max over ALL
+  at `f159575`: **299 PASS / 4 FAIL / 6 XFAIL / 2 XPASS** (exit 1) —
+  counts identical to `60c682f`, no regressions. 2 XPASS = `Tent_Frame`
+  + `Chair Tray` (stabilizing; promotion deferred by Dustin — "both have
+  issues to solve"). 6 XFAIL: Part_Holder, Filament_Feeder, Stock ×4.
+- **`f159575` output-value diff (verified):** ONLY `Tent_Frame` changed —
+  out 1,874,841.85 → **1,872,596.90 mm³** (−2,244.94, blunt-step excess
+  removed), rel vs GT −0.0749%, dev 1.7654 unchanged (outer-hub-corner
+  residual, intentional). All other 61 fixtures byte-identical volumes.
+- runs.csv: 696 rows, 0 dups. Tracker semantics: max_dev = max over ALL
   fidelity blocks (≠ Dustin's harness, which is final-block only — G1).
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
@@ -81,7 +86,9 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   spheroids (spheroid.py; football fine/medium exit 2→0) → `8cd52f7`
   Tent_Frame (tubular_joint.py; exit 4→0) → `dc797c5` Tent_Frame fillet
   refinement (dev 2.8890→1.7654) → `60c682f` Chair_Tray (tilted_features.py;
-  **exit 4→0**, dev 10.99→1.2338, −88.8%). Plus my `cf532d9` GUI
+  **exit 4→0**, dev 10.99→1.2338, −88.8%) → `f159575` Tent_Frame rolling-ball
+  tube-exit washout (out 1,874,841.85→**1,872,596.90 mm³**; only fixture whose
+  STEP output changed; dev 1.7654 unchanged). Plus my `cf532d9` GUI
   night-feedback + `a5e0fb4` Help-button removal.
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
