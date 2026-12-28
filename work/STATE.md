@@ -5,6 +5,20 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (Pure-analytic rolling-ball tube-exit fillet washout in tubular_joint.py — Tent_Frame_2-375_Cuts.stl):_
+(1) Diagnosis of remaining tube-exit fillet issue on `fixtures/stl/Tent_Frame_2-375_Cuts.stl` after `dc797c5`:
+- In `_build_gusset_fillets`, the `R = 42` gusset-to-tube fillet strips were extruded straight to `u0_f = 244.94 mm` and abruptly capped with a flat vertical planar wall (`~21.1 mm²`), leaving a `1.57–1.74 mm` blunt step across all **12 symmetric tube-exit transitions** (`3 arms × 2 gussets × 2 sides`, `|arm| in [195, 270]`).
+- Surface/normal inspection of all 568 transition triangles per washout showed they follow the exact closed-form rolling-ball canal surface (`R_fil = 42.0 mm`) tangent simultaneously to the `R_out = 33.0 mm` tube cylinder (`hypot(Q_u, Q_w) = 75.000 ± 0.042 mm`) and the big gusset torus (`R_big_f = r_big + H = 510.884 mm`, `H = 11.0 mm`, distance to spine `52.97 ± 0.04 mm`), washing smoothly down to `w = 0` at `|arm| = 264.56 mm` (`0.0165 mm` RMS / `0.0340 mm` max against exact spine).
+(2) Pure-analytic implementation in `tubular_joint.py` (`_make_torus_arc`, `_fit_3d_arc`, `_build_rolling_ball_washout_strip`), zero BSplines:
+- Parameterizes the closed-form rolling-ball spine `Q(theta)` uniformly by arc length and approximates it with **2 partial analytic tori** (`GeomAbs_Torus`, `R_min = R_fil = 42.0 mm`, `R_maj ≈ 72.0 mm` and `48.8 mm`) carved out of a pure-analytic washout block clipped by `gus_clip` and an inset big-torus exterior trim (with clean fallback to the prior cone-taper path).
+- Fuses all 12 straight strips before the 12 washout blocks and corner spheres to preserve watertight manifoldness (`0` bad edges).
+(3) Before/after on `fixtures/stl/Tent_Frame_2-375_Cuts.stl` (default CLI):
+- **All 12 tube-exit regions (`max(|x|,|y|,|z|) in [195, 270]`)**: `IN->OUT` max **`1.5713 -> 0.2137 mm` (`-86.4%`)** (`p99 1.3814 -> 0.1866 mm`, `>0.5mm: 1,606 -> 0`, `>1.0mm: 432 -> 0`); `OUT->IN` max **`1.7446 -> 0.8192 mm` (`-53.0%`)** (`p99 1.6113 -> 0.3761 mm`, `>0.5mm: 804 -> 75`, `>1.0mm: 300 -> 0`).
+- **Global fidelity samples `>0.5mm` (of 4,006)**: `in->out 582 -> 166`, `out->in 352 -> 43` (remaining are strictly on the 3 outer hub corners, unchanged at `1.6543 / 1.7654 mm`).
+- **Overall**: **exit 0 PASS**, 1 watertight manifold solid (`0` bad edges), exact Euler `-2 -> -2` (genus `2 -> 2`), **354 pure-analytic faces** (`173 CYLINDER, 113 PLANE, 63 TORUS, 5 SPHERE`, **0 BSplines**).
+- **Volume note**: exact B-Rep volume shifted from `1,874,841.85` (`-0.091%`) to `1,872,596.90 mm³` (`-0.210%`, vs STL `1,876,540.17 mm³`; `-2,244.94 mm³`, 100% inside `[195, 270]`). Removing the `+2,359 mm³` fake blunt-step excess brought tube-exit region volume error to `+35.1 mm³` (`+0.002%`), unmasking the pre-existing `-2,027 mm³` (`-0.108%`) outer-hub-corner deficit (which was intentionally left untouched per scope).
+(4) Verification: extended `tests/test_tent_frame_fixes.py` with strict 12-tube-exit regression assertions (`IN->OUT < 0.35 mm`, `0` verts `>0.5 mm`, `OUT->IN < 1.0 mm`, `0` verts `>1.0 mm`, `TORUS > 24`, `vol_err < 0.0025`); targeted pytest (`tests/test_tent_frame_fixes.py tests/test_revolved.py tests/test_chair_tray_fixes.py`): all passed (`exit 0`); CLI E2E `exit 0` on `Tent_Frame_2-375_Cuts.stl`, `cube_20__medium.stl`, `Angle_Bracket_Fillet_Hard.stl`, and `Chair Tray.stl`.
+
 _2026-12-28 (verification of `60c682f` Chair_Tray tilted-channel recovery +
 full overnight tier):_
 (1) Dustin's `60c682f` (`tilted_features.py` — tilted clamp channels, bay

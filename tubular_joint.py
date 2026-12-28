@@ -674,12 +674,254 @@ def _detect_gusset_fillet_radius(arms, gussets, O, cyls):
     return float(np.median(r_cands))
 
 
+def _make_torus_arc(center, axis, r_maj, r_min, q_pts, margin=0.10):
+    """Build a pure-analytic partial torus spanning the angular arc of q_pts."""
+    import cadquery as cq
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeTorus
+    from OCP.gp import gp_Ax2, gp_Pnt, gp_Dir
+
+    c = np.asarray(center, dtype=float)
+    ax = np.asarray(axis, dtype=float)
+    n_ax = float(np.linalg.norm(ax))
+    if n_ax < 1e-9 or r_maj <= r_min + 0.5:
+        return None
+    ax = ax / n_ax
+    v0 = q_pts[0] - c
+    v0 = v0 - float(np.dot(v0, ax)) * ax
+    n_v0 = float(np.linalg.norm(v0))
+    if n_v0 < 1e-9:
+        return None
+    e1 = v0 / n_v0
+    e2 = np.cross(ax, e1)
+    vecs = q_pts - c
+    angs = np.unwrap(np.arctan2(vecs @ e2, vecs @ e1))
+    a_min, a_max = float(angs.min()), float(angs.max())
+    if a_max < a_min:
+        a_min, a_max = a_max, a_min
+    a0 = a_min - float(margin)
+    sweep = min((a_max - a_min) + 2.0 * float(margin), 1.8 * np.pi)
+    if sweep <= 1e-4:
+        return None
+    e1_rot = np.cos(a0) * e1 + np.sin(a0) * e2
+    ax2 = gp_Ax2(
+        gp_Pnt(float(c[0]), float(c[1]), float(c[2])),
+        gp_Dir(float(ax[0]), float(ax[1]), float(ax[2])),
+        gp_Dir(float(e1_rot[0]), float(e1_rot[1]), float(e1_rot[2])),
+    )
+    return cq.Solid(BRepPrimAPI_MakeTorus(ax2, float(r_maj), float(r_min), float(sweep)).Shape())
+
+
+def _fit_3d_arc(q_seg):
+    """Fit a 3D circular arc (center, plane normal, radius) to spine points q_seg."""
+    qm = q_seg.mean(axis=0)
+    _, _, vt = np.linalg.svd(q_seg - qm, full_matrices=False)
+    u1, u2, ax = vt[0], vt[1], vt[2]
+    q2 = np.column_stack([(q_seg - qm) @ u1, (q_seg - qm) @ u2])
+    a_mat = np.column_stack([2.0 * q2[:, 0], 2.0 * q2[:, 1], np.ones(len(q2))])
+    b_vec = q2[:, 0] ** 2 + q2[:, 1] ** 2
+    sol, _, _, _ = np.linalg.lstsq(a_mat, b_vec, rcond=None)
+    c2 = sol[:2]
+    rad_sq = float(sol[2] + c2[0] ** 2 + c2[1] ** 2)
+    if rad_sq <= 0.0:
+        return None
+    r_maj = float(np.sqrt(rad_sq))
+    c3 = qm + c2[0] * u1 + c2[1] * u2
+    return c3, ax, r_maj
+
+
+def _build_rolling_ball_washout_strip(
+    O, arm_ax, arm_sign, gus_u_ax, gus_u_sign, w, gus_w_sign,
+    r_out, H, r_fil, cx, cy, r_big_f, L_arm, a1, gus_clip,
+):
+    """Build pure-analytic straight R_fil strip + 2-torus rolling-ball washout
+    where a full-round gusset exits onto a tube.
+
+    The exact rolling-ball spine Q(theta) between tube cylinder (R_out) and big
+    gusset torus (R_big_f, H) is parameterized by arc length and approximated by
+    two 3D circular arcs (two partial analytic tori of minor radius R_fil),
+    eliminating the flat vertical step where the fillet leaves the gusset.
+    Returns (strip_straight, wash_block) or None on fallback.
+    """
+    import cadquery as cq
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeTorus
+    from OCP.gp import gp_Ax2, gp_Pnt, gp_Dir
+
+    w_c = H + r_fil
+    u_c_sq = (r_out + r_fil) ** 2 - w_c ** 2
+    if u_c_sq <= 1.0:
+        return None
+    u_c = float(np.sqrt(u_c_sq))
+    t_tube = np.array([u_c, w_c]) * (r_out / (r_out + r_fil))
+    th0 = float(np.arctan2(w_c, u_c))
+
+    e_u = np.zeros(3); e_u[gus_u_ax] = gus_u_sign
+    e_t = np.zeros(3); e_t[arm_ax] = arm_sign
+    e_w = np.zeros(3); e_w[w] = gus_w_sign
+
+    c_t = cx if arm_ax == a1 else cy
+    c_u = cy if arm_ax == a1 else cx
+
+    # Quadratic clustering near th0 resolves the sqrt singularity smoothly
+    ts = np.linspace(0.0, 1.0, 1000)
+    thetas = th0 * (1.0 - ts ** 2)
+    u_q = (r_out + r_fil) * np.cos(thetas)
+    w_q = (r_out + r_fil) * np.sin(thetas)
+    r_xy = r_big_f - np.sqrt(np.maximum(0.0, (H + r_fil) ** 2 - w_q ** 2))
+    radicand = r_xy ** 2 - (c_u - u_q) ** 2
+    if float(radicand.min()) <= 1.0:
+        return None
+    t_q = c_t - np.sqrt(radicand)
+    t_start = float(t_q[0])
+    t_end = float(t_q[-1])
+    if not (1.0 < t_start < t_end < float(L_arm) - 1.0):
+        return None
+
+    q_dense = (
+        O[None, :]
+        + u_q[:, None] * e_u[None, :]
+        + t_q[:, None] * e_t[None, :]
+        + w_q[:, None] * e_w[None, :]
+    )
+    ds = np.linalg.norm(np.diff(q_dense, axis=0), axis=1)
+    s_arc = np.r_[0.0, np.cumsum(ds)]
+    if float(s_arc[-1]) < 5.0:
+        return None
+    s_uni = np.linspace(0.0, float(s_arc[-1]), 400)
+    q_uni = np.column_stack([np.interp(s_uni, s_arc, q_dense[:, k]) for k in range(3)])
+    t_uni = np.interp(s_uni, s_arc, t_q)
+    u_q_uni = np.interp(s_uni, s_arc, u_q)
+    w_q_uni = np.interp(s_uni, s_arc, w_q)
+    w_tube_uni = w_q_uni * (r_out / (r_out + r_fil))
+    w_gus_uni = w_q_uni * (H / (H + r_fil))
+
+    # Tangency curve P_gus(s) on the big gusset torus
+    d_xy = np.column_stack([u_q_uni - c_u, t_uni - c_t])
+    d_xy_n = np.maximum(np.linalg.norm(d_xy, axis=1, keepdims=True), 1e-9)
+    s_big = np.array([c_u, c_t]) + r_big_f * (d_xy / d_xy_n)
+    p_gus_u = s_big[:, 0] + (H / (H + r_fil)) * (u_q_uni - s_big[:, 0])
+    p_gus_t = s_big[:, 1] + (H / (H + r_fil)) * (t_uni - s_big[:, 1])
+    p_gus_rt = np.hypot(p_gus_u, w_gus_uni)
+    enter_mask = p_gus_rt <= r_out + 0.5
+    idx_enter = int(np.argmax(enter_mask)) if np.any(enter_mask) else (len(q_uni) - 1)
+    if idx_enter < 4:
+        return None
+
+    # 1. Straight R_fil fillet strip up to t_start + 0.5 (overlaps cleanly into washout)
+    ang1 = np.arctan2(H - w_c, 0.0)
+    ang2 = np.arctan2(t_tube[1] - w_c, t_tube[0] - u_c)
+    angm = 0.5 * (ang1 + ang2)
+    m_arc = np.array([u_c + r_fil * np.cos(angm), w_c + r_fil * np.sin(angm)])
+
+    y_actual = np.cross(e_t, e_u)
+    ys = 1.0 if float(np.dot(y_actual, e_w)) > 0 else -1.0
+    pln_t = cq.Plane(origin=tuple(float(x) for x in O), xDir=tuple(e_u), normal=tuple(e_t))
+    strip_straight = (
+        cq.Workplane(pln_t)
+        .moveTo(0.0, 0.0)
+        .lineTo(float(u_c), float(ys * H))
+        .threePointArc(
+            (float(m_arc[0]), float(ys * m_arc[1])),
+            (float(t_tube[0]), float(ys * t_tube[1])),
+        )
+        .lineTo(0.0, 0.0)
+        .close()
+        .extrude(t_start + 0.5)
+        .val()
+    )
+
+    # 2. Washout block from t_start to t_end (w >= w_lo avoids coplanar w=0 face with -w twin)
+    w_lo = 0.1
+    n_u = np.cross(e_t, e_w)
+    ext_sign = 1.0 if float(np.dot(n_u, e_u)) > 0 else -1.0
+    pln_tw = cq.Plane(origin=tuple(float(x) for x in O), xDir=tuple(e_t), normal=tuple(n_u))
+    k_q1 = len(q_uni) // 4
+    k_mid = len(q_uni) // 2
+    k_q3 = (3 * len(q_uni)) // 4
+    idx_end = int(np.searchsorted(-w_tube_uni, -(w_lo + 0.05)))
+    idx_end = min(max(idx_end, k_q3 + 1), len(q_uni) - 1)
+    wash_block = (
+        cq.Workplane(pln_tw)
+        .moveTo(float(t_start), w_lo)
+        .lineTo(float(t_uni[idx_end]), w_lo)
+        .threePointArc(
+            (float(t_uni[k_q3]), float(w_tube_uni[k_q3])),
+            (float(t_uni[k_mid]), float(w_tube_uni[k_mid])),
+        )
+        .threePointArc(
+            (float(t_uni[k_q1]), float(w_tube_uni[k_q1])),
+            (float(t_start), float(t_tube[1])),
+        )
+        .close()
+        .extrude(ext_sign * float(u_c))
+        .val()
+    ).intersect(gus_clip)
+
+    # Trim exterior corner below P_gus(s) outside the big gusset torus (inset 0.15 mm to
+    # avoid coincident torus faces when fusing with the rounded gusset).
+    c_big_3d = O + c_u * e_u + c_t * e_t
+    cyl_big = cq.Solid.makeCylinder(
+        float(r_big_f + 0.15), float(H + 1.0),
+        cq.Vector(*(c_big_3d - 1.0 * e_w)), cq.Vector(*e_w),
+    )
+    ax2_big = gp_Ax2(
+        gp_Pnt(float(c_big_3d[0]), float(c_big_3d[1]), float(c_big_3d[2])),
+        gp_Dir(float(e_w[0]), float(e_w[1]), float(e_w[2])),
+    )
+    big_torus = cq.Solid(BRepPrimAPI_MakeTorus(ax2_big, float(r_big_f + 0.15), float(H - 0.15)).Shape())
+    k_e_mid = idx_enter // 2
+    w_gus_mask = (
+        cq.Workplane(pln_tw)
+        .moveTo(float(t_start - 2.0), -1.0)
+        .lineTo(float(p_gus_t[idx_enter]), -1.0)
+        .lineTo(float(p_gus_t[idx_enter]), float(max(0.4, w_gus_uni[idx_enter] - 0.6)))
+        .threePointArc(
+            (float(p_gus_t[k_e_mid]), float(max(0.4, w_gus_uni[k_e_mid] - 1.4))),
+            (float(t_start - 2.0), float(max(0.5, H - 0.8))),
+        )
+        .close()
+        .extrude(ext_sign * float(u_c + 10.0))
+        .val()
+    )
+    gus_ext = cyl_big.cut(big_torus).intersect(w_gus_mask)
+    wash_block = wash_block.cut(gus_ext)
+
+    # Trim t_start entry with the straight R_fil cylinder so there is no step at t = t_start
+    c_r42_0 = O + u_c * e_u + (t_start - 5.0) * e_t + w_c * e_w
+    wash_block = wash_block.cut(
+        cq.Solid.makeCylinder(float(r_fil), 5.5, cq.Vector(*c_r42_0), cq.Vector(*e_t))
+    )
+
+    # Cut 2 partial analytic tori (minor radius R_fil) approximating Q(s)
+    splits = (0, len(q_uni) // 2, len(q_uni) - 1)
+    for i in range(2):
+        seg = q_uni[splits[i]:splits[i + 1] + 1]
+        fit = _fit_3d_arc(seg)
+        if fit is None:
+            return None
+        c_i, ax_i, r_i = fit
+        tor_i = _make_torus_arc(c_i, ax_i, r_i, r_fil, seg, margin=0.10)
+        if tor_i is None:
+            return None
+        wash_block = wash_block.cut(tor_i)
+
+    if (
+        not strip_straight.isValid()
+        or not wash_block.isValid()
+        or _count_non_analytic_faces(strip_straight) > 0
+        or _count_non_analytic_faces(wash_block) > 0
+    ):
+        return None
+    return strip_straight, wash_block
+
+
 def _build_gusset_fillets(arms, gussets, O, r_fil):
     """Build pure-analytic concave R_fil gusset-to-tube strips and corner spheres."""
     import cadquery as cq
 
     arm_by_axis = {a["axis"]: a for a in arms}
-    solids = []
+    straight_solids = []
+    washout_solids = []
+    corner_solids = []
 
     for gus in gussets:
         a1, s1 = gus["a1"], gus["s1"]
@@ -734,74 +976,107 @@ def _build_gusset_fillets(arms, gussets, O, r_fil):
             if gus_clip is None:
                 continue
 
-        # 4 fillet strips per gusset (2 arms x 2 sides of w)
-        xdir_g = np.zeros(3); xdir_g[a1] = s1
-        ydir_g = np.zeros(3); ydir_g[a2] = s2
-        arm_specs = (
-            (a1, s1, a2, s2, (u0_f, v_cen_f) if use_cone_taper else None, T_u if use_cone_taper else None),
-            (a2, s2, a1, s1, (v_cen_f, u0_f) if use_cone_taper else None, T_v if use_cone_taper else None),
-        )
-        for (arm_ax, arm_sign, gus_u_ax, gus_u_sign, c_end_2d, t_pt_2d) in arm_specs:
-            L_arm = arm_by_axis[arm_ax]["length"]
-            ext_len = min(float(L_arm), float(u0_f)) if use_cone_taper else float(L_arm)
-            for gus_w_sign in (-1, 1):
-                xdir = np.zeros(3); xdir[gus_u_ax] = gus_u_sign
-                ydir = np.zeros(3); ydir[w] = gus_w_sign
-                norm = np.zeros(3); norm[arm_ax] = arm_sign
-                y_actual = np.cross(norm, xdir)
-                ys = 1.0 if float(np.dot(y_actual, ydir)) > 0 else -1.0
-                pln = cq.Plane(origin=tuple(float(x) for x in O), xDir=tuple(xdir), normal=tuple(norm))
-                wp = (
-                    cq.Workplane(pln)
-                    .moveTo(0.0, 0.0)
-                    .lineTo(float(u_c), float(ys * H))
-                    .threePointArc(
-                        (float(m_arc[0]), float(ys * m_arc[1])),
-                        (float(t_tube[0]), float(ys * t_tube[1])),
-                    )
-                    .lineTo(0.0, 0.0)
-                    .close()
-                )
-                strip = wp.extrude(ext_len).val()
-                if use_cone_taper:
-                    w_ax = np.zeros(3); w_ax[w] = gus_w_sign
-                    h_cone = r_out + 3.0
-                    # Start cone at w = -1.0 (never coplanar with strip vertex at w = 0)
-                    c_big_0 = O + cx * xdir_g + cy * ydir_g - 1.0 * w_ax
-                    c_end_0 = O + c_end_2d[0] * xdir_g + c_end_2d[1] * ydir_g - 1.0 * w_ax
-                    cone_big = cq.Solid.makeCone(
-                        float(r_big_0), float(r_big_0 + slope * h_cone), float(h_cone),
-                        cq.Vector(*c_big_0), cq.Vector(*w_ax),
-                    )
-                    cone_end = cq.Solid.makeCone(
-                        float(r_end_0), float(r_end_0 + slope * h_cone), float(h_cone),
-                        cq.Vector(*c_end_0), cq.Vector(*w_ax),
-                    )
-                    t_arm = float(t_pt_2d[0] if arm_ax == a1 else t_pt_2d[1])
-                    box_span = max(float(L_arm), float(u0_f)) + 10.0
-
-                    def _arm_box(t_lo, t_hi):
-                        lo_b = O - np.array([box_span, box_span, box_span], dtype=float)
-                        hi_b = O + np.array([box_span, box_span, box_span], dtype=float)
-                        if arm_sign > 0:
-                            lo_b[arm_ax] = O[arm_ax] + t_lo
-                            hi_b[arm_ax] = O[arm_ax] + t_hi
-                        else:
-                            lo_b[arm_ax] = O[arm_ax] - t_hi
-                            hi_b[arm_ax] = O[arm_ax] - t_lo
-                        return cq.Solid.makeBox(
-                            float(hi_b[0] - lo_b[0]),
-                            float(hi_b[1] - lo_b[1]),
-                            float(hi_b[2] - lo_b[2]),
-                            cq.Vector(*lo_b),
+        # Try pure-analytic rolling-ball torus-arc washout for full-round gussets
+        # (replaces the truncated vertical end cap at the tube exit with a smooth
+        # 2-torus washout all the way to w = 0 on the tube).
+        washout_done = False
+        if gus["full_round"]:
+            gus_clip_full = _make_gusset_solid(gus, O, thickness_half=r_out, inset=0.0)
+            if gus_clip_full is not None:
+                cand_st = []
+                cand_wb = []
+                ok_all = True
+                for (arm_ax, arm_sign, gus_u_ax, gus_u_sign) in ((a1, s1, a2, s2), (a2, s2, a1, s1)):
+                    L_arm = arm_by_axis[arm_ax]["length"]
+                    for gus_w_sign in (-1, 1):
+                        res_w = _build_rolling_ball_washout_strip(
+                            O, arm_ax, arm_sign, gus_u_ax, gus_u_sign, w, gus_w_sign,
+                            r_out, H, r_fil, cx, cy, r_big + H, L_arm, a1, gus_clip_full,
                         )
+                        if res_w is None:
+                            ok_all = False
+                            break
+                        st_s, wb_s = res_w
+                        if st_s.Volume() > 1.0:
+                            cand_st.append(st_s)
+                        if wb_s.Volume() > 1.0:
+                            cand_wb.append(wb_s)
+                    if not ok_all:
+                        break
+                if ok_all and cand_st and cand_wb:
+                    straight_solids.extend(cand_st)
+                    washout_solids.extend(cand_wb)
+                    washout_done = True
 
-                    strip = strip.cut(cone_big.intersect(_arm_box(0.0, t_arm)))
-                    strip = strip.cut(cone_end.intersect(_arm_box(t_arm, u0_f + 5.0)))
-                else:
-                    strip = strip.intersect(gus_clip)
-                if strip.Volume() > 1.0:
-                    solids.append(strip)
+        # Fallback: 4 fillet strips per gusset (cone-taper or gus_clip)
+        if not washout_done:
+            xdir_g = np.zeros(3); xdir_g[a1] = s1
+            ydir_g = np.zeros(3); ydir_g[a2] = s2
+            arm_specs = (
+                (a1, s1, a2, s2, (u0_f, v_cen_f) if use_cone_taper else None, T_u if use_cone_taper else None),
+                (a2, s2, a1, s1, (v_cen_f, u0_f) if use_cone_taper else None, T_v if use_cone_taper else None),
+            )
+            for (arm_ax, arm_sign, gus_u_ax, gus_u_sign, c_end_2d, t_pt_2d) in arm_specs:
+                L_arm = arm_by_axis[arm_ax]["length"]
+                ext_len = min(float(L_arm), float(u0_f)) if use_cone_taper else float(L_arm)
+                for gus_w_sign in (-1, 1):
+                    xdir = np.zeros(3); xdir[gus_u_ax] = gus_u_sign
+                    ydir = np.zeros(3); ydir[w] = gus_w_sign
+                    norm = np.zeros(3); norm[arm_ax] = arm_sign
+                    y_actual = np.cross(norm, xdir)
+                    ys = 1.0 if float(np.dot(y_actual, ydir)) > 0 else -1.0
+                    pln = cq.Plane(origin=tuple(float(x) for x in O), xDir=tuple(xdir), normal=tuple(norm))
+                    wp = (
+                        cq.Workplane(pln)
+                        .moveTo(0.0, 0.0)
+                        .lineTo(float(u_c), float(ys * H))
+                        .threePointArc(
+                            (float(m_arc[0]), float(ys * m_arc[1])),
+                            (float(t_tube[0]), float(ys * t_tube[1])),
+                        )
+                        .lineTo(0.0, 0.0)
+                        .close()
+                    )
+                    strip = wp.extrude(ext_len).val()
+                    if use_cone_taper:
+                        w_ax = np.zeros(3); w_ax[w] = gus_w_sign
+                        h_cone = r_out + 3.0
+                        # Start cone at w = -1.0 (never coplanar with strip vertex at w = 0)
+                        c_big_0 = O + cx * xdir_g + cy * ydir_g - 1.0 * w_ax
+                        c_end_0 = O + c_end_2d[0] * xdir_g + c_end_2d[1] * ydir_g - 1.0 * w_ax
+                        cone_big = cq.Solid.makeCone(
+                            float(r_big_0), float(r_big_0 + slope * h_cone), float(h_cone),
+                            cq.Vector(*c_big_0), cq.Vector(*w_ax),
+                        )
+                        cone_end = cq.Solid.makeCone(
+                            float(r_end_0), float(r_end_0 + slope * h_cone), float(h_cone),
+                            cq.Vector(*c_end_0), cq.Vector(*w_ax),
+                        )
+                        t_arm = float(t_pt_2d[0] if arm_ax == a1 else t_pt_2d[1])
+                        box_span = max(float(L_arm), float(u0_f)) + 10.0
+
+                        def _arm_box(t_lo, t_hi):
+                            lo_b = O - np.array([box_span, box_span, box_span], dtype=float)
+                            hi_b = O + np.array([box_span, box_span, box_span], dtype=float)
+                            if arm_sign > 0:
+                                lo_b[arm_ax] = O[arm_ax] + t_lo
+                                hi_b[arm_ax] = O[arm_ax] + t_hi
+                            else:
+                                lo_b[arm_ax] = O[arm_ax] - t_hi
+                                hi_b[arm_ax] = O[arm_ax] - t_lo
+                            return cq.Solid.makeBox(
+                                float(hi_b[0] - lo_b[0]),
+                                float(hi_b[1] - lo_b[1]),
+                                float(hi_b[2] - lo_b[2]),
+                                cq.Vector(*lo_b),
+                            )
+
+                        strip = strip.cut(cone_big.intersect(_arm_box(0.0, t_arm)))
+                        strip = strip.cut(cone_end.intersect(_arm_box(t_arm, u0_f + 5.0)))
+                    else:
+                        strip = strip.intersect(gus_clip)
+                    if strip.Volume() > 1.0:
+                        straight_solids.append(strip)
 
         # Outer corner concave sphere fillet on the non-arm side of w (or both if 2-way elbow).
         # Cap with a convex sphere passing through (0, 0, R_out) and analytically tangent to
@@ -841,7 +1116,7 @@ def _build_gusset_fillets(arms, gussets, O, r_fil):
                 )
                 oc = box_s.intersect(cyl_clip).cut(_make_full_sphere(r_fil, sph_c))
             if oc.Volume() > 1.0:
-                solids.append(oc)
+                corner_solids.append(oc)
 
     # Inner 3-way corner concave sphere fillet when 3 orthogonal arms + 3 gussets meet
     if len(arm_by_axis) == 3 and len(gussets) == 3:
@@ -859,9 +1134,9 @@ def _build_gusset_fillets(arms, gussets, O, r_fil):
         inner_box = cq.Solid.makeBox(float(u_c), float(u_c), float(u_c), cq.Vector(*lo))
         ic = inner_box.cut(_make_full_sphere(r_fil, c_in))
         if ic.Volume() > 1.0:
-            solids.append(ic)
+            corner_solids.append(ic)
 
-    return solids
+    return straight_solids + washout_solids + corner_solids
 
 
 def recover_component(T, cyls=None, spheres=None, tori=None):

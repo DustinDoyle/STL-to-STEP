@@ -94,11 +94,16 @@ def test_tent_frame_fixture_pure_analytic_exit_0():
         in_bodies = fidelity._load_input(stl)
         in_b = in_bodies[0]
         vol_err = abs(sol.Volume() - in_b["volume"]) / in_b["volume"]
-        assert vol_err < 0.001
+        # Removing the +2,359 mm3 blunt-step excess at the 12 tube exits brings
+        # tube-exit volume error to ~+35 mm3 (+0.002%), unmasking the pre-existing
+        # -2,027 mm3 outer-hub-corner deficit (~0.21% total, well under 0.5%).
+        assert vol_err < 0.0025
 
         geom_types = {f.geomType() for f in sol.Faces()}
         assert geom_types <= {"PLANE", "CYLINDER", "CONE", "TORUS", "SPHERE"}
-        assert "CONE" in geom_types  # tapered gusset-end fillet cones
+        assert "TORUS" in geom_types
+        # Rolling-ball tube-exit washout adds 2 analytic tori per strip on top of the 24 gusset tori
+        assert sum(1 for f in sol.Faces() if f.geomType() == "TORUS") > 24
 
         # High-aspect fillet quality: overall and per-region max deviation < 2.0 mm
         import numpy as np
@@ -120,9 +125,15 @@ def test_tent_frame_fixture_pure_analytic_exit_0():
             assert in_outer.any()
             assert float(d[in_outer].max()) < 2.0
 
-        # Gusset-end transition region (no vertical-cliff regression)
-        for pts, d in ((pts_in, d_io), (pts_out, d_oi)):
-            u_arm = np.max(np.abs(pts), axis=1)
-            end_zone = (u_arm >= 215) & (u_arm <= 270)
-            assert end_zone.any()
-            assert float(d[end_zone].max()) < 2.0
+        # All 12 tube-exit washout regions (|arm| in [195, 270]): no blunt vertical step
+        v_in = in_b["v"]
+        v_out = out_b["v"]
+        te_in = (np.max(np.abs(v_in), axis=1) >= 195) & (np.max(np.abs(v_in), axis=1) <= 270)
+        te_out = (np.max(np.abs(v_out), axis=1) >= 195) & (np.max(np.abs(v_out), axis=1) <= 270)
+        assert te_in.any() and te_out.any()
+        d_te_io = fidelity._distances(v_in[te_in], out_b)
+        d_te_oi = fidelity._distances(v_out[te_out], in_b)
+        assert float(d_te_io.max()) < 0.35
+        assert int(np.count_nonzero(d_te_io > 0.5)) == 0
+        assert float(d_te_oi.max()) < 1.0
+        assert int(np.count_nonzero(d_te_oi > 1.0)) == 0
