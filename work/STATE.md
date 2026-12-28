@@ -27,6 +27,8 @@ Tent_Frame 35.46M mm³ (18.9× GT), Filament_Feeder/Part_Holder exit 4.
 (6) `work/TODO_ANALYSIS_20261228.md` created — solution ideas per
 Dustin todo-list item (no TODO file / GitHub issues / projects / gists
 exist; the ledgers STATE §7 + FILLETS §4 + GUI §Future ARE the list).
+(7) Dustin's `8a2fb30` medium tier VERIFIED on first real run:
+`run_local_tests.py --tier medium` → **231 PASS, 0 FAIL, exit 0**.
 
 _2026-12-28 (local multi-tier test harness):_
 Added `run_local_tests.py` and `local_test_tiers.json`; see README.md
