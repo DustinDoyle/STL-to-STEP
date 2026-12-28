@@ -26,7 +26,13 @@ gained an "apply this action to all remaining conflicts in this batch"
 checkbox (default off = unchanged per-file prompting) and — per Dustin's
 follow-up — a "New name:" text field prefilled with the conflict's stem
 (no extension) for manual output renaming; leaving it untouched keeps
-the old auto-increment behavior. Both verified on the live Tk display._
+the old auto-increment behavior. Both verified on the live Tk display.
+(3) Per Dustin, the batch table's "Output / Error Snippet" note column now
+explains non-zero exit codes in plain English (tool-aware: main.py
+1=error / 2=declined / 3=usage / 4=fidelity-gate; convert_3mf 1=error /
+2=strict-watertight-or-argparse; negative = spawn failure/signal; unknown
+codes get a generic fallback), followed by the raw stderr snippet when
+present — no tooltip needed since the column itself explains the error._
 
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
@@ -196,6 +202,18 @@ source to run deviation checks — JSONs are not valid across source edits.
   volumes in `fixtures/manifest.json` (`shapes` + `stl_exports` sections).
 
 ## 6. Current status (verified)
+
+- 2026-12-28: GUI batch table "Output / Error Snippet" note column now
+  carries a plain-English explanation of every non-zero exit code
+  (stl_to_step_gui.py: _MAIN_PY_EXIT_HELP / _CONVERT_3MF_EXIT_HELP +
+  explain_exit_code(code, template); the command template selects the
+  tool-specific table). main.py: 1=generic error, 2=input DECLINED
+  (3MF without triangles; no output written), 3=usage, 4=fidelity-gate
+  failure. convert_3mf.py: 1=generic error, 2=strict-watertight failure
+  (argparse also exits 2). Negative codes (spawn failure/signal) and
+  unknown codes get clear fallbacks; exit 0 keeps showing the output
+  filename. Verified: 11-case unit check of explain_exit_code + the 5
+  batch smoke scenarios + 3-phase real-dialog drive still green.
 
 - 2026-12-27: Closed cavities inside non-revolved bodies are now reconstructed
   by cavities.py. main.py tries this only after the normal pipeline declines,

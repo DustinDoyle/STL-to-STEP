@@ -32,6 +32,47 @@ def unique_output_path(dest_dir: Path, stem: str, suffix: str = ".step") -> Path
     return candidate
 
 
+# Plain-English explanations of the conversion tools' exit codes, shown in
+# the batch table's "Output / Error Snippet" column (Dustin 2026-12-28:
+# the column itself should explain the error type — no tooltip needed).
+# Exit-code semantics are tool-specific, so the command template picks the
+# table: main.py uses 1=error, 2=declined, 3=usage, 4=fidelity-gate;
+# convert_3mf.py uses 1=error, 2=strict-watertight failure (argparse also
+# exits 2 on bad flags).
+_MAIN_PY_EXIT_HELP = {
+    1: "conversion failed (generic error)",
+    2: ("input DECLINED — the 3MF carries no triangles "
+        "(nothing to convert); no output was written"),
+    3: "usage error — bad arguments (input path/extension or command template)",
+    4: ("fidelity gate failure — the reconstructed STEP did not match the "
+        "input within tolerance (volume/topology/deviation)"),
+}
+_CONVERT_3MF_EXIT_HELP = {
+    1: "conversion failed (generic error)",
+    2: ("rejected — strict watertight check failed (a part is not "
+        "watertight), or bad CLI arguments (argparse also uses exit 2)"),
+}
+
+
+def explain_exit_code(code, template):
+    """Plain-English explanation of a non-zero exit code, or None when the
+    code is 0/None (nothing to explain).  `template` is the GUI's command
+    template string; it selects the tool-specific code table."""
+    if not code:
+        return None
+    if "convert_3mf" in (template or "").lower():
+        table = _CONVERT_3MF_EXIT_HELP
+    else:
+        table = _MAIN_PY_EXIT_HELP
+    expl = table.get(code)
+    if expl is None:
+        if code < 0:
+            return ("the conversion command could not be started, "
+                    "or was terminated (exception/signal)")
+        expl = f"conversion command failed (exit code {code})"
+    return f"Exit {code}: {expl}"
+
+
 # -----------------------------------------------------------------------------
 # WSL / pasted-path intake helpers
 #
@@ -753,7 +794,17 @@ class STLToSTEPGui:
                 "stderr_snippet": stderr_snippet,
             })
 
-            note = out_path.name if status == "OK" else stderr_snippet
+            if status == "OK":
+                note = out_path.name
+            else:
+                # Plain-English explanation of the exit code in the note
+                # column itself (Dustin 2026-12-28), followed by the raw
+                # stderr snippet when there is one.
+                expl = explain_exit_code(exit_code, self.cmd_var.get())
+                if expl is None:  # e.g. exit 0 but the batch was cancelled
+                    expl = f"conversion command ended (exit code {exit_code})"
+                note = (expl if not stderr_snippet
+                        else f"{expl}  |  stderr: {stderr_snippet}")
             self._update_row(
                 iid,
                 status,
