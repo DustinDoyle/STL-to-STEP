@@ -94,6 +94,19 @@ routing fix alone will NOT make this family exit 0 — a general-span fillet
 tool is now real-shape requirement (handoff §9). Pipeline code untouched;
 Grok Bot owns the fix per Dustin._
 
+_2026-12-27 (night, final): Dustin pushed 20415ac (arbitrary-span convex
+fillet tools + 2D profile arc baking + fidelity-gated assemble fallback) —
+the general-span requirement from handoff §9 is now REAL CODE. Verified
+post-rebase at b39487f: Very_Easy E2E **exit 0** (volume 107897.0106,
+fidelity PASS, 1 solid, +0.003% vs Dustin's 1.079e5 ground truth);
+Easy/Medium/Hard still exit 4 (Grok Bot continues; his STATE.md entry
+attributes Easy/Medium to protruding inner ribs / conical-chamfer sphere
+misfit and Hard to missed rib fillets). pytest 86/86 (incl. Dustin's 7 new
+test_extruded_profile.py); harness user_stl pins 4/4 OK. My manifest/harness
+docs commit rebased cleanly (b39487f on 20415ac); manifest user_stl note
+updated to record Very_Easy exit 0; make_fixtures.py now preserves ALL
+foreign top-level manifest sections on regeneration._
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,
@@ -106,7 +119,10 @@ matrix 75 OK / 0 FAIL, pytest 34/34. make_fixtures regen "drift" RESOLVED:
 header FILE_NAME write-timestamp only, geometry byte-identical (§7 #19).
 Pulled Dustin's GUI commits 4af2c58 (DnD removed "for now"), 7aee3c8,
 7712136, 256cd0a, ed294f8 (window visibility/placement/persistence —
-his active iteration, pull before GUI work). All pushed; local == origin.)_
+his active iteration, pull before GUI work). All pushed; local == origin.
+**FINAL (night): pulled Dustin's 20415ac — Very_Easy E2E exit 0, volume
+107,897.0106 (+0.003% vs ground truth); Easy/Medium/Hard exit 4 (Grok
+Bot continues); pytest 86/86; harness 79 OK / 0 FAIL.**_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial

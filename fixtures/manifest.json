@@ -3550,7 +3550,7 @@
      "e2e_ratio": 0.1483
     }
    },
-   "pipeline_status_20261227": "All four E2E exit 4 (additive-only contract; ratios 0.109-0.148). Hinge detects 2x 135.0-deg-span cylinder patches in EVERY file \u2014 genuine geometry, not cluster artifacts (span = 180 - dihedral, so 45-deg miter edges); assemble.py's 90-deg span guard blocks option B for the whole family (Hard E2E: rotated fallback fired -> ValueError span 135 -> skipped). Medium shows 2x 67.5 (= 135/2, suspected fragmentation); Hard shows 1x 111.4. E2E prims detect tori on Medium (2) and Hard (6) \u2014 first real torus case (FILLETS.md \u00a74 Q3). See work/HANDOFF_filleted_box_fidelity_exit4_20261227.md \u00a79."
+   "pipeline_status_20261227": "UPDATE 2026-12-28 (Dustin 20415ac): arbitrary-span fillet tool landed; Very_Easy now E2E exit 0 (volume 107897.0106, fidelity PASS, +0.003% vs ground truth). Easy/Medium/Hard still exit 4 (Grok Bot working; see handoff \u00a79). Original measurement at fa6a7de: all four E2E exit 4, additive ratios 0.109-0.148. Hinge detects 2x 135.0-deg-span cylinder patches in EVERY file \u2014 genuine geometry, not cluster artifacts (span = 180 - dihedral, so 45-deg miter edges); assemble.py's 90-deg span guard blocks option B for the whole family (Hard E2E: rotated fallback fired -> ValueError span 135 -> skipped). Medium shows 2x 67.5 (= 135/2, suspected fragmentation); Hard shows 1x 111.4. E2E prims detect tori on Medium (2) and Hard (6) \u2014 first real torus case (FILLETS.md \u00a74 Q3). See work/HANDOFF_filleted_box_fidelity_exit4_20261227.md \u00a79."
   }
  }
 }

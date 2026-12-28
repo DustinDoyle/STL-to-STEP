@@ -254,6 +254,12 @@ decision changed scope) and commit. Never stage
 
 ## 9. Addendum (2026-12-27 night): real user shapes hit the same span guard
 
+**STATUS UPDATE (2026-12-28): Dustin's 20415ac implements the
+general-span convex fillet tool + fidelity-gated assemble fallback.
+Very_Easy now E2E exit 0 (verified: 107,897.0106 mm³, +0.003%).
+Easy/Medium/Hard still exit 4 — items 1-4 below remain the open
+requirements for those three (Grok Bot continues per Dustin).**
+
 Dustin delivered the first REAL user-shape family:
 `fixtures/stl/Angle_Bracket_Fillet_{Very_Easy,Easy,Medium,Hard}.stl`
 (committed fa6a7de; ground-truth volumes in `fixtures/manifest.json` →
