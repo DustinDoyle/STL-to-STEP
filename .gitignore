@@ -31,8 +31,3 @@ inbox/
 # start swallowing *.md.
 !*.md
 
-# Derived .3mf export of the tracked tetris_T fixture shape (Grok-era
-# artifact, appeared 2026-12-27 03:27; md5 9c54877f548083892c37b30f0c592d42
-# recorded in work/STATE.md). Deliberately untracked — never git-add
-# (policy: HANDOFF_20261227_evening.md §4, confirmed by Dustin 2026-12-27).
-fixtures/3mf/tetris_T__fine.3mf

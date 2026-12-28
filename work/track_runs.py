@@ -71,8 +71,9 @@ def _sets():
     tetris = [p for p in tetris if os.path.exists(p)]
     # fixtures/3mf/tetris_T__fine.3mf EXCLUDED per Dustin 2026-12-28:
     # "misnamed collection of files" -- not a single tetris_T body, so the
-    # tetris_T GT (32000 mm^3) does not apply.  Ignored, left on disk
-    # (gitignored); do not re-add to any test plan.
+    # tetris_T GT (32000 mm^3) does not apply.  Dustin then deleted the
+    # file from disk and removed its .gitignore rule; do not re-add to any
+    # test plan.
     # Dustin user STL families: resolve each manifest file entry from
     # inbox/ first, then fixtures/stl/ (files landed in both places).
     funnel = []
