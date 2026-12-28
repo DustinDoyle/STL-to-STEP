@@ -1,0 +1,784 @@
+"""Analytic multi-slab section-contour recovery for prismatic / stepped bodies.
+
+Given a single connected component triangle array T (shape (N, 3, 3)),
+slices the mesh perpendicular to a principal axis at its dominant planar
+levels (with bounded 1-level adaptive subdivision where the cross-section area
+changes markedly), fits each closed 2D cross-section loop strictly to analytic
+line segments and circular arcs (0 BSplines), extrudes and fuses the slabs,
+and optionally cuts detected conical features (e.g. countersinks).
+
+All work is performed in component-local coordinates shifted by the bounding
+box minimum so parts far from the world origin do not suffer float precision
+loss, then translated back to world coordinates.
+"""
+
+import collections
+import numpy as np
+
+
+def _poly_area_2d(p):
+    p = np.asarray(p, dtype=float)
+    return 0.5 * float(
+        np.dot(p[:, 0], np.roll(p[:, 1], -1))
+        - np.dot(p[:, 1], np.roll(p[:, 0], -1))
+    )
+
+
+def _point_in_poly_2d(pt, poly):
+    x, y = float(pt[0]), float(pt[1])
+    a = poly
+    b = np.roll(poly, -1, axis=0)
+    cond = (a[:, 1] > y) != (b[:, 1] > y)
+    aa = a[cond]
+    bb = b[cond]
+    if not len(aa):
+        return False
+    xx = aa[:, 0] + (y - aa[:, 1]) * (bb[:, 0] - aa[:, 0]) / (bb[:, 1] - aa[:, 1])
+    return bool(np.count_nonzero(x < xx) % 2)
+
+
+def _mesh_from_triangles(T):
+    """Deduplicate vertices of triangle array T (N,3,3) -> local body dict."""
+    T = np.asarray(T, dtype=float)
+    origin = T.reshape(-1, 3).min(axis=0).copy()
+    Tloc = T - origin
+    pts = Tloc.reshape(-1, 3)
+    keys = np.round(pts * 1e5).astype(np.int64)
+    _, first, inv = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    v = pts[first]
+    f = inv.reshape(-1, 3)
+    deg = (f[:, 0] == f[:, 1]) | (f[:, 1] == f[:, 2]) | (f[:, 2] == f[:, 0])
+    if np.any(deg):
+        f = f[~deg]
+    lo = v.min(axis=0)
+    hi = v.max(axis=0)
+    tri = v[f]
+    vol = abs(float(
+        np.einsum("ij,ij->i", tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum()
+    ) / 6.0)
+    e01 = np.sort(f[:, [0, 1]], axis=1)
+    e12 = np.sort(f[:, [1, 2]], axis=1)
+    e20 = np.sort(f[:, [2, 0]], axis=1)
+    edges = np.vstack([e01, e12, e20])
+    n_edges = len(np.unique(edges, axis=0))
+    euler = int(len(v) - n_edges + len(f))
+    return {
+        "v": v,
+        "f": f,
+        "lo": lo,
+        "hi": hi,
+        "volume": vol,
+        "euler": euler,
+        "origin": origin,
+        "diag": float(np.linalg.norm(hi - lo)),
+    }
+
+
+def _face_normals_areas(body):
+    tri = body["v"][body["f"]]
+    cr = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    ln = np.linalg.norm(cr, axis=1)
+    N = cr / np.maximum(ln[:, None], 1e-30)
+    return tri, N, 0.5 * ln
+
+
+def _slice_sections(body, axis, level):
+    """Slice local mesh at coord[axis] == level -> list of closed 2D loops."""
+    v = body["v"]
+    f = body["f"]
+    dims = [d for d in range(3) if d != axis]
+    z = v[:, axis] - level
+    eps = 1e-7
+    z = np.where(np.abs(z) < eps, eps, z)
+    above = z > 0
+    fa = above[f]
+    cross = np.any(fa, axis=1) & ~np.all(fa, axis=1)
+    fs = f[cross]
+    if not len(fs):
+        return []
+    adj = collections.defaultdict(list)
+    pts = {}
+    for tri in fs.tolist():
+        keys = []
+        for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+            if above[a] != above[b]:
+                k = (a, b) if a < b else (b, a)
+                if k not in pts:
+                    t = z[a] / (z[a] - z[b])
+                    pts[k] = (v[a] + t * (v[b] - v[a]))[dims]
+                keys.append(k)
+        if len(keys) == 2:
+            a, b = keys
+            adj[a].append(b)
+            adj[b].append(a)
+    loops = []
+    seen = set()
+    for st in adj:
+        if st in seen:
+            continue
+        ring = []
+        cur = st
+        prev = None
+        closed = False
+        while cur not in seen:
+            seen.add(cur)
+            ring.append(pts[cur])
+            ns = adj[cur]
+            if len(ns) != 2:
+                break
+            nxt = ns[0] if ns[0] != prev else ns[1]
+            prev, cur = cur, nxt
+            if cur == st:
+                closed = True
+                break
+        if closed and len(ring) >= 3:
+            p = np.asarray(ring, dtype=float)
+            keep = np.linalg.norm(p - np.roll(p, 1, axis=0), axis=1) > 1e-6
+            p = p[keep]
+            if len(p) >= 3 and abs(_poly_area_2d(p)) > 1e-5:
+                loops.append(p)
+    loops.sort(key=lambda p: -abs(_poly_area_2d(p)))
+    return loops
+
+
+def _section_net_area(body, axis, level):
+    loops = _slice_sections(body, axis, level)
+    if not loops:
+        return 0.0, 0
+    depths = [
+        sum(_point_in_poly_2d(p[0], q) for q in loops[:i])
+        for i, p in enumerate(loops)
+    ]
+    net = sum(
+        abs(_poly_area_2d(p)) if depths[i] % 2 == 0 else -abs(_poly_area_2d(p))
+        for i, p in enumerate(loops)
+    )
+    n_holes = sum(1 for d in depths if d % 2 == 1)
+    return net, n_holes
+
+
+def _fit_circle_2d(p):
+    p = np.asarray(p, dtype=float)
+    if len(p) < 3:
+        return None
+    mu = p.mean(axis=0)
+    q = p - mu
+    A = np.column_stack([2.0 * q, np.ones(len(q))])
+    b = np.sum(q * q, axis=1)
+    try:
+        sol, _, rank, _ = np.linalg.lstsq(A, b, rcond=None)
+    except np.linalg.LinAlgError:
+        return None
+    if rank < 3:
+        return None
+    c = sol[:2]
+    r2 = float(sol[2] + np.dot(c, c))
+    if r2 <= 0.0:
+        return None
+    r = float(np.sqrt(r2))
+    c = c + mu
+    err = float(np.max(np.abs(np.linalg.norm(p - c, axis=1) - r)))
+    return c, r, err
+
+
+def _fit_line_2d(p):
+    mu = p.mean(axis=0)
+    _, _, vt = np.linalg.svd(p - mu, full_matrices=False)
+    d = vt[0]
+    if float(np.dot(p[-1] - p[0], d)) < 0.0:
+        d = -d
+    n = np.array([-d[1], d[0]])
+    return mu, d, float(np.max(np.abs((p - mu) @ n)))
+
+
+def _arc_ok(p, tol):
+    fit = _fit_circle_2d(p)
+    if fit is None:
+        return None
+    c, r, err = fit
+    if err > tol:
+        return None
+    length = float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
+    if r > max(1000.0, 20.0 * length) or r < tol * 2.0:
+        return None
+    ang = np.unwrap(np.arctan2(p[:, 1] - c[1], p[:, 0] - c[0]))
+    da = np.diff(ang)
+    span = float(ang[-1] - ang[0])
+    if abs(span) < np.radians(25.0) or abs(span) > np.radians(350.0):
+        return None
+    if float(np.sum(np.abs(da))) > abs(span) + np.radians(25.0):
+        return None
+    chord = p[-1] - p[0]
+    cl = float(np.linalg.norm(chord))
+    if cl > 1e-9:
+        n = np.array([-chord[1], chord[0]]) / cl
+        if float(np.max(np.abs((p - p[0]) @ n))) < tol * 1.5:
+            return None
+    return fit
+
+
+def _segment_contour(p, tol):
+    """Minimum-segment decomposition of a closed 2D contour into lines and arcs."""
+    p = np.asarray(p, dtype=float)
+    fit = _fit_circle_2d(p)
+    if len(p) >= 8 and fit is not None and fit[2] <= tol:
+        return [("circle", fit[0], fit[1])]
+    n = len(p)
+    prev = p - np.roll(p, 1, axis=0)
+    nxt = np.roll(p, -1, axis=0) - p
+    turns = np.abs(
+        np.arctan2(
+            prev[:, 0] * nxt[:, 1] - prev[:, 1] * nxt[:, 0],
+            np.sum(prev * nxt, axis=1),
+        )
+    )
+    start = int(np.argmax(turns))
+    p = np.roll(p, -start, axis=0)
+    q = np.vstack([p, p[:1]])
+
+    cost = np.full(n + 1, np.inf)
+    cost[0] = 0.0
+    back = [None] * (n + 1)
+    for i in range(n):
+        if not np.isfinite(cost[i]):
+            continue
+        line_alive = True
+        arc_alive = True
+        line_fail = 0
+        arc_fail = 0
+        for j in range(i + 1, n + 1):
+            s = q[i : j + 1]
+            if j == i + 1:
+                typ = "line"
+                penalty = 1.0
+            else:
+                isline = False
+                if line_alive:
+                    d = q[j] - q[i]
+                    ln = float(np.linalg.norm(d))
+                    if ln > 1e-10:
+                        dist = np.abs(
+                            (s[:, 0] - q[i, 0]) * d[1]
+                            - (s[:, 1] - q[i, 1]) * d[0]
+                        ) / ln
+                        md = float(np.max(dist))
+                        if md <= tol:
+                            isline = True
+                        elif md <= 2.0 * tol:
+                            isline = _fit_line_2d(s)[2] <= tol
+                    if isline:
+                        line_fail = 0
+                    else:
+                        line_fail += 1
+                        if line_fail >= 2:
+                            line_alive = False
+                if isline:
+                    typ = "line"
+                    penalty = 1.0
+                else:
+                    typ = None
+                    if arc_alive and (j - i) >= 3:
+                        if _arc_ok(s, tol) is not None:
+                            typ = "arc"
+                            penalty = 1.15
+                            arc_fail = 0
+                        else:
+                            arc_fail += 1
+                            if (j - i) > 5 and arc_fail >= 3:
+                                arc_alive = False
+            if typ is not None:
+                c = cost[i] + penalty
+                if c < cost[j] - 1e-9:
+                    cost[j] = c
+                    back[j] = (typ, i)
+            if not line_alive and not arc_alive:
+                break
+    segs = []
+    j = n
+    while j > 0:
+        typ, i = back[j]
+        segs.append((typ, i, j))
+        j = i
+    segs.reverse()
+    return q, segs
+
+
+def _project_pt(pt, seg):
+    if seg["type"] == "line":
+        return seg["c"] + float(np.dot(pt - seg["c"], seg["d"])) * seg["d"]
+    c = seg["c"]
+    v = pt - c
+    ln = float(np.linalg.norm(v))
+    if ln < 1e-12:
+        return pt
+    return c + seg["r"] * v / ln
+
+
+def _seg_intersections(a, b):
+    if a["type"] == "arc" and b["type"] == "line":
+        a, b = b, a
+    if a["type"] == "line" and b["type"] == "line":
+        M = np.column_stack([a["d"], -b["d"]])
+        if abs(float(np.linalg.det(M))) < 1e-6:
+            return []
+        t = np.linalg.solve(M, b["c"] - a["c"])
+        return [a["c"] + t[0] * a["d"]]
+    if a["type"] == "line" and b["type"] == "arc":
+        d = a["d"]
+        v = a["c"] - b["c"]
+        bb = 2.0 * float(np.dot(v, d))
+        cc = float(np.dot(v, v)) - b["r"] ** 2
+        disc = bb * bb - 4.0 * cc
+        if disc < 0.0:
+            return []
+        sq = float(np.sqrt(disc))
+        return [a["c"] + (-bb + s * sq) * 0.5 * d for s in (-1.0, 1.0)]
+    d = b["c"] - a["c"]
+    dist = float(np.linalg.norm(d))
+    if dist < 1e-9:
+        return []
+    x = (a["r"] ** 2 - b["r"] ** 2 + dist ** 2) / (2.0 * dist)
+    h2 = a["r"] ** 2 - x * x
+    if h2 < 0.0:
+        return []
+    e = d / dist
+    mid = a["c"] + x * e
+    n = np.array([-e[1], e[0]])
+    h = float(np.sqrt(h2))
+    return [mid + s * h * n for s in (-1.0, 1.0)]
+
+
+def _make_wire(p, axis, level, tol=0.04):
+    import cadquery as cq
+
+    dims = [d for d in range(3) if d != axis]
+
+    def vec(q):
+        v = np.zeros(3)
+        v[axis] = level
+        v[dims] = q
+        return cq.Vector(float(v[0]), float(v[1]), float(v[2]))
+
+    res = _segment_contour(p, tol)
+    if isinstance(res, list):
+        _, c, r = res[0]
+        normal = np.zeros(3)
+        normal[axis] = 1.0
+        edge = cq.Edge.makeCircle(
+            float(r), vec(c), cq.Vector(float(normal[0]), float(normal[1]), float(normal[2]))
+        )
+        return cq.Wire.assembleEdges([edge])
+
+    q, segs = res
+    fitted = []
+    for typ, i, j in segs:
+        s = q[i : j + 1]
+        if typ == "line":
+            if len(s) == 2:
+                d = s[-1] - s[0]
+                ln = float(np.linalg.norm(d))
+                d = d / max(ln, 1e-12)
+                c = s[0]
+            else:
+                c, d, _ = _fit_line_2d(s)
+            for k in range(2):
+                if abs(d[k]) < np.sin(np.radians(0.3)):
+                    d = np.zeros(2)
+                    d[1 - k] = 1.0 if s[-1, 1 - k] > s[0, 1 - k] else -1.0
+            fitted.append({"type": "line", "c": c, "d": d, "s": s})
+        else:
+            fit = _fit_circle_2d(s)
+            if fit is None:
+                c, d, _ = _fit_line_2d(s)
+                fitted.append({"type": "line", "c": c, "d": d, "s": s})
+            else:
+                fitted.append({"type": "arc", "c": fit[0], "r": fit[1], "s": s})
+
+    m = len(fitted)
+    joints = []
+    for k in range(m):
+        a = fitted[k - 1]
+        b = fitted[k]
+        pt = b["s"][0]
+        cand = _seg_intersections(a, b)
+        cand = [x for x in cand if float(np.linalg.norm(x - pt)) <= max(4.0 * tol, 0.15)]
+        if cand:
+            joint = min(cand, key=lambda x: float(np.linalg.norm(x - pt)))
+        else:
+            joint = 0.5 * (_project_pt(pt, a) + _project_pt(pt, b))
+        joints.append(joint)
+
+    edges = []
+    for k, sg in enumerate(fitted):
+        a = joints[k]
+        b = joints[(k + 1) % m]
+        if float(np.linalg.norm(b - a)) < 1e-5:
+            continue
+        if sg["type"] == "line":
+            edges.append(cq.Edge.makeLine(vec(a), vec(b)))
+        else:
+            c = sg["c"]
+            r = sg["r"]
+            s = sg["s"]
+            aa = float(np.arctan2(a[1] - c[1], a[0] - c[0]))
+            bb = float(np.arctan2(b[1] - c[1], b[0] - c[0]))
+            angles = np.unwrap(np.arctan2(s[:, 1] - c[1], s[:, 0] - c[0]))
+            sample_span = float(angles[-1] - angles[0])
+            direction = 1.0 if sample_span > 0.0 else -1.0
+            if direction > 0.0:
+                span = (bb - aa) % (2.0 * np.pi)
+            else:
+                span = -((aa - bb) % (2.0 * np.pi))
+            if abs(span - sample_span) > np.radians(60.0) or abs(span) > np.radians(350.0):
+                mid_s = s[len(s) // 2]
+                v_mid = mid_s - c
+                ln_mid = float(np.linalg.norm(v_mid))
+                chord_d = b - a
+                cl = float(np.linalg.norm(chord_d))
+                if ln_mid > 1e-9 and cl > 1e-5:
+                    mm = c + r * v_mid / ln_mid
+                    n_ch = np.array([-chord_d[1], chord_d[0]]) / cl
+                    sag = abs(float(np.dot(mm - a, n_ch)))
+                    if sag > 1e-4 and float(np.linalg.norm(mm - a)) < cl and float(np.linalg.norm(mm - b)) < cl:
+                        edges.append(cq.Edge.makeThreePointArc(vec(a), vec(mm), vec(b)))
+                    else:
+                        edges.append(cq.Edge.makeLine(vec(a), vec(b)))
+                else:
+                    edges.append(cq.Edge.makeLine(vec(a), vec(b)))
+            else:
+                am = aa + 0.5 * span
+                mm = c + r * np.array([np.cos(am), np.sin(am)])
+                edges.append(cq.Edge.makeThreePointArc(vec(a), vec(mm), vec(b)))
+    return cq.Wire.assembleEdges(edges)
+
+
+def _make_poly_wire(p, axis, level):
+    import cadquery as cq
+
+    dims = [d for d in range(3) if d != axis]
+
+    def vec(q):
+        v = np.zeros(3)
+        v[axis] = level
+        v[dims] = q
+        return cq.Vector(float(v[0]), float(v[1]), float(v[2]))
+
+    # Simplify collinear points slightly to keep face count clean.
+    pts = [p[0]]
+    for pt in p[1:]:
+        if float(np.linalg.norm(pt - pts[-1])) > 1e-4:
+            pts.append(pt)
+    if len(pts) >= 2 and float(np.linalg.norm(pts[-1] - pts[0])) <= 1e-4:
+        pts.pop()
+    if len(pts) < 3:
+        return None
+    edges = [
+        cq.Edge.makeLine(vec(pts[k]), vec(pts[(k + 1) % len(pts)]))
+        for k in range(len(pts))
+    ]
+    return cq.Wire.assembleEdges(edges)
+
+
+def _build_validated_face(p_outer, p_inners, axis, low, tol):
+    import cadquery as cq
+
+    expected_area = abs(_poly_area_2d(p_outer)) - sum(
+        abs(_poly_area_2d(q)) for q in p_inners
+    )
+    for try_tol in (tol, 0.015, None):
+        try:
+            if try_tol is None:
+                outer = _make_poly_wire(p_outer, axis, low)
+                inner = [_make_poly_wire(q, axis, low) for q in p_inners]
+            else:
+                outer = _make_wire(p_outer, axis, low, try_tol)
+                inner = [_make_wire(q, axis, low, try_tol) for q in p_inners]
+            if outer is None or any(w is None for w in inner):
+                continue
+            face = cq.Face.makeFromWires(outer, inner)
+            if expected_area > 1e-3 and abs(face.Area() - expected_area) > max(2.0, 0.10 * expected_area):
+                continue
+            return face
+        except Exception:
+            continue
+    return None
+
+
+def _extrude_section(body, axis, level, low, high, tol=0.04):
+    import cadquery as cq
+
+    loops = _slice_sections(body, axis, level)
+    if not loops:
+        return None
+    depths = [
+        sum(_point_in_poly_2d(p[0], q) for q in loops[:i])
+        for i, p in enumerate(loops)
+    ]
+    solids = []
+    for i, p in enumerate(loops):
+        if depths[i] % 2:
+            continue
+        inner_loops = []
+        for j, q in enumerate(loops):
+            if depths[j] != depths[i] + 1:
+                continue
+            if not _point_in_poly_2d(q[0], p):
+                continue
+            parents = [
+                k for k in range(i + 1, j)
+                if depths[k] == depths[i] and _point_in_poly_2d(q[0], loops[k])
+            ]
+            if parents:
+                continue
+            inner_loops.append(q)
+        face = _build_validated_face(p, inner_loops, axis, low, tol)
+        if face is None:
+            return None
+        ext = np.zeros(3)
+        ext[axis] = high - low
+        sol = cq.Solid.extrudeLinear(
+            face, cq.Vector(float(ext[0]), float(ext[1]), float(ext[2]))
+        )
+        if sol.Volume() < 0.0:
+            sol = cq.Solid(sol.wrapped.Reversed())
+        solids.append(sol)
+    if not solids:
+        return None
+    if len(solids) == 1:
+        return solids[0]
+    return cq.Compound.makeCompound(solids)
+
+
+def _planar_levels(body, axis, min_area=10.0, merge=0.15):
+    tri, N, A = _face_normals_areas(body)
+    mask = np.abs(N[:, axis]) > 0.995
+    cs = tri[mask, :, axis].mean(axis=1)
+    aa = A[mask]
+    order = np.argsort(cs)
+    groups = []
+    for k in order:
+        c = float(cs[k])
+        a = float(aa[k])
+        if groups and abs(c - groups[-1][0] / groups[-1][1]) <= merge:
+            groups[-1][0] += c * a
+            groups[-1][1] += a
+        else:
+            groups.append([c * a, a])
+    lo = float(body["lo"][axis])
+    hi = float(body["hi"][axis])
+    out = [lo]
+    for ca, a in groups:
+        c = ca / a
+        if a >= min_area and (c - lo) > merge and (hi - c) > merge:
+            out.append(c)
+    out.append(hi)
+    return out
+
+
+def _adaptive_levels(body, axis, min_area=10.0, max_depth=1, min_span=1.5):
+    ls = _planar_levels(body, axis, min_area=min_area)
+
+    def refine(lo, hi, depth):
+        if depth >= max_depth or (hi - lo) < min_span:
+            return [lo, hi]
+        a_lo, _ = _section_net_area(body, axis, lo + 0.15 * (hi - lo))
+        a_hi, _ = _section_net_area(body, axis, hi - 0.15 * (hi - lo))
+        a_mid, _ = _section_net_area(body, axis, 0.5 * (lo + hi))
+        amax = max(a_lo, a_hi, a_mid, 1e-6)
+        if (max(a_lo, a_hi, a_mid) - min(a_lo, a_hi, a_mid)) / amax > 0.12:
+            mid = 0.5 * (lo + hi)
+            left = refine(lo, mid, depth + 1)
+            right = refine(mid, hi, depth + 1)
+            return left[:-1] + right
+        return [lo, hi]
+
+    out = [ls[0]]
+    for lo, hi in zip(ls[:-1], ls[1:]):
+        out.extend(refine(lo, hi, 0)[1:])
+    return out
+
+
+def _fuse_shapes(shapes):
+    shapes = [s for s in shapes if s is not None]
+    if not shapes:
+        return None
+    if len(shapes) == 1:
+        return shapes[0]
+    sol = shapes[0].fuse(*shapes[1:])
+    try:
+        sol = sol.clean()
+    except Exception:
+        pass
+    return sol
+
+
+def _cut_local_cones(sol, body, cones):
+    """Cut any detected cone patches whose axis/point lies in this component."""
+    if not cones or sol is None:
+        return sol
+    import cadquery as cq
+    from reconstruct import check_manifold
+
+    origin = body["origin"]
+    lo = body["lo"]
+    hi = body["hi"]
+    cur = sol
+    for c in cones:
+        pt = np.asarray(c["point"], dtype=float) - origin
+        if not (np.all(pt >= lo - 1.0) and np.all(pt <= hi + 1.0)):
+            continue
+        ax = np.asarray(c["axis"], dtype=float)
+        aln = float(np.linalg.norm(ax))
+        if aln < 1e-9:
+            continue
+        ax = ax / aln
+        s0, s1 = float(c["axial_span"][0]), float(c["axial_span"][1])
+        r0, r1 = float(c["radius_start"]), float(c["radius_end"])
+        span = s1 - s0
+        if span <= 1e-6:
+            continue
+        slope = (r1 - r0) / span
+        pad = 0.2
+        p0 = pt + (s0 - pad) * ax
+        r0e = max(1e-3, r0 - slope * pad)
+        r1e = max(1e-3, r1 + slope * pad)
+        try:
+            cone_sol = cq.Solid.makeCone(
+                float(r0e), float(r1e), float(span + 2.0 * pad),
+                cq.Vector(float(p0[0]), float(p0[1]), float(p0[2])),
+                cq.Vector(float(ax[0]), float(ax[1]), float(ax[2])),
+            )
+            cand = cur.cut(cone_sol)
+            try:
+                cand = cand.clean()
+            except Exception:
+                pass
+            ss = cand.Solids()
+            if (len(ss) == 1 and ss[0].isValid()
+                    and check_manifold(ss[0]) == 0
+                    and abs(ss[0].Volume() - body["volume"]) < abs(cur.Volume() - body["volume"])):
+                cur = ss[0]
+        except Exception:
+            continue
+    return cur
+
+
+def _solid_euler(solid):
+    fs = solid.Faces()
+    return (
+        len(solid.Vertices())
+        - len(solid.Edges())
+        + len(fs)
+        - sum(max(0, len(f.Wires()) - 1) for f in fs)
+    )
+
+
+def _score_axis_fast(body, axis):
+    """Cheap volume & hole-count estimate for ranking candidate axes."""
+    ls = _planar_levels(body, axis, min_area=max(2.0, 0.002 * body["diag"] ** 2))
+    vol_est = 0.0
+    max_holes = 0
+    for lo, hi in zip(ls[:-1], ls[1:]):
+        a, nh = _section_net_area(body, axis, 0.5 * (lo + hi))
+        vol_est += a * (hi - lo)
+        if nh > max_holes:
+            max_holes = nh
+    rel_err = abs(vol_est - body["volume"]) / max(body["volume"], 1e-6)
+    need_holes = body["euler"] < 2
+    hole_penalty = 0.0 if (not need_holes or max_holes > 0) else 1.0
+    return (hole_penalty, rel_err)
+
+
+def _build_along_axis(body, axis, cones=None, max_depth=1):
+    from reconstruct import check_manifold
+
+    min_area = max(2.0, min(10.0, 0.005 * body["diag"] ** 2))
+    ls = _adaptive_levels(body, axis, min_area=min_area, max_depth=max_depth)
+    if len(ls) - 1 > 16:
+        ls = _planar_levels(body, axis, min_area=min_area)
+        if len(ls) - 1 > 16:
+            return None, ls
+    parts = []
+    for lo, hi in zip(ls[:-1], ls[1:]):
+        mid = 0.5 * (lo + hi)
+        s = _extrude_section(body, axis, mid, lo, hi)
+        if s is None:
+            return None, ls
+        parts.append(s)
+    sol = _fuse_shapes(parts)
+    if sol is None:
+        return None, ls
+    ss = sol.Solids()
+    if len(ss) != 1 or not ss[0].isValid() or check_manifold(ss[0]) != 0:
+        return None, ls
+    sol = ss[0]
+    if cones:
+        sol = _cut_local_cones(sol, body, cones)
+    if any(f.Area() < 1e-6 for f in sol.Faces()):
+        return None, ls
+    return sol, ls
+
+
+def recover_component(T, cones=None):
+    """Attempt pure-analytic multi-slab section-contour recovery on component T.
+
+    Returns (world_solid, info_dict) or (None, None).
+    The returned solid is guaranteed to be a single valid watertight manifold
+    solid with only analytic faces (0 BSplines).
+    """
+    import cadquery as cq
+    import revolved
+
+    T = np.asarray(T, dtype=float)
+    if len(T) < 12:
+        return None, None
+    body = _mesh_from_triangles(T)
+    if body["volume"] <= 1e-6 or body["diag"] <= 1e-3:
+        return None, None
+
+    axes = sorted((0, 1, 2), key=lambda a: _score_axis_fast(body, a))
+    best = None
+    origin = body["origin"]
+
+    for axis in axes:
+        for max_depth in (1, 0):
+            try:
+                sol, ls = _build_along_axis(body, axis, cones=cones, max_depth=max_depth)
+            except Exception:
+                sol = None
+                ls = []
+            if sol is None:
+                continue
+            if any(f.geomType() in ("BSPLINE", "BEZIER", "OTHER") for f in sol.Faces()):
+                continue
+            world_sol = sol.translate(
+                cq.Vector(float(origin[0]), float(origin[1]), float(origin[2]))
+            )
+            try:
+                cmp = revolved.compare(T, world_sol)
+            except Exception:
+                continue
+            euler_ok = _solid_euler(world_sol) == body["euler"]
+            key = (
+                0 if cmp["passed"] else 1,
+                0 if euler_ok else 1,
+                round(cmp["volume_error"], 4) + 0.5 * (cmp["deviation"] / max(body["diag"], 1e-6)),
+            )
+            info = {
+                "axis": axis,
+                "n_slabs": len(ls) - 1,
+                "compare": cmp,
+                "euler_match": euler_ok,
+            }
+            if best is None or key < best[0]:
+                best = (key, world_sol, info)
+            if cmp["passed"]:
+                return world_sol, info
+            if euler_ok and cmp["volume_error"] < 0.03:
+                break
+        if best is not None and best[2]["euler_match"] and best[2]["compare"]["volume_error"] < 0.03:
+            break
+
+    if best is None:
+        return None, None
+    return best[1], best[2]

@@ -6045,7 +6045,7 @@ def _recover_rotated_revolved(pt_list, faces, bbox, base, comp_fids,
 
 
 def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None,
-                      _revolved_base=None, _revolved_axis=None):
+                      _revolved_base=None, _revolved_axis=None, _raw_triangles=None):
     """One connected component -> (cq.Solid, report dict) or (None, report).
 
     pt_list: cylinder patches whose face_ids fall in this component.
@@ -6487,6 +6487,61 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                             return recovered, report
             except Exception as exc:
                 print(f"  cylinder-free revolved profile skipped: {exc}")
+        if len(comp_fids) >= 12:
+            try:
+                import revolved
+                import section_slabs
+
+                if _raw_triangles is not None and len(_raw_triangles) >= 12:
+                    T = _raw_triangles
+                else:
+                    component = _component_triangles(faces, comp_fids)
+                    T = component[0] if component is not None else None
+                if T is not None:
+                    try:
+                        before = revolved.compare(T, base)
+                    except ValueError:
+                        before = None
+                    need_slab = False
+                    if before is None:
+                        need_slab = True
+                    elif not before["passed"]:
+                        cbody = section_slabs._mesh_from_triangles(T)
+                        climit = max(0.02, 0.005 * cbody["diag"])
+                        euler_mismatch = section_slabs._solid_euler(base) != cbody["euler"]
+                        if (before["volume_error"] > 0.05
+                                or euler_mismatch
+                                or before["deviation"] > 4.0 * climit):
+                            need_slab = True
+                    if need_slab:
+                        recovered, info = section_slabs.recover_component(
+                            T, cones=cones)
+                        if recovered is not None:
+                            after = info["compare"]
+                            better = (
+                                after["passed"]
+                                or before is None
+                                or (after["volume_error"] < before["volume_error"]
+                                    and after["deviation"] < before["deviation"])
+                                or (after["volume_error"] < 0.5 * before["volume_error"]
+                                    and after["deviation"] <= 1.05 * before["deviation"])
+                            )
+                            if (better and recovered.isValid()
+                                    and check_manifold(recovered) == 0):
+                                report = {
+                                    "base": (
+                                        f"section slabs (axis={info['axis']}, "
+                                        f"slabs={info['n_slabs']})"
+                                    ),
+                                    "boss": len(bosses),
+                                    "cuts": 0,
+                                    "corner_triples": 0,
+                                    "volume": recovered.Volume(),
+                                    "manifold_bad_edges": 0,
+                                }
+                                return recovered, report
+            except Exception as exc:
+                print(f"  section-slab recovery skipped: {exc}")
     return base, report
 
 
@@ -6650,6 +6705,29 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
             except Exception as exc:
                 print(f"  primitive revolved profile skipped: {exc}")
 
+        raw_by_comp = {}
+        if stl_io.is_stl(src):
+            try:
+                import fidelity as _fid
+                raw_bodies = _fid._load_input(src)
+                for c, bb in bboxes.items():
+                    bb_lo = np.asarray(bb[:3], dtype=float)
+                    bb_hi = np.asarray(bb[3:], dtype=float)
+                    best_rb = None
+                    best_err = 0.25
+                    for rb in raw_bodies:
+                        err = float(max(
+                            np.max(np.abs(rb["lo"] - bb_lo)),
+                            np.max(np.abs(rb["hi"] - bb_hi)),
+                        ))
+                        if err < best_err:
+                            best_err = err
+                            best_rb = rb
+                    if best_rb is not None:
+                        raw_by_comp[c] = best_rb["v"][best_rb["f"]]
+            except Exception:
+                raw_by_comp = {}
+
         for c in sorted(groups):
             if c in cavity_components:
                 continue
@@ -6659,7 +6737,8 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
                     sol, rep = assemble_component(
                         groups[c], faces, bboxes.get(c),
                         spheres=sph_groups.get(c), tori=tor_groups.get(c),
-                        comp_fids=c_fids, cones=cone_groups.get(c))
+                        comp_fids=c_fids, cones=cone_groups.get(c),
+                        _raw_triangles=raw_by_comp.get(c))
                 except Exception:
                     if not sph_groups.get(c):
                         raise
@@ -6684,7 +6763,8 @@ def assemble_main(json_paths, out_path="assembled.step", verbose=True):
                     continue
             else:
                 sol, rep = assemble_component(
-                    groups[c], faces, bboxes.get(c), comp_fids=c_fids)
+                    groups[c], faces, bboxes.get(c), comp_fids=c_fids,
+                    _raw_triangles=raw_by_comp.get(c))
             if sol is None:
                 print(f"  component {c}: NO BASE ({rep}) -- skipped")
                 continue

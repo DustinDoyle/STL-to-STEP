@@ -151,6 +151,27 @@ def _unit_scale(name, flag):
         _usage(f"{flag}: {exc}")
 
 
+def _should_retain_subtractive_fallback(work, solids, vol, alt):
+    """True when a subtractive fallback is dramatically better than a broken
+    additive output (exact body count, <5% volume error, watertight manifold)
+    even though strict per-body fidelity still fails."""
+    import fidelity
+    import reconstruct
+
+    in_bodies = fidelity._load_input(work)
+    in_vol = sum(b["volume"] for b in in_bodies)
+    alt_vol = sum(s.Volume() for s in alt)
+    return (
+        in_vol > 0
+        and len(solids) != len(in_bodies)
+        and abs(vol - in_vol) > 0.5 * in_vol
+        and len(alt) == len(in_bodies)
+        and abs(alt_vol - in_vol) < 0.05 * in_vol
+        and abs(alt_vol - in_vol) < 0.1 * abs(vol - in_vol)
+        and all(s.isValid() and reconstruct.check_manifold(s) == 0 for s in alt)
+    )
+
+
 def _count_patches(json_path):
     try:
         with open(json_path) as fh:
@@ -375,9 +396,17 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                         vol = sum(s.Volume() for s in solids)
                         faithful = True
                         print("main: accepted subtractive fallback")
+                    elif alt and _should_retain_subtractive_fallback(
+                            work, solids, vol, alt):
+                        import shutil
+                        shutil.copyfile(fallback, out_path)
+                        solids = alt
+                        vol = sum(s.Volume() for s in solids)
+                        print("main: retained superior subtractive fallback "
+                              "for inspection (still failed fidelity)")
                 except Exception as exc:
                     print(f"main: subtractive fallback skipped: {exc}")
-            if (not faithful and decision
+            if (not faithful and not tried_assemble and decision
                     and decision.get("route") == "reconstruct"
                     and ext in (".stl", ".3mf")):
                 # Rotation can prevent hinge segmentation from recognizing
@@ -475,24 +504,14 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                             vol = sum(s.Volume() for s in solids)
                             faithful = True
                             print("main: accepted filleted assembly fallback")
-                        elif alt:
-                            in_bodies = fidelity._load_input(work)
-                            in_vol = sum(b["volume"] for b in in_bodies)
-                            alt_vol = sum(s.Volume() for s in alt)
-                            if (in_vol > 0
-                                    and len(solids) != len(in_bodies)
-                                    and abs(vol - in_vol) > 0.5 * in_vol
-                                    and len(alt) == len(in_bodies)
-                                    and abs(alt_vol - in_vol) < 0.05 * in_vol
-                                    and abs(alt_vol - in_vol) < 0.1 * abs(vol - in_vol)
-                                    and all(s.isValid() and reconstruct.check_manifold(s) == 0
-                                            for s in alt)):
-                                import shutil
-                                shutil.copyfile(fallback, out_path)
-                                solids = alt
-                                vol = alt_vol
-                                print("main: retained superior subtractive fallback "
-                                      "for inspection (still failed fidelity)")
+                        elif alt and _should_retain_subtractive_fallback(
+                                work, solids, vol, alt):
+                            import shutil
+                            shutil.copyfile(fallback, out_path)
+                            solids = alt
+                            vol = sum(s.Volume() for s in solids)
+                            print("main: retained superior subtractive fallback "
+                                  "for inspection (still failed fidelity)")
                 except Exception as exc:
                     print(f"main: filleted assembly fallback skipped: {exc}")
             if not faithful:
