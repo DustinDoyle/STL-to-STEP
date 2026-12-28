@@ -155,7 +155,11 @@ pre-made, not re-litigated nightly. Agent can add one line to STATE §7.
 - Chair Tray E2E exit 4 — Grok's domain. Latest data point (014fe8e):
   out 760,399.87 mm³ (rel −0.37%), dev 10.99 mm, still exit-4.
 - Tent_Frame E2E exit 4 — 35.46M mm³, 18.9× GT, dev 389 mm. Ownership TBD.
-- Filament_Feeder not watertight — GT ruling needed.
+- **Filament_Feeder not watertight (input mesh) — GT ruling needed.**
+  UPDATE `b044f5f` (Dustin): E2E reconstruction now +0.053% vol (was
+  −96.48%), 6/6 exact Euler/genus, 847 pure-analytic faces, 0 BSplines —
+  still exit 4 on the deviation limit (2.8 mm vs limit). The harness
+  FAIL is the INPUT mesh's watertightness, unchanged by his fix.
 - Part_Holder reader weld — **verify whether Dustin's edbe17c resolved it**
   (harness run in progress tonight; result appended to STATE).
 - football/revolution-only policy — see A.3.
