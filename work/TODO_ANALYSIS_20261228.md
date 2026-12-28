@@ -36,11 +36,13 @@ football with real dimensions.
    and appends a proposed manifest row + harness pin suggestion. Dustin
    reviews a diff, not raw files. (Routing rule already: STL→fixtures/stl/,
    STEP→top level; new inbox files ignored until Dustin rules.)
-3. **Football/revolution-only policy** (currently DECLINED exit 2 by design).
-   Options: (a) keep DECLINED (honest); (b) route through revolved.py if
-   the revolved.py path generalizes to spheroid profiles; (c) add an
-   ellipsoid/quadric primitive (see item E). Dustin's call; (a) is safe
-   default and already pinned by tests.
+3. **Football/revolution-only policy** — CLOSED 2026-12-28 by Dustin's
+   `85065c4` (dedicated `spheroid.py` analytic fallback; football
+   medium/fine now exit 0). The general policy question remains for any
+   FUTURE revolution-only family: keep DECLINED (honest) vs grow a
+   dedicated analytic module per family (Dustin's demonstrated pattern:
+   planar_polyhedra → revolved → spheroid, each a small dedicated
+   fallback module wired into main.py's fallback chain).
 
 ## B. Fillet handling (STATE §7 #4; FILLETS.md §3/§4)
 
@@ -98,22 +100,20 @@ fill avoided.
    when real STEP user parts arrive (Dustin's format guidance says STEP
    preferred for B-Rep path). Defer until a real STEP part lands.
 
-## E. Spheroid/ellipsoid coverage gap (STATE §7 #14)
+## E. Spheroid/ellipsoid coverage gap (STATE §7 #14) — CLOSED by Dustin
 
-**State:** football fixture correctly rejected (0 false positives); nothing
-downstream can build one. Dustin's call whether it matters.
-
-**Ideas:**
-1. **Ellipsoid primitive** in primitives.py — but primitives.py is Grok
-   Bot's file. Do not edit. Instead: an agent-side probe script can measure
-   what an ellipsoid fitter would need (quadratic fit residual on the
-   football mesh) and produce a design brief for Grok/Dustin.
-2. **Revolved.py check:** a spheroid of revolution about Z *is* a revolve
-   profile — if revolved.py can accept a non-circular meridian (ellipse
-   arc), the football family may already be coverable without new
-   primitives. Agent can probe revolved.py's profile-acceptance interface
-   (read-only) and report feasibility; implementation only with Dustin's
-   go-ahead.
+**State:** RESOLVED 2026-12-28 by Dustin's `85065c4`: new `spheroid.py`
+(436 lines) does analytic prolate/oblate spheroid recovery (exact
+volume-weighted centroid/covariance + 7-DOF Sampson refinement, gated by
+distance/volume/normal/meridian/azimuth checks) and builds exact B-Rep
+Solids of Revolution (0 BSplines; oblate uses 2×180° sewn faces to dodge
+an OCCT STEP round-trip volume-collapse bug). football_b10_a30 medium/
+fine flipped exit 2 DECLINED → exit 0 PASS; coarse honestly stays exit 4
+(chordal deficit of the 512-tri inscribed mesh even vs the GT STEP).
+My earlier ideas (ellipsoid primitive / revolved.py probe) are moot.
+Remaining related policy (A.3, football/revolution-only shapes) is now
+moot for football itself; keep watching for the next revolution-only
+family when Dustin's promised shapes arrive.
 
 ## F. .3mf → .stl conversion mode (STATE §7 #16; GUI §Future)
 

@@ -62,6 +62,15 @@ out 35,461,537.74 (+1792%) → 1,752,065.94 mm³ (−6.51%)**, dev
 389.23 → 48.24 — `b044f5f` moved Tent_Frame much closer to GT (record-
 only data point, exit code unchanged at 4). Chair_Tray/Part_Holder/
 Funnel_Cake unchanged.
+(11) Dustin's `85065c4` (spheroid.py — analytic prolate/oblate
+recovery, closes STATE §7 #14) VERIFIED: full pytest **205 passed**
+(his 13 new test_spheroid_recovery tests green); harness exit 1 with
+exactly the 4 known user-GT FAILs (56 OK, unchanged); tracker run
+`20261228@1a38583`: **football_b10_a30 fine/medium flipped exit 2 →
+exit 0** (runs.csv 448 rows, 0 dups); coarse honestly exit 4 (chordal
+deficit 0.8552 mm vs GT STEP). TODO-doc §E marked CLOSED; §A.3 policy
+note updated (Dustin's pattern: one small dedicated fallback module per
+family, wired into main.py's chain).
 
 _2026-12-28 (local multi-tier test harness):_
 Added `run_local_tests.py` and `local_test_tiers.json`; see README.md
