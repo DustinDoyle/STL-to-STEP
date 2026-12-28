@@ -162,6 +162,42 @@ def test_out_units_unknown_is_usage(cube, tmp_path):
     assert "usage error" in p.stderr and "Traceback" not in p.stderr
 
 
+@pytest.fixture(scope="module")
+def squares_3mf():
+    path = os.path.join(ROOT, "fixtures", "3mf",
+                        "4_Squares_Medium_Difficulty.3mf")
+    if not os.path.exists(path):
+        pytest.skip("3MF fixture not present")
+    return path
+
+
+def test_units_flag_ignored_for_3mf(squares_3mf, tmp_path):
+    """3MF carries its own declared unit: --units must NOT rescale it.
+    Volumes identical with and without the flag; note printed (Dustin
+    2026-12-28 unit-handling semantics)."""
+    out_a = str(tmp_path / "a.step")
+    out_b = str(tmp_path / "b.step")
+    p_a = run_main(squares_3mf, out_a)
+    p_b = run_main(squares_3mf, out_b, "--units", "cm")
+    assert p_a.returncode == 0, p_a.stderr[-400:]
+    assert p_b.returncode == 0, p_b.stderr[-400:]
+    assert abs(result_vol(p_a) - result_vol(p_b)) < 1e-6
+    assert "--units ignored for 3MF" in p_b.stdout
+    assert "--units ignored" not in p_a.stdout
+
+
+def test_units_flag_ignored_for_step(tmp_path):
+    """STEP declares its length unit in the schema: --units noted, not
+    applied (the run's verdict is whatever the shape merits)."""
+    step = os.path.join(ROOT, "fixtures", "football_b10_a30.step")
+    if not os.path.exists(step):
+        pytest.skip("STEP fixture not present")
+    p = run_main(step, str(tmp_path / "o.step"), "--units", "inch")
+    assert "--units ignored for STEP" in p.stdout
+    # legitimate pipeline verdict (0/2/4), never USAGE/traceback
+    assert p.returncode in (0, 2, 4)
+
+
 def test_units_roundtrip_cm_in_cancel(cube, tmp_path):
     """--units cm (input x10) + --out-units mm (x1) leaves mm geometry;
     --units cm + --out-units cm cancels: file numbers identical to the
