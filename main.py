@@ -119,6 +119,40 @@ def _count_patches(json_path):
 
 
 def run(in_path, out_path, min_fam=None, fidelity_check=True):
+    try:
+        code = _run(in_path, out_path, min_fam, fidelity_check)
+    except SystemExit:
+        raise
+    except Exception:
+        if _recover_cavities(in_path, out_path, min_fam):
+            return EXIT_OK
+        raise
+    if code in (EXIT_DECLINED, EXIT_FIDELITY):
+        if _recover_cavities(in_path, out_path, min_fam):
+            return EXIT_OK
+    return code
+
+
+def _recover_cavities(in_path, out_path, min_fam):
+    in_path = os.path.abspath(in_path)
+    out_path = os.path.abspath(out_path)
+    if os.path.splitext(in_path)[1].lower() not in (".stl", ".3mf"):
+        return False
+    try:
+        import cavities
+        solids = cavities.recover(in_path, out_path, _run, min_fam=min_fam)
+    except Exception as exc:
+        print(f"main: internal cavity recovery skipped: {exc}")
+        return False
+    if not solids:
+        return False
+    vol = sum(s.Volume() for s in solids)
+    print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
+          f"solids={len(solids)} volume={vol:.4f}")
+    return True
+
+
+def _run(in_path, out_path, min_fam=None, fidelity_check=True):
     import cone_fit
     import hinge
     import planes
