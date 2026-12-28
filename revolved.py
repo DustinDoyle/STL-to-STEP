@@ -1006,6 +1006,483 @@ def _spherical_segment(solid):
     return solid
 
 
+
+def _point_in_poly(pt, poly):
+    """Ray-casting 2D point-in-polygon test."""
+    x, y = float(pt[0]), float(pt[1])
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = float(poly[i][0]), float(poly[i][1])
+        x2, y2 = float(poly[(i + 1) % n][0]), float(poly[(i + 1) % n][1])
+        if (y1 > y) != (y2 > y):
+            x_int = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+            if x < x_int:
+                inside = not inside
+    return inside
+
+
+def _profile_polygon(profile):
+    """Sample a 2D revolved profile into a closed polygon for convexity checks."""
+    pts = []
+    for seg in profile:
+        if seg[0] == "line":
+            pts.append(np.asarray(seg[1], float))
+        else:
+            p1 = np.asarray(seg[1], float)
+            pm = np.asarray(seg[2], float)
+            p2 = np.asarray(seg[3], float)
+            fit, _ = _circle(np.array([p1, pm, p2]))
+            if fit is None:
+                pts.extend([p1, pm])
+            else:
+                c, r = fit["center"], fit["radius"]
+                a1 = np.arctan2(p1[1] - c[1], p1[0] - c[0])
+                am = np.arctan2(pm[1] - c[1], pm[0] - c[0])
+                a2 = np.arctan2(p2[1] - c[1], p2[0] - c[0])
+                d12 = (a2 - a1) % (2.0 * np.pi)
+                d1m = (am - a1) % (2.0 * np.pi)
+                sweep = d12 if d1m <= d12 else d12 - 2.0 * np.pi
+                for k in range(8):
+                    ang = a1 + sweep * (k / 8.0)
+                    pts.append(c + r * np.array([np.cos(ang), np.sin(ang)]))
+    if profile:
+        end_pt = np.asarray(profile[-1][-1], float)
+        if np.linalg.norm(end_pt - np.asarray(profile[0][1], float)) > 1e-6:
+            pts.append(end_pt)
+    return np.asarray(pts, float)
+
+
+def _classify_axis_line(seg, diag):
+    """Return ('V', Rw, L) for vertical cylinder line, ('H', Zp, L) for horizontal plane, else None."""
+    if seg[0] != "line":
+        return None
+    p1 = np.asarray(seg[1], float)
+    p2 = np.asarray(seg[2], float)
+    d = p2 - p1
+    L = float(np.linalg.norm(d))
+    if L < max(1e-3, diag * 1e-4):
+        return None
+    if abs(d[0]) <= 1e-3 * L:
+        return ("V", 0.5 * float(p1[0] + p2[0]), L)
+    if abs(d[1]) <= 1e-3 * L:
+        return ("H", 0.5 * float(p1[1] + p2[1]), L)
+    return None
+
+
+def _find_convex_rims(profile, diag):
+    """Identify candidate convex ~90 deg rims (filleted or sharp) on a 2D revolved profile."""
+    n = len(profile)
+    if n < 3:
+        return []
+    poly = _profile_polygon(profile)
+    if len(poly) < 3:
+        return []
+    closed = np.linalg.norm(
+        np.asarray(profile[-1][-1], float) - np.asarray(profile[0][1], float)
+    ) <= max(1e-3, diag * 1e-4)
+    min_r = max(0.5, diag * 1e-3)
+    join_tol = max(1e-2, diag * 2e-4)
+    rims = []
+
+    for i in range(n):
+        seg = profile[i]
+        if seg[0] == "arc":
+            if not closed and (i == 0 or i == n - 1):
+                continue
+            i_prev = (i - 1) % n
+            i_nxt = (i + 1) % n
+            prev, nxt = profile[i_prev], profile[i_nxt]
+            if (np.linalg.norm(np.asarray(prev[-1], float) - np.asarray(seg[1], float)) > join_tol
+                    or np.linalg.norm(np.asarray(seg[-1], float) - np.asarray(nxt[1], float)) > join_tol):
+                continue
+            c_prev = _classify_axis_line(prev, diag)
+            c_nxt = _classify_axis_line(nxt, diag)
+            if c_prev is None or c_nxt is None or c_prev[0] == c_nxt[0]:
+                continue
+            v_info, v_seg = (c_prev, prev) if c_prev[0] == "V" else (c_nxt, nxt)
+            h_info, h_seg = (c_prev, prev) if c_prev[0] == "H" else (c_nxt, nxt)
+            Rw, Zp = v_info[1], h_info[1]
+            if Rw < min_r:
+                continue
+            C = np.array([Rw, Zp], float)
+            h_pts = [np.asarray(h_seg[1], float), np.asarray(h_seg[2], float)]
+            v_pts = [np.asarray(v_seg[1], float), np.asarray(v_seg[2], float)]
+            h_far = max(h_pts, key=lambda q: abs(q[0] - Rw))
+            v_far = max(v_pts, key=lambda q: abs(q[1] - Zp))
+            s_r = 1.0 if h_far[0] > Rw else -1.0
+            s_z = 1.0 if v_far[1] > Zp else -1.0
+            len_r = abs(float(h_far[0]) - Rw)
+            len_z = abs(float(v_far[1]) - Zp)
+            fit, _ = _circle(np.array([seg[1], seg[2], seg[3]], float))
+            if fit is None:
+                continue
+            f0 = float(fit["radius"])
+            oc = fit["center"]
+            expected_oc = np.array([Rw + s_r * f0, Zp + s_z * f0], float)
+            if np.linalg.norm(oc - expected_oc) > max(0.05, 0.05 * f0):
+                continue
+            if f0 >= min(len_r, len_z) * 0.95:
+                continue
+            in_off = f0 + min(len_r - f0, len_z - f0) * 0.15
+            out_off = max(0.05, f0 * 0.1)
+            if not _point_in_poly(C + np.array([s_r, s_z]) * in_off, poly):
+                continue
+            if _point_in_poly(C - np.array([s_r, s_z]) * out_off, poly):
+                continue
+            rims.append({
+                "kind": "arc",
+                "arc_idx": i,
+                "prev_idx": i_prev,
+                "nxt_idx": i_nxt,
+                "Rw": Rw,
+                "Zp": Zp,
+                "s_r": s_r,
+                "s_z": s_z,
+                "len_r": len_r,
+                "len_z": len_z,
+                "f0": f0,
+            })
+        elif seg[0] == "line":
+            if not closed and i == n - 1:
+                continue
+            i_nxt = (i + 1) % n
+            nxt = profile[i_nxt]
+            if nxt[0] != "line":
+                continue
+            if np.linalg.norm(np.asarray(seg[2], float) - np.asarray(nxt[1], float)) > join_tol:
+                continue
+            c_prev = _classify_axis_line(seg, diag)
+            c_nxt = _classify_axis_line(nxt, diag)
+            if c_prev is None or c_nxt is None or c_prev[0] == c_nxt[0]:
+                continue
+            v_info, v_seg = (c_prev, seg) if c_prev[0] == "V" else (c_nxt, nxt)
+            h_info, h_seg = (c_prev, seg) if c_prev[0] == "H" else (c_nxt, nxt)
+            Rw, Zp = v_info[1], h_info[1]
+            if Rw < min_r:
+                continue
+            C = np.array([Rw, Zp], float)
+            h_pts = [np.asarray(h_seg[1], float), np.asarray(h_seg[2], float)]
+            v_pts = [np.asarray(v_seg[1], float), np.asarray(v_seg[2], float)]
+            h_far = max(h_pts, key=lambda q: abs(q[0] - Rw))
+            v_far = max(v_pts, key=lambda q: abs(q[1] - Zp))
+            s_r = 1.0 if h_far[0] > Rw else -1.0
+            s_z = 1.0 if v_far[1] > Zp else -1.0
+            len_r = abs(float(h_far[0]) - Rw)
+            len_z = abs(float(v_far[1]) - Zp)
+            in_off = min(len_r, len_z) * 0.15
+            out_off = min(in_off, 0.5)
+            if not _point_in_poly(C + np.array([s_r, s_z]) * in_off, poly):
+                continue
+            if _point_in_poly(C - np.array([s_r, s_z]) * out_off, poly):
+                continue
+            rims.append({
+                "kind": "sharp",
+                "arc_idx": None,
+                "prev_idx": i,
+                "nxt_idx": i_nxt,
+                "Rw": Rw,
+                "Zp": Zp,
+                "s_r": s_r,
+                "s_z": s_z,
+                "len_r": len_r,
+                "len_z": len_z,
+                "f0": 0.0,
+            })
+    return rims
+
+
+def _classify_rim_angle(T_sub, origin, axis, u, Rw, Zp, s_r, s_z, box_m):
+    """Classify the rim cross-section at meridian direction u -> 0.0 (sharp), f>0, or None."""
+    segs, _ = _section(T_sub, origin, axis, u)
+    if len(segs) == 0:
+        return None
+    v = s_r * (segs[:, :, 0] - Rw) - s_z * (segs[:, :, 1] - Zp)
+    cross = ((v[:, 0] <= 0.0) & (v[:, 1] >= 0.0)) | ((v[:, 0] >= 0.0) & (v[:, 1] <= 0.0))
+    idx = np.flatnonzero(cross)
+    best_t = None
+    sqrt2 = float(np.sqrt(2.0))
+    for i in idx:
+        dv = float(v[i, 0] - v[i, 1])
+        frac = 0.5 if abs(dv) < 1e-12 else float(v[i, 0]) / dv
+        p = segs[i, 0] + frac * (segs[i, 1] - segs[i, 0])
+        dr_in = s_r * (float(p[0]) - Rw)
+        dz_in = s_z * (float(p[1]) - Zp)
+        if -0.05 <= dr_in <= box_m * 0.9 and -0.05 <= dz_in <= box_m * 0.9:
+            t_val = 0.5 * (dr_in + dz_in) * sqrt2
+            if best_t is None or t_val < best_t:
+                best_t = t_val
+    if best_t is None:
+        return None
+    f_imp = max(0.0, best_t / (sqrt2 - 1.0))
+    pts = segs.reshape(-1, 2)
+    w = max(f_imp, 0.5) + 0.15
+    dr_all = s_r * (pts[:, 0] - Rw)
+    dz_all = s_z * (pts[:, 1] - Zp)
+    in_box = (dr_all >= -0.05) & (dr_all <= w) & (dz_all >= -0.05) & (dz_all <= w)
+    bpts = pts[in_box]
+    if len(bpts) < 2:
+        return None
+    if f_imp < 0.08:
+        d_wall = np.minimum(np.abs(bpts[:, 0] - Rw), np.abs(bpts[:, 1] - Zp))
+        return 0.0 if float(np.max(d_wall)) < 0.05 else None
+    oc = np.array([Rw + s_r * f_imp, Zp + s_z * f_imp], float)
+    in_arc = (dr_all[in_box] <= f_imp + 0.02) & (dz_all[in_box] <= f_imp + 0.02)
+    apts = bpts[in_arc]
+    if len(apts) < 3:
+        return None
+    d_arc = np.abs(np.linalg.norm(apts - oc, axis=1) - f_imp)
+    if float(np.max(d_arc)) < max(0.03, 0.025 * f_imp):
+        return float(f_imp)
+    return None
+
+
+def _sample_rim_sectors(T, origin, axis, b1, b2, rim):
+    """Sample a candidate convex rim densely and return variable sector cuts or None if uniform."""
+    Rw, Zp = rim["Rw"], rim["Zp"]
+    s_r, s_z = rim["s_r"], rim["s_z"]
+    f0 = rim["f0"]
+    box_m = min(max(f0 * 3.5, 4.0), rim["len_r"] * 0.85, rim["len_z"] * 0.85)
+    if box_m < 0.4:
+        return None
+
+    rel = T - origin
+    tz = rel @ axis
+    tr = np.linalg.norm(rel - tz[:, :, None] * axis, axis=2)
+    r_lo = min(Rw, Rw + s_r * box_m) - 0.5
+    r_hi = max(Rw, Rw + s_r * box_m) + 0.5
+    z_lo = min(Zp, Zp + s_z * box_m) - 0.5
+    z_hi = max(Zp, Zp + s_z * box_m) + 0.5
+    mask = (
+        (tr.max(axis=1) >= r_lo) & (tr.min(axis=1) <= r_hi)
+        & (tz.max(axis=1) >= z_lo) & (tz.min(axis=1) <= z_hi)
+    )
+    T_sub = T[mask]
+    if len(T_sub) < 4:
+        return None
+
+    # Fast 36-angle (10 deg) pre-check: skip dense scan if uniform with no cutouts.
+    tol_f0 = max(0.08, 0.08 * f0)
+    needs_dense = False
+    for k in range(36):
+        ang = np.radians(k * 10.0 + 5.0)
+        u = np.cos(ang) * b1 + np.sin(ang) * b2
+        val = _classify_rim_angle(T_sub, origin, axis, u, Rw, Zp, s_r, s_z, box_m)
+        if val is None or abs(val - f0) > tol_f0:
+            needs_dense = True
+            break
+    if not needs_dense:
+        return None
+
+    # Dense 360-angle (1 deg) scan.
+    n_ang = 360
+    raw = []
+    for k in range(n_ang):
+        ang = np.radians(k + 0.5)
+        u = np.cos(ang) * b1 + np.sin(ang) * b2
+        raw.append(_classify_rim_angle(T_sub, origin, axis, u, Rw, Zp, s_r, s_z, box_m))
+
+    valid_vals = sorted(v for v in raw if v is not None)
+    if len(valid_vals) < n_ang // 2:
+        return None
+
+    # Cluster valid radii into distinct states (sharp=0.0 separated from f>0).
+    clusters = []
+    for v in valid_vals:
+        if not clusters:
+            clusters.append([v])
+        else:
+            rep = float(np.median(clusters[-1]))
+            same_cluster = (
+                (rep == 0.0 and v == 0.0)
+                or (rep > 0.0 and v > 0.0 and abs(v - rep) <= max(0.08, 0.08 * max(v, rep)))
+            )
+            if same_cluster:
+                clusters[-1].append(v)
+            else:
+                clusters.append([v])
+    reps = [0.0 if float(np.median(c)) == 0.0 else float(np.median(c)) for c in clusters]
+    if len(reps) < 2:
+        return None
+
+    labels = []
+    for v in raw:
+        if v is None:
+            labels.append(-1)
+        else:
+            best_c = min(range(len(reps)), key=lambda ci: abs(v - reps[ci]))
+            labels.append(best_c)
+
+    # Extract circular contiguous runs of identical non-cutout labels.
+    runs = []
+    i = 0
+    while i < n_ang:
+        lab = labels[i]
+        j = i + 1
+        while j < n_ang and labels[j] == lab:
+            j += 1
+        runs.append([lab, float(i), float(j), j - i])
+        i = j
+    if len(runs) > 1 and runs[0][0] == runs[-1][0]:
+        runs[-1][2] = runs[0][2] + 360.0
+        runs[-1][3] += runs[0][3]
+        runs.pop(0)
+
+    # Keep only valid (non-cutout) runs with >= 3 deg support.
+    valid_runs = [r for r in runs if r[0] >= 0 and r[3] >= 3]
+    distinct_states = {r[0] for r in valid_runs}
+    if len(distinct_states) < 2:
+        return None
+    if sum(r[3] for r in valid_runs) < n_ang // 2:
+        return None
+
+    # Sort runs by start angle in [0, 360).
+    valid_runs.sort(key=lambda r: r[1] % 360.0)
+
+    # Exact vertex-based radius refinement per filleted run using f = dr + dz + sqrt(2*dr*dz).
+    v_sub = T_sub.reshape(-1, 3) - origin
+    vx = v_sub @ b1
+    vy = v_sub @ b2
+    vz = v_sub @ axis
+    vr = np.hypot(vx, vy)
+    vth = np.degrees(np.arctan2(vy, vx)) % 360.0
+    vdr = s_r * (vr - Rw)
+    vdz = s_z * (vz - Zp)
+
+    # Compute wedge boundaries at midpoints of gaps between consecutive valid runs.
+    m = len(valid_runs)
+    mids = []
+    for idx_r in range(m):
+        end_cur = valid_runs[idx_r][2] % 360.0
+        start_nxt = valid_runs[(idx_r + 1) % m][1] % 360.0
+        gap = (start_nxt - end_cur) % 360.0
+        mids.append((end_cur + 0.5 * gap) % 360.0)
+
+    sectors = []
+    for idx_r, (lab, r_start, r_end, r_len) in enumerate(valid_runs):
+        f_rough = reps[lab]
+        if f_rough <= 0.0:
+            continue
+        trim = min(2.0, 0.2 * r_len)
+        a_lo = (r_start + trim) % 360.0
+        a_hi = (r_end - trim) % 360.0
+        if a_lo <= a_hi:
+            in_ang = (vth >= a_lo) & (vth <= a_hi)
+        else:
+            in_ang = (vth >= a_lo) | (vth <= a_hi)
+        in_fil = (
+            in_ang
+            & (vdr >= 0.08 * f_rough) & (vdr <= 0.92 * f_rough)
+            & (vdz >= 0.08 * f_rough) & (vdz <= 0.92 * f_rough)
+        )
+        if int(np.sum(in_fil)) >= 10:
+            f_verts = vdr[in_fil] + vdz[in_fil] + np.sqrt(2.0 * vdr[in_fil] * vdz[in_fil])
+            good = np.abs(f_verts - f_rough) <= max(0.08, 0.08 * f_rough)
+            f_exact = float(np.median(f_verts[good])) if int(np.sum(good)) >= 10 else f_rough
+        else:
+            f_exact = f_rough
+        w_start = mids[(idx_r - 1) % m]
+        w_end = mids[idx_r]
+        sectors.append((f_exact, w_start, w_end))
+
+    return sectors if sectors else None
+
+
+def _apply_variable_rims(profile, variable_rims, revolve_profile, origin, axis, b1, b2):
+    """Sharpen variable rims in profile, revolve, and cut per-sector revolved fillet wedges."""
+    import cadquery as cq
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Trsf
+
+    pp = [list(seg) for seg in profile]
+    to_delete = []
+    for rim, _ in variable_rims:
+        if rim["kind"] == "arc":
+            C = np.array([rim["Rw"], rim["Zp"]], float)
+            pp[rim["prev_idx"]][-1] = C
+            pp[rim["nxt_idx"]][1] = C
+            to_delete.append(rim["arc_idx"])
+    for idx in sorted(set(to_delete), reverse=True):
+        del pp[idx]
+    sharp_profile = [tuple(seg) for seg in pp]
+
+    solid = revolve_profile(sharp_profile)
+    if solid is None:
+        return None
+
+    M = np.column_stack([b1, b2, axis])
+    tr = gp_Trsf()
+    tr.SetValues(
+        float(M[0, 0]), float(M[0, 1]), float(M[0, 2]), float(origin[0]),
+        float(M[1, 0]), float(M[1, 1]), float(M[1, 2]), float(origin[1]),
+        float(M[2, 0]), float(M[2, 1]), float(M[2, 2]), float(origin[2]),
+    )
+    sqrt2 = float(np.sqrt(2.0))
+
+    for rim, sectors in variable_rims:
+        Rw, Zp = rim["Rw"], rim["Zp"]
+        s_r, s_z = rim["s_r"], rim["s_z"]
+        for f, start_deg, end_deg in sectors:
+            span = (end_deg - start_deg) % 360.0
+            if span < 0.5 or span > 359.5:
+                continue
+            eps = max(0.2, min(0.5, 0.25 * f))
+
+            def P(r, z):
+                return cq.Vector(float(r), 0.0, float(z))
+
+            p_h = P(Rw + s_r * f, Zp)
+            p_v = P(Rw, Zp + s_z * f)
+            p_mid = P(
+                Rw + s_r * f * (1.0 - 1.0 / sqrt2),
+                Zp + s_z * f * (1.0 - 1.0 / sqrt2),
+            )
+            q1 = P(Rw + s_r * f, Zp - s_z * eps)
+            q2 = P(Rw - s_r * eps, Zp - s_z * eps)
+            q3 = P(Rw - s_r * eps, Zp + s_z * f)
+            edges = [
+                cq.Edge.makeThreePointArc(p_v, p_mid, p_h),
+                cq.Edge.makeLine(p_h, q1),
+                cq.Edge.makeLine(q1, q2),
+                cq.Edge.makeLine(q2, q3),
+                cq.Edge.makeLine(q3, p_v),
+            ]
+            wire = cq.Wire.assembleEdges(edges)
+            if not wire.IsClosed():
+                return None
+            tool_360 = cq.Solid.revolve(
+                wire, [], 360.0, cq.Vector(0, 0, 0), cq.Vector(0, 0, 1)
+            )
+            if tool_360.Volume() < 0:
+                tool_360 = cq.Solid(tool_360.wrapped.Reversed())
+
+            r_w = Rw + abs(eps) + f + 5.0
+            z_lo = min(Zp, Zp + s_z * f) - eps - 2.0
+            z_hi = max(Zp, Zp + s_z * f) + eps + 2.0
+            wedge = cq.Solid.makeCylinder(
+                float(r_w), float(z_hi - z_lo),
+                cq.Vector(0, 0, float(z_lo)), cq.Vector(0, 0, 1), float(span),
+            ).rotate((0, 0, 0), (0, 0, 1), float(start_deg))
+            tool_local = tool_360.intersect(wedge)
+            if tool_local.Volume() <= 0:
+                return None
+            tool_world = cq.Shape.cast(
+                BRepBuilderAPI_Transform(tool_local.wrapped, tr, True).Shape()
+            )
+            solid = solid.cut(tool_world)
+
+    solid = solid.clean()
+    solids = solid.Solids()
+    if len(solids) != 1:
+        return None
+    solid = solids[0]
+    if not solid.isValid() or solid.Volume() <= 0:
+        return None
+    if any(f.geomType() in ("BSPLINE", "REVOLUTION") for f in solid.Faces()):
+        return None
+    return solid
+
+
 def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=None,
                         extra_excluded=None):
     """Build a revolved base from source triangles, excluding cut holes.
@@ -1221,7 +1698,25 @@ def build_revolved_base(tiers, holes, T, comp_fids, preserve_caps=False, axis=No
                 solid = moved
         return solid
 
-    solid = revolve_profile(profile)
+    solid = None
+    try:
+        cand_rims = _find_convex_rims(profile, diag)
+        if cand_rims:
+            b1 = _unit(e1)
+            b2 = _unit(np.cross(axis, b1))
+            var_rims = []
+            for rim in cand_rims:
+                sectors = _sample_rim_sectors(T, origin, axis, b1, b2, rim)
+                if sectors:
+                    var_rims.append((rim, sectors))
+            if var_rims:
+                solid = _apply_variable_rims(
+                    profile, var_rims, revolve_profile, origin, axis, b1, b2
+                )
+    except Exception:
+        solid = None
+    if solid is None:
+        solid = revolve_profile(profile)
     if solid is None:
         return None
     if extended and any(f.geomType() == "REVOLUTION" for f in solid.Faces()):
