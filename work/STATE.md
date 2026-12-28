@@ -71,6 +71,12 @@ exit 0** (runs.csv 448 rows, 0 dups); coarse honestly exit 4 (chordal
 deficit 0.8552 mm vs GT STEP). TODO-doc §E marked CLOSED; §A.3 policy
 note updated (Dustin's pattern: one small dedicated fallback module per
 family, wired into main.py's chain).
+(12) Fresh-clone self-containment re-verified at `675edf6` (after
+Dustin's section_slabs.py/spheroid.py): **193 passed, 8 skipped,
+0 failures** — the 8 skips are inbox-dependent tests skipping by design;
+the 4-test collection delta vs local (205) is test_pipeline.py
+parameterizing on gitignored inbox/ files. Repo needs no local scratch
+state.
 
 _2026-12-28 (local multi-tier test harness):_
 Added `run_local_tests.py` and `local_test_tiers.json`; see README.md
