@@ -3242,8 +3242,299 @@ def _extrude_contour_with_arcs(axis, low, high, poly, arc_patches, tol):
         return None, set()
 
 
+def _section_outer_loop(T, axis, level, tol):
+    """Largest closed loop of a mesh cross-section normal to axis."""
+    from scipy.spatial import cKDTree
+
+    axes = [j for j in range(3) if j != axis]
+    seg = _corner_mesh_section(T[:, :, axes + [axis]], level)
+    if len(seg) < 3:
+        return None
+    flat = np.asarray(seg, float).reshape(-1, 2)
+    # Merge shared intersection endpoints without rounding-boundary splits.
+    eps = max(1e-5, min(1e-3, 0.1 * tol))
+    _, idx, inv = np.unique(np.round(flat / eps).astype(np.int64), axis=0,
+                            return_index=True, return_inverse=True)
+    coords = flat[idx]
+    parent = np.arange(len(coords))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, j in cKDTree(coords).query_pairs(eps):
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[max(ri, rj)] = min(ri, rj)
+    roots = np.array([find(i) for i in range(len(coords))], dtype=np.int64)
+    ids = roots[np.asarray(inv).reshape(-1, 2)]
+    adj = defaultdict(set)
+    for a, b in ids.tolist():
+        if a != b:
+            adj[a].add(b)
+            adj[b].add(a)
+
+    seen = set()
+    best = None
+    best_area = 0.0
+    for start in adj:
+        if start in seen:
+            continue
+        comp = []
+        stack = [start]
+        seen.add(start)
+        while stack:
+            u = stack.pop()
+            comp.append(u)
+            for v in adj[u]:
+                if v not in seen:
+                    seen.add(v)
+                    stack.append(v)
+        if len(comp) < 3 or any(len(adj[u]) != 2 for u in comp):
+            continue
+        ordered = []
+        prev, cur = None, start
+        for _ in comp:
+            ordered.append(coords[cur])
+            nbs = sorted(adj[cur])
+            nxt = nbs[0] if nbs[0] != prev else nbs[1]
+            prev, cur = cur, nxt
+        loop = np.asarray(ordered, float)
+        area = _poly_area_2d(loop)
+        if area > best_area:
+            best, best_area = loop, area
+    return best
+
+
+def _contour_agreement(p, q, tol):
+    """Length-weighted fraction of p's boundary lying on q's boundary."""
+    nxt = np.roll(p, -1, axis=0)
+    lengths = np.linalg.norm(nxt - p, axis=1)
+    total = float(lengths.sum())
+    if total <= 1e-12:
+        return 0.0
+    matched = np.ones(len(p), dtype=bool)
+    for w in (0.25, 0.5, 0.75):
+        _, on = _polygon_relation_2d(p + w * (nxt - p), q, tol)
+        matched &= on
+    return float(lengths[matched].sum()) / total
+
+
+def _mid_section_contour_base(base, faces, T, N, bbox, fillets=None,
+                              concave_fillets=None):
+    """Fallback extrusion from consistent mid-height sections when both end
+    caps are inset by rim fillets or chamfers."""
+    from reconstruct import check_manifold
+
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    dims = hi - lo
+    tol = max(1e-3, 2e-5 * float(dims.max()))
+    match_tol = max(tol * 3.0, 0.02)
+    all_patches = list(fillets or []) + list(concave_fillets or [])
+    if not all_patches:
+        return None
+
+    areas = 0.5 * np.linalg.norm(
+        np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    V = np.unique(T.reshape(-1, 3), axis=0)
+    C = T.mean(axis=1)
+    source_vol = abs(float(np.einsum(
+        "ij,ij->i", T[:, 0] - lo,
+        np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
+    base_vol = float(base.Volume())
+
+    # Dominant extrusion axis: large perpendicular planar faces and parallel
+    # cylindrical profile arcs, especially semicircular profile ends.
+    scores = []
+    for axis in range(3):
+        parallel = [pt for pt in all_patches
+                    if abs(float(unit(pt["axis"])[axis])) >= 0.999]
+        if not parallel:
+            continue
+        cap_area = float(areas[np.abs(N[:, axis]) > 0.999].sum())
+        wide = sum(1 for pt in parallel
+                   if 175.0 <= float(pt.get("angle_span_deg", 0.0)) < 300.0)
+        scores.append((wide, cap_area, axis))
+    scores.sort(key=lambda s: (-s[0], -s[1], -s[2]))
+
+    candidates = []
+    for _, _, axis in scores:
+        axes = [j for j in range(3) if j != axis]
+        sections = []
+        for frac in (0.5, 0.3, 0.4, 0.6, 0.7):
+            level = float(lo[axis] + frac * dims[axis])
+            loop = _section_outer_loop(T, axis, level, tol)
+            if loop is None:
+                level += 1e-3 * float(dims[axis])
+                loop = _section_outer_loop(T, axis, level, tol)
+            if loop is not None:
+                loop = _corner_merge_loop(loop, tol=min(tol, 1e-3))
+                if len(loop) >= 3:
+                    sections.append((frac, loop))
+        if len(sections) < 3:
+            continue
+
+        # Prefer the middle section; otherwise the largest sampled outline.
+        ordered = sorted(sections, key=lambda s: (
+            0 if s[0] == 0.5 else 1, -_poly_area_2d(s[1])))
+        for frac, p in ordered[:2]:
+            if _contour_is_rectangular_style(p, lo[axes], hi[axes], tol):
+                continue
+            axial_tol = max(tol * 10.0, 0.05)
+            if (np.any(p.min(axis=0) > lo[axes] + axial_tol)
+                    or np.any(p.max(axis=0) < hi[axes] - axial_tol)):
+                continue
+
+            strict_count = 1
+            relaxed_count = 1
+            hull = _convex_hull_2d(p)
+            hull_area = _poly_area_2d(hull)
+            for other_frac, q in sections:
+                if other_frac == frac:
+                    continue
+                a0 = _contour_agreement(p, q, match_tol)
+                a1 = _contour_agreement(q, p, match_tol)
+                if a0 >= 0.999 and a1 >= 0.999:
+                    strict_count += 1
+                    relaxed_count += 1
+                    continue
+                # A tapered or drafted side channel can change locally while
+                # the outer envelope remains a constant extrusion.
+                if min(a0, a1) < 0.80:
+                    continue
+                qhull = _convex_hull_2d(q)
+                h0, _ = _polygon_relation_2d(qhull, hull, match_tol)
+                h1, _ = _polygon_relation_2d(hull, qhull, match_tol)
+                if (np.all(h0) and np.all(h1)
+                        and abs(_poly_area_2d(p) - _poly_area_2d(q))
+                        <= 0.05 * _poly_area_2d(p)):
+                    relaxed_count += 1
+            if relaxed_count < 3:
+                continue
+
+            contained, _ = _polygon_relation_2d(V[:, axes], p, match_tol)
+            c_cont, _ = _polygon_relation_2d(C[:, axes], p, match_tol)
+            strict = bool(strict_count >= 3 and np.all(contained)
+                          and np.all(c_cont))
+            if not strict:
+                # Only permit localized material inside concave recesses
+                # (for example a lip above a tapered mounting channel).
+                if hull_area - _poly_area_2d(p) <= match_tol * match_tol:
+                    continue
+                outside = []
+                if not np.all(contained):
+                    outside.append(V[~contained][:, axes])
+                if not np.all(c_cont):
+                    outside.append(C[~c_cont][:, axes])
+                if outside:
+                    out = np.vstack(outside)
+                    in_hull, _ = _polygon_relation_2d(out, hull, match_tol)
+                    if not np.all(in_hull):
+                        continue
+                    if len(out) > 0.25 * (len(V) + len(C)):
+                        continue
+
+            # The fallback is intended for inset end caps. Require that the
+            # end caps do not already reproduce this outer contour.
+            equivalent_cap = False
+            for side in (0, 1):
+                val = lo[axis] if side == 0 else hi[axis]
+                sign = -1.0 if side == 0 else 1.0
+                mask = ((N[:, axis] * sign > 0.999)
+                        & np.all(np.abs(T[:, :, axis] - val) <= tol, axis=1))
+                if not np.any(mask):
+                    continue
+                caps = _corner_cap_loops(T[mask][:, :, axes])
+                if caps and _contour_agreement(
+                        np.asarray(caps[0], float), p, match_tol) >= 0.999                         and _contour_agreement(
+                        p, np.asarray(caps[0], float), match_tol) >= 0.999:
+                    equivalent_cap = True
+            if equivalent_cap:
+                continue
+
+            middle = float(lo[axis] + frac * dims[axis])
+            bake = []
+            for pt in all_patches:
+                a = unit(pt["axis"])
+                if abs(float(a[axis])) < 0.999 or "angle_start_deg" not in pt:
+                    continue
+                span = float(pt.get("angle_span_deg", 0.0))
+                if not (1.0 < span < 300.0):
+                    continue
+                t0, t1 = (float(x) for x in pt["axial_span"])
+                p0 = float(np.asarray(pt["point"], float)[axis])
+                z0 = p0 + float(a[axis]) * t0
+                z1 = p0 + float(a[axis]) * t1
+                zlo, zhi = min(z0, z1), max(z0, z1)
+                if (zlo - axial_tol <= middle <= zhi + axial_tol
+                        and zhi - zlo >= 0.4 * float(dims[axis])):
+                    bake.append(pt)
+            if not bake:
+                continue
+            bake.sort(key=lambda pt: -float(pt.get("angle_span_deg", 0.0)))
+            candidates.append((int(strict), axis, p, bake))
+            break
+        # Prefer the dominant axis when it yields a strict candidate.
+        if candidates and candidates[-1][0]:
+            break
+
+    candidates.sort(key=lambda c: -c[0])
+    for _, axis, p, bake in candidates:
+        try:
+            cand, baked = _extrude_contour_with_arcs(
+                axis, float(lo[axis]), float(hi[axis]), p, bake, tol)
+            if cand is None or not baked:
+                continue
+            vol = float(cand.Volume())
+            if (not cand.isValid() or len(cand.Solids()) != 1
+                    or check_manifold(cand) != 0
+                    or vol >= base_vol - max(1e-6, 1e-6 * base_vol)
+                    or vol < 0.8 * source_vol
+                    or abs(vol - source_vol) >= abs(base_vol - source_vol)):
+                continue
+
+            # Consume duplicate or split detections of the same baked walls.
+            axes = [j for j in range(3) if j != axis]
+            baked = set(baked)
+            baked_patches = [pt for pt in bake if id(pt) in baked]
+            for pt in all_patches:
+                if id(pt) in baked:
+                    continue
+                a = unit(pt["axis"])
+                if abs(float(a[axis])) < 0.999:
+                    continue
+                fids = pt.get("face_ids")
+                if fids is None or len(fids) == 0:
+                    continue
+                for bp in baked_patches:
+                    if abs(float(pt["radius"]) - float(bp["radius"])) > match_tol:
+                        continue
+                    c0 = np.asarray(pt["point"], float)[axes]
+                    c1 = np.asarray(bp["point"], float)[axes]
+                    if float(np.linalg.norm(c0 - c1)) > match_tol:
+                        continue
+                    data = _component_triangles(faces, fids)
+                    if data is None:
+                        continue
+                    _, on = _polygon_relation_2d(
+                        data[0].mean(axis=1)[:, axes], p,
+                        max(match_tol, 0.01 * float(pt["radius"])))
+                    if np.all(on):
+                        baked.add(id(pt))
+                        break
+            print(f"  outer contour recovered from mid-height sections "
+                  f"(axis {axis}, {len(baked)} baked arcs)")
+            return cand, axis, baked
+        except Exception as exc:
+            print(f"  mid-height outer contour skipped: {exc}")
+    return None
+
+
 def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
-                        concave_fillets=None, return_cap=False):
+                        concave_fillets=None, return_cap=False, mid_section_fallback=True):
     """Extrude a non-rectangular cap outline that encloses the whole component.
 
     Returns (solid, axis or None, baked_fillet_ids), or with return_cap=True
@@ -3362,8 +3653,19 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                 (int(all_contained), int(matching), area, axis, p,
                  bake_patches, not protrusion_ok))
             break
-    if not candidates:
+    def _fallback():
+        if mid_section_fallback:
+            try:
+                fallback = _mid_section_contour_base(
+                    base, faces, T, N, bbox, fillets, concave_fillets)
+                if fallback is not None:
+                    return _ret(*fallback)
+            except Exception as exc:
+                print(f"  mid-height outer contour skipped: {exc}")
         return _ret(base, None, set())
+
+    if not candidates:
+        return _fallback()
     candidates.sort(key=lambda c: (-c[0], -c[1], -c[2]))
     source_vol = abs(float(np.einsum(
         "ij,ij->i", T[:, 0] - lo,
@@ -3407,7 +3709,7 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
             return _ret(cand, axis, baked_ids, None if all_cont else p)
         except Exception as exc:
             print(f"  outer contour candidate skipped: {exc}")
-    return _ret(base, None, set())
+    return _fallback()
 
 def _clip_poly_halfspace_2d(poly, n2, d):
     """Clip a 2D polygon to the half-space n2 . x <= d."""
@@ -4993,7 +5295,7 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                             _box, faces, comp_fids, bbox,
                             classes.get("fillet", []),
                             classes.get("concave_fillet", []),
-                            return_cap=True)
+                            return_cap=True, mid_section_fallback=False)
                         if (_ca is not None and _ccp is not None
                                 and abs(_cb.Volume() - _cvol) < abs(base.Volume() - _cvol)):
                             base = _cb
@@ -5168,7 +5470,27 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         and not _is_protruding_rib_patch(pt)
         and not included_in_profile(pt)
     ]
+    # Wide cylindrical arcs belong to the outer profile, not to edge-fillet
+    # spandrels (whose tangent lines become parallel at 180 degrees). Keep
+    # them in classes["fillet"] so contour construction can still bake them.
+    profile_arcs = []
+    edge_fillets = []
     for pt in remaining_fillets:
+        span = float(pt["angle_span_deg"])
+        if 1.0 < span < 175.0:
+            edge_fillets.append(pt)
+        else:
+            profile_arcs.append(pt)
+            print(f"  fillet cut skipped: span {span:.4f} deg outside (1, 175); "
+                  "retained only as a profile arc")
+    remaining_fillets = edge_fillets
+    if profile_arcs:
+        report["skipped_profile_arcs"] = len(profile_arcs)
+    for pt in remaining_fillets:
+        span = float(pt["angle_span_deg"])
+        if not (1.0 < span < 175.0):
+            print(f"  fillet cut skipped: unsupported span {span:.4f} deg")
+            continue
         base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
         base = _clean_fillet_cut_result(base)
         n_cut += 1
