@@ -6514,6 +6514,35 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                                 or before["deviation"] > 4.0 * climit):
                             need_slab = True
                     if need_slab:
+                        try:
+                            import tubular_joint
+                            tj_solid, tj_info = tubular_joint.recover_component(
+                                T, cyls=pt_list, spheres=spheres, tori=tori)
+                        except Exception as exc:
+                            print(f"  tubular-joint recovery skipped: {exc}")
+                            tj_solid, tj_info = None, None
+                        if tj_solid is not None:
+                            tj_after = tj_info["compare"]
+                            tj_better = (
+                                tj_after["passed"]
+                                or before is None
+                                or (tj_after["volume_error"] < before["volume_error"]
+                                    and tj_after["deviation"] < before["deviation"])
+                            )
+                            if (tj_better and tj_solid.isValid()
+                                    and check_manifold(tj_solid) == 0):
+                                report = {
+                                    "base": (
+                                        f"tubular joint (arms={tj_info['n_arms']}, "
+                                        f"gussets={tj_info['n_gussets']})"
+                                    ),
+                                    "boss": len(bosses),
+                                    "cuts": tj_info["n_diag_holes"],
+                                    "corner_triples": 0,
+                                    "volume": tj_solid.Volume(),
+                                    "manifold_bad_edges": 0,
+                                }
+                                return tj_solid, report
                         recovered, info = section_slabs.recover_component(
                             T, cones=cones)
                         if recovered is not None:

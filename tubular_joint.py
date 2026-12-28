@@ -1,0 +1,919 @@
+"""Pure-analytic recovery for multi-axis orthogonal tubular joints with gussets.
+
+Reconstructs watertight, 0-BSpline B-Rep solids (PLANE / CYLINDER / TORUS /
+SPHERE) for hollow multi-axis tubular corner/elbow/T joints that have >= 2
+orthogonal coaxial tube arms meeting at a common hub, optionally with:
+  - symmetric orthogonal planar gusset webs with concave circular-arc outer
+    profiles and tangent end transitions,
+  - full-round edge fillets on gusset outer profiles and interior stadium slots,
+  - concave gusset-to-tube cylindrical fillets and corner sphere fillets,
+  - diagonal / non-axial cylindrical through-holes,
+  - blind or through coaxial arm bores.
+
+All geometric parameters are measured directly from the input triangle mesh and
+its detected analytic primitive patches (hinge cylinders, primitives spheres
+and tori).
+"""
+
+import numpy as np
+
+
+def _make_full_sphere(radius, center):
+    import cadquery as cq
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
+    from OCP.gp import gp_Pnt
+
+    p = gp_Pnt(float(center[0]), float(center[1]), float(center[2]))
+    return cq.Solid(BRepPrimAPI_MakeSphere(p, float(radius)).Solid())
+
+
+def _count_non_analytic_faces(solid):
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopoDS import TopoDS
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import (
+        GeomAbs_Plane,
+        GeomAbs_Cylinder,
+        GeomAbs_Cone,
+        GeomAbs_Sphere,
+        GeomAbs_Torus,
+    )
+
+    analytic = {
+        GeomAbs_Plane,
+        GeomAbs_Cylinder,
+        GeomAbs_Cone,
+        GeomAbs_Sphere,
+        GeomAbs_Torus,
+    }
+    bad = 0
+    exp = TopExp_Explorer(solid.wrapped, TopAbs_FACE)
+    while exp.More():
+        st = BRepAdaptor_Surface(TopoDS.Face_s(exp.Current())).GetType()
+        if st not in analytic:
+            bad += 1
+        exp.Next()
+    return bad
+
+
+def _fit_circle_2d(pts):
+    """Algebraic least-squares circle fit -> (cx, cy, R, max_resid)."""
+    pts = np.asarray(pts, dtype=float)
+    if len(pts) < 3:
+        return None
+    A = np.column_stack([2.0 * pts[:, 0], 2.0 * pts[:, 1], np.ones(len(pts))])
+    b = pts[:, 0] ** 2 + pts[:, 1] ** 2
+    try:
+        sol, *_ = np.linalg.lstsq(A, b, rcond=None)
+    except np.linalg.LinAlgError:
+        return None
+    cx, cy = float(sol[0]), float(sol[1])
+    r2 = float(sol[2]) + cx * cx + cy * cy
+    if r2 <= 0.0:
+        return None
+    R = float(np.sqrt(r2))
+    res = np.abs(np.hypot(pts[:, 0] - cx, pts[:, 1] - cy) - R)
+    return cx, cy, R, float(res.max())
+
+
+def _detect_tube_arms(cyls, body):
+    """Detect >= 2 orthogonal coaxial hollow tube arms meeting at a hub O.
+
+    Returns (origin_world, arms, has_hub_sphere) or None.
+    Each arm dict has: axis, sign, r_out, r_in, length, bore_start, bore_end.
+    """
+    if not cyls:
+        return None
+
+    # Group axis-aligned cylinders by principal axis
+    by_axis = {0: [], 1: [], 2: []}
+    for c in cyls:
+        if c.get("type") not in (None, "cylinder"):
+            continue
+        ax = np.asarray(c.get("axis", [0, 0, 0]), dtype=float)
+        n = float(np.linalg.norm(ax))
+        if n < 1e-9:
+            continue
+        ax = ax / n
+        i = int(np.argmax(np.abs(ax)))
+        if abs(ax[i]) > 0.995:
+            by_axis[i].append(c)
+
+    # Find dominant bore cylinder on each principal axis
+    bores = {}
+    for ax in (0, 1, 2):
+        cands = [
+            c for c in by_axis[ax]
+            if (c.get("full_circle") or float(c.get("angle_span_deg", 0.0)) >= 300.0)
+            and int(c.get("n_faces", 0)) >= 40
+            and float(c.get("radius", 0.0)) > 1.0
+        ]
+        if cands:
+            bores[ax] = max(cands, key=lambda c: (int(c.get("n_faces", 0)), float(c["radius"])))
+
+    if len(bores) < 2:
+        return None
+
+    # Solve common hub intersection point O from the bore axes
+    coord_vals = {0: [], 1: [], 2: []}
+    for ax, c in bores.items():
+        pt = np.asarray(c["point"], dtype=float)
+        for d in (0, 1, 2):
+            if d != ax:
+                coord_vals[d].append(float(pt[d]))
+
+    O = np.zeros(3, dtype=float)
+    for d in (0, 1, 2):
+        if not coord_vals[d]:
+            # Only 2 orthogonal axes: use median of mesh along the 3rd axis?
+            # Actually for 2 axes (say X, Y), Z is constrained by both X and Y,
+            # X is constrained by Y, Y is constrained by X -> all 3 coords are constrained!
+            return None
+        O[d] = float(np.mean(coord_vals[d]))
+
+    # Check coaxial intersection residual
+    r_in_ref = float(np.median([float(c["radius"]) for c in bores.values()]))
+    max_tol = max(1.0, 0.05 * r_in_ref)
+    for ax, c in bores.items():
+        pt = np.asarray(c["point"], dtype=float)
+        for d in (0, 1, 2):
+            if d != ax and abs(pt[d] - O[d]) > max_tol:
+                return None
+
+    # World-space mesh vertices
+    v_world = body["v"] + body["origin"]
+
+    # Determine R_out, direction sign(s), length, and bore start/end per arm
+    arms = []
+    for ax, bore in bores.items():
+        r_in = float(bore["radius"])
+        other = [d for d in (0, 1, 2) if d != ax]
+
+        # Look for coaxial outer cylinder patch on same axis
+        outer_cands = []
+        for c in by_axis[ax]:
+            rc = float(c.get("radius", 0.0))
+            if rc <= r_in + 0.2 or rc > 3.0 * r_in:
+                continue
+            pt = np.asarray(c["point"], dtype=float)
+            if max(abs(pt[other[0]] - O[other[0]]), abs(pt[other[1]] - O[other[1]])) <= max_tol:
+                outer_cands.append(c)
+
+        if outer_cands:
+            r_out = float(max(outer_cands, key=lambda c: int(c.get("n_faces", 0)))["radius"])
+        else:
+            # Fallback: estimate R_out from vertices near the far tip of the arm (past any gussets)
+            rr = np.hypot(v_world[:, other[0]] - O[other[0]], v_world[:, other[1]] - O[other[1]])
+            t_coord = v_world[:, ax] - O[ax]
+            bore_m = np.abs(rr - r_in) < max(0.25, 0.01 * r_in)
+            if int(np.count_nonzero(bore_m)) < 20:
+                return None
+            max_abs_t = float(np.max(np.abs(t_coord[bore_m])))
+            far = np.abs(t_coord) > 0.85 * max_abs_t
+            cand_r = rr[far & (rr > r_in + 0.2) & (rr < 2.0 * r_in)]
+            if len(cand_r) < 20:
+                far = np.abs(t_coord) > 2.0 * r_in
+                cand_r = rr[far & (rr > r_in + 0.2) & (rr < 2.0 * r_in)]
+            if len(cand_r) < 20:
+                return None
+            # Round to 0.05 mm and take modal radius
+            bins = np.round(cand_r * 20.0) / 20.0
+            uniq, cnts = np.unique(bins, return_counts=True)
+            r_mode = float(uniq[int(np.argmax(cnts))])
+            r_out = float(np.median(cand_r[np.abs(cand_r - r_mode) < 0.2]))
+
+        rr = np.hypot(v_world[:, other[0]] - O[other[0]], v_world[:, other[1]] - O[other[1]])
+        t_coord = v_world[:, ax] - O[ax]
+        bore_mask = np.abs(rr - r_in) < max(0.25, 0.01 * r_in)
+        outer_mask = np.abs(rr - r_out) < max(0.25, 0.01 * r_out)
+
+        for sign in (-1, 1):
+            st = sign * t_coord
+            b_pts = st[bore_mask & (st > 0.5 * r_in)]
+            o_pts = st[outer_mask & (st > 0.5 * r_out)]
+            if len(b_pts) >= 20 and len(o_pts) >= 20 and float(o_pts.max()) > 1.8 * r_out:
+                arms.append({
+                    "axis": ax,
+                    "sign": sign,
+                    "r_out": r_out,
+                    "r_in": r_in,
+                    "length": float(o_pts.max()),
+                    "bore_start": float(b_pts.min()),
+                    "bore_end": float(b_pts.max()),
+                })
+
+    if len({a["axis"] for a in arms}) < 2:
+        return None
+
+    # Snap near-zero hub coordinates and unify nearly-equal arm radii/extents
+    # (within 0.05 mm) so OCCT boolean intersections of coaxial/orthogonal tubes
+    # and the hub sphere do not produce 1e-6 mm tangency sliver faces.
+    O = np.where(np.abs(O) < 1e-4, 0.0, np.round(O, 4))
+    for key in ("r_out", "r_in", "length", "bore_start", "bore_end"):
+        vals = [a[key] for a in arms]
+        if max(vals) - min(vals) < 0.05:
+            uni = round(float(np.median(vals)), 4)
+            for a in arms:
+                a[key] = uni
+        else:
+            for a in arms:
+                a[key] = round(float(a[key]), 4)
+
+    return O, arms
+
+
+def _detect_gusset_for_pair(arm1, arm2, O, body, N, areas, tri_centers_world, tori):
+    """Detect a symmetric planar gusset web between two orthogonal arms."""
+    import section_slabs
+
+    a1, s1 = arm1["axis"], arm1["sign"]
+    a2, s2 = arm2["axis"], arm2["sign"]
+    w = 3 - a1 - a2
+    r_out = 0.5 * (arm1["r_out"] + arm2["r_out"])
+
+    # Check dominant opposing planar faces normal to w inside the gusset quadrant
+    u_c = s1 * (tri_centers_world[:, a1] - O[a1])
+    v_c = s2 * (tri_centers_world[:, a2] - O[a2])
+    w_c = tri_centers_world[:, w] - O[w]
+    in_quad = (u_c > r_out + 1.0) & (v_c > r_out + 1.0)
+    flat = in_quad & (np.abs(N[:, w]) > 0.998)
+    pos = flat & (w_c > 0.5)
+    neg = flat & (w_c < -0.5)
+
+    min_area = 0.5 * r_out * r_out
+    if float(areas[pos].sum()) < min_area or float(areas[neg].sum()) < min_area:
+        return None
+
+    def _weighted_median(vals, wts):
+        order = np.argsort(vals)
+        vals = vals[order]
+        wts = wts[order]
+        cdf = np.cumsum(wts)
+        return float(vals[np.searchsorted(cdf, 0.5 * cdf[-1])])
+
+    h_pos = _weighted_median(w_c[pos], areas[pos])
+    h_neg = _weighted_median(-w_c[neg], areas[neg])
+    if abs(h_pos - h_neg) > max(0.5, 0.05 * r_out):
+        return None
+    H = 0.5 * (h_pos + h_neg)
+    if not (0.1 * r_out < H < 0.95 * r_out):
+        return None
+
+    # Slice mesh at midplane w = O[w]
+    dims = [d for d in range(3) if d != w]
+    loops = section_slabs._slice_sections(body, w, float(O[w] - body["origin"][w]))
+    if not loops:
+        return None
+
+    # Map 2D slice loops to canonical (u, v) coordinates
+    idx1 = dims.index(a1)
+    idx2 = dims.index(a2)
+    uv_loops = []
+    for lp in loops:
+        p_world_2d = np.asarray(lp, dtype=float) + body["origin"][dims]
+        u = s1 * (p_world_2d[:, idx1] - O[a1])
+        v = s2 * (p_world_2d[:, idx2] - O[a2])
+        uv = np.column_stack([u, v])
+        area = abs(section_slabs._poly_area_2d(uv))
+        uv_loops.append((area, uv))
+    uv_loops.sort(key=lambda x: -x[0])
+
+    # Combine all loops in the gusset quadrant (a diagonal through-hole can split the outer loop)
+    all_q = []
+    for _, lp_uv in uv_loops:
+        q = lp_uv[(lp_uv[:, 0] > r_out + 0.5) & (lp_uv[:, 1] > r_out + 0.5)]
+        if len(q):
+            all_q.append(q)
+    if not all_q:
+        return None
+    raw_q = np.vstack(all_q)
+    if len(raw_q) < 8:
+        return None
+
+    # Keep only the outermost envelope points (discard interior slots / diagonal
+    # through-hole walls that lie strictly inside the outer gusset curve).
+    diff = raw_q[:, 0] - raw_q[:, 1]
+    summ = raw_q[:, 0] + raw_q[:, 1]
+    win = max(6.0, 0.25 * r_out)
+    margin = max(4.5, 0.16 * r_out)
+    keep = np.ones(len(raw_q), dtype=bool)
+    for k_i in range(len(raw_q)):
+        near = np.abs(diff - diff[k_i]) <= win
+        if float(summ[near].max()) > float(summ[k_i]) + margin:
+            keep[k_i] = False
+    curve = raw_q[keep]
+    # Deduplicate close points
+    if len(curve) >= 8:
+        _, uidx = np.unique(np.round(curve, 3), axis=0, return_index=True)
+        curve = curve[uidx]
+    if len(curve) < 8:
+        return None
+    order = np.argsort(-(curve[:, 0] - curve[:, 1]))
+    curve = curve[order]
+
+    # Fit main circular arc to middle 60% of curve
+    n_pts = len(curve)
+    i0 = max(2, int(0.2 * n_pts))
+    i1 = min(n_pts - 2, int(0.8 * n_pts))
+    fit_mid = _fit_circle_2d(curve[i0:i1])
+    if fit_mid is None:
+        return None
+    cx, cy, r_big, mid_res = fit_mid
+    if mid_res > max(0.5, 0.01 * r_out) or r_big > 20.0 * body["diag"]:
+        return None
+
+    # Check for tangent end-transition arcs
+    res_all = np.abs(np.hypot(curve[:, 0] - cx, curve[:, 1] - cy) - r_big)
+    r_end = None
+    if float(res_all.max()) > 0.1:
+        end_pts = curve[res_all > 0.05]
+        # Take the arm1-side end points (u > v)
+        left = end_pts[end_pts[:, 0] > end_pts[:, 1]]
+        right = end_pts[end_pts[:, 1] > end_pts[:, 0]]
+        r_ends = []
+        for seg in (left, right):
+            if len(seg) >= 4:
+                f_end = _fit_circle_2d(seg)
+                if f_end is not None and f_end[3] < 0.2 and 0.2 * r_out < f_end[2] < 0.5 * r_big:
+                    r_ends.append(f_end[2])
+        if r_ends:
+            r_end = float(np.mean(r_ends))
+
+    # Check if outer edge is full-rounded (compare midplane vs w = H - 0.1)
+    full_round = False
+    near_loops = section_slabs._slice_sections(body, w, float(O[w] + H - 0.15 - body["origin"][w]))
+    if near_loops:
+        near_uv = []
+        for lp in near_loops:
+            pw = np.asarray(lp, dtype=float) + body["origin"][dims]
+            uv = np.column_stack([s1 * (pw[:, idx1] - O[a1]), s2 * (pw[:, idx2] - O[a2])])
+            near_uv.append((abs(section_slabs._poly_area_2d(uv)), uv))
+        near_uv.sort(key=lambda x: -x[0])
+        nc = near_uv[0][1]
+        nc_q = nc[(nc[:, 0] > r_out + 1.0) & (nc[:, 1] > r_out + 1.0)]
+        if len(nc_q) >= 4:
+            # Along the 45 deg diagonal (|u - v| small), measure radial shift
+            diag_mid = curve[np.abs(curve[:, 0] - curve[:, 1]) < 0.2 * r_out]
+            diag_near = nc_q[np.abs(nc_q[:, 0] - nc_q[:, 1]) < 0.2 * r_out]
+            if len(diag_mid) and len(diag_near):
+                d_mid = float(np.median(diag_mid[:, 0] + diag_mid[:, 1]) / np.sqrt(2.0))
+                d_near = float(np.median(diag_near[:, 0] + diag_near[:, 1]) / np.sqrt(2.0))
+                shift = d_mid - d_near
+                if 0.65 * H <= shift <= 1.35 * H:
+                    full_round = True
+
+    # Detect interior stadium slots / holes in this gusset
+    slots = []
+    # 1. Check detected tori aligned with normal axis w with minor_radius ≈ H
+    matched_tori = []
+    for t in (tori or []):
+        tax = np.asarray(t.get("axis", [0, 0, 0]), dtype=float)
+        if abs(tax[w]) > 0.995 and abs(float(t.get("minor_radius", 0.0)) - H) < 0.5:
+            tc = np.asarray(t["center"], dtype=float)
+            tu = s1 * (tc[a1] - O[a1])
+            tv = s2 * (tc[a2] - O[a2])
+            if tu > r_out and tv > r_out and abs(tc[w] - O[w]) < 1.0:
+                matched_tori.append((tu, tv, float(t["major_radius"]), float(t["minor_radius"])))
+
+    if len(matched_tori) == 2:
+        t1, t2 = matched_tori
+        r_slot = 0.5 * ((t1[2] - t1[3]) + (t2[2] - t2[3]))
+        if r_slot > 1.0:
+            slots.append({
+                "kind": "stadium",
+                "c1": (t1[0], t1[1]),
+                "c2": (t2[0], t2[1]),
+                "r_slot": r_slot,
+                "rounded": True,
+            })
+
+    # 2. If no torus-backed slot found, check interior loops of midplane slice
+    if not slots and len(uv_loops) > 1:
+        for area_i, lp_uv in uv_loops[1:]:
+            if area_i < 10.0:
+                continue
+            if np.all(lp_uv[:, 0] > r_out) and np.all(lp_uv[:, 1] > r_out):
+                f_hole = _fit_circle_2d(lp_uv)
+                if f_hole is not None and f_hole[3] < max(0.3, 0.02 * f_hole[2]):
+                    slots.append({
+                        "kind": "circle",
+                        "center": (f_hole[0], f_hole[1]),
+                        "radius": f_hole[2],
+                        "rounded": False,
+                    })
+
+    return {
+        "a1": a1,
+        "s1": s1,
+        "a2": a2,
+        "s2": s2,
+        "w": w,
+        "H": H,
+        "r_out": r_out,
+        "c_big": (cx, cy),
+        "r_big": r_big,
+        "r_end": r_end,
+        "full_round": full_round,
+        "slots": slots,
+    }
+
+
+def _make_gusset_solid(gus, O, thickness_half=None, inset=0.0):
+    """Build pure-analytic extruded gusset solid in world coordinates."""
+    import cadquery as cq
+
+    a1, s1 = gus["a1"], gus["s1"]
+    a2, s2 = gus["a2"], gus["s2"]
+    w = gus["w"]
+    H = gus["H"] if thickness_half is None else float(thickness_half)
+    r_out = gus["r_out"]
+    cx, cy = gus["c_big"]
+    r_big = gus["r_big"] + inset
+    r_end = (gus["r_end"] + inset) if gus["r_end"] is not None else None
+
+    # Symmetrize if nearly symmetric (within 0.5 mm)
+    if abs(cx - cy) < 0.5:
+        c = 0.5 * (cx + cy)
+        cx = cy = c
+
+    # Construct CQ Plane with xDir = s1*e_{a1}, yDir = s2*e_{a2}, normal = cross(xDir, yDir)
+    xdir = np.zeros(3); xdir[a1] = s1
+    ydir = np.zeros(3); ydir[a2] = s2
+    ndir = np.cross(xdir, ydir)
+    pln = cq.Plane(origin=tuple(float(x) for x in O), xDir=tuple(xdir), normal=tuple(ndir))
+
+    if r_end is not None:
+        v_cen = r_out + r_end
+        u_cen = r_out + r_end
+        rad_diff = r_big - r_end
+        disc_u = rad_diff * rad_diff - (cy - v_cen) ** 2
+        disc_v = rad_diff * rad_diff - (cx - u_cen) ** 2
+        if disc_u <= 0.0 or disc_v <= 0.0:
+            return None
+        u0 = cx - float(np.sqrt(disc_u))
+        v0 = cy - float(np.sqrt(disc_v))
+        d_u = np.array([u0 - cx, v_cen - cy])
+        d_u /= np.linalg.norm(d_u)
+        T_u = np.array([cx, cy]) + r_big * d_u
+
+        d_v = np.array([u_cen - cx, v0 - cy])
+        d_v /= np.linalg.norm(d_v)
+        T_v = np.array([cx, cy]) + r_big * d_v
+
+        # Midpoints of the 3 arcs
+        a_big1 = np.arctan2(T_u[1] - cy, T_u[0] - cx)
+        a_big2 = np.arctan2(T_v[1] - cy, T_v[0] - cx)
+        # Shortest angular midpoint
+        da = ((a_big2 - a_big1 + np.pi) % (2.0 * np.pi)) - np.pi
+        a_bigm = a_big1 + 0.5 * da
+        M_big = np.array([cx + r_big * np.cos(a_bigm), cy + r_big * np.sin(a_bigm)])
+
+        au1 = np.arctan2(r_out - v_cen, 0.0)
+        au2 = np.arctan2(T_u[1] - v_cen, T_u[0] - u0)
+        dau = ((au2 - au1 + np.pi) % (2.0 * np.pi)) - np.pi
+        M_u = np.array([u0 + r_end * np.cos(au1 + 0.5 * dau), v_cen + r_end * np.sin(au1 + 0.5 * dau)])
+
+        av1 = np.arctan2(T_v[1] - v0, T_v[0] - u_cen)
+        av2 = np.arctan2(0.0, r_out - u_cen)
+        dav = ((av2 - av1 + np.pi) % (2.0 * np.pi)) - np.pi
+        M_v = np.array([u_cen + r_end * np.cos(av1 + 0.5 * dav), v0 + r_end * np.sin(av1 + 0.5 * dav)])
+
+        wp = (
+            cq.Workplane(pln)
+            .moveTo(0.0, 0.0)
+            .lineTo(float(u0), 0.0)
+            .lineTo(float(u0), float(r_out))
+            .threePointArc((float(M_u[0]), float(M_u[1])), (float(T_u[0]), float(T_u[1])))
+            .threePointArc((float(M_big[0]), float(M_big[1])), (float(T_v[0]), float(T_v[1])))
+            .threePointArc((float(M_v[0]), float(M_v[1])), (float(r_out), float(v0)))
+            .lineTo(0.0, float(v0))
+            .close()
+        )
+    else:
+        # Single circular arc meeting v = r_out and u = r_out
+        disc_u = r_big * r_big - (cy - r_out) ** 2
+        disc_v = r_big * r_big - (cx - r_out) ** 2
+        if disc_u <= 0.0 or disc_v <= 0.0:
+            return None
+        u0 = cx - float(np.sqrt(disc_u))
+        v0 = cy - float(np.sqrt(disc_v))
+        a1_ang = np.arctan2(r_out - cy, u0 - cx)
+        a2_ang = np.arctan2(v0 - cy, r_out - cx)
+        da = ((a2_ang - a1_ang + np.pi) % (2.0 * np.pi)) - np.pi
+        am = a1_ang + 0.5 * da
+        M_big = np.array([cx + r_big * np.cos(am), cy + r_big * np.sin(am)])
+        wp = (
+            cq.Workplane(pln)
+            .moveTo(0.0, 0.0)
+            .lineTo(float(u0), 0.0)
+            .lineTo(float(u0), float(r_out))
+            .threePointArc((float(M_big[0]), float(M_big[1])), (float(r_out), float(v0)))
+            .lineTo(0.0, float(v0))
+            .close()
+        )
+
+    return wp.extrude(float(H), both=True).val()
+
+
+def _cut_gusset_slots(g_solid, gus, O):
+    """Cut interior stadium slots / circular holes from a gusset solid."""
+    import cadquery as cq
+
+    a1, s1 = gus["a1"], gus["s1"]
+    a2, s2 = gus["a2"], gus["s2"]
+    w = gus["w"]
+    H = gus["H"]
+    xdir = np.zeros(3); xdir[a1] = s1
+    ydir = np.zeros(3); ydir[a2] = s2
+    ndir = np.cross(xdir, ydir)
+    pln = cq.Plane(origin=tuple(float(x) for x in O), xDir=tuple(xdir), normal=tuple(ndir))
+    w_vec = np.zeros(3); w_vec[w] = 1.0
+
+    for sl in gus["slots"]:
+        if sl["kind"] == "stadium":
+            c1 = np.array(sl["c1"], dtype=float)
+            c2 = np.array(sl["c2"], dtype=float)
+            r_sl = float(sl["r_slot"])
+            d_vec = c1 - c2
+            L_sl = float(np.linalg.norm(d_vec))
+            if L_sl < 1e-6:
+                continue
+            u_dir = d_vec / L_sl
+            n_dir = np.array([-u_dir[1], u_dir[0]])
+
+            p1_3d = O + c1[0] * xdir + c1[1] * ydir - (H + 5.0) * w_vec
+            p2_3d = O + c2[0] * xdir + c2[1] * ydir - (H + 5.0) * w_vec
+            sc1 = cq.Solid.makeCylinder(r_sl, 2.0 * (H + 5.0), cq.Vector(*p1_3d), cq.Vector(*w_vec))
+            sc2 = cq.Solid.makeCylinder(r_sl, 2.0 * (H + 5.0), cq.Vector(*p2_3d), cq.Vector(*w_vec))
+            p_box = [
+                c2 - r_sl * n_dir,
+                c1 - r_sl * n_dir,
+                c1 + r_sl * n_dir,
+                c2 + r_sl * n_dir,
+            ]
+            sbox = (
+                cq.Workplane(pln)
+                .moveTo(float(p_box[0][0]), float(p_box[0][1]))
+                .lineTo(float(p_box[1][0]), float(p_box[1][1]))
+                .lineTo(float(p_box[2][0]), float(p_box[2][1]))
+                .lineTo(float(p_box[3][0]), float(p_box[3][1]))
+                .close()
+                .extrude(H + 5.0, both=True)
+                .val()
+            )
+            g_solid = g_solid.cut(sc1.fuse(sc2).fuse(sbox))
+        elif sl["kind"] == "circle":
+            cc = sl["center"]
+            p_3d = O + cc[0] * xdir + cc[1] * ydir - (H + 5.0) * w_vec
+            cyl = cq.Solid.makeCylinder(float(sl["radius"]), 2.0 * (H + 5.0), cq.Vector(*p_3d), cq.Vector(*w_vec))
+            g_solid = g_solid.cut(cyl)
+    return g_solid
+
+
+def _round_gusset_edges(g_solid, gus, O):
+    """Apply full-round fillet (r = H - 0.05) to gusset outer & rounded-slot edges."""
+    import cadquery as cq
+    from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+    from OCP.TopExp import TopExp
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from OCP.TopoDS import TopoDS
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Line
+
+    if not gus["full_round"] and not any(s.get("rounded") for s in gus["slots"]):
+        return g_solid
+
+    w = gus["w"]
+    r_round = float(gus["H"]) - 0.05
+    if r_round <= 0.1:
+        return g_solid
+
+    has_rounded_slot = any(s.get("rounded") for s in gus["slots"])
+    emap = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(g_solid.wrapped, TopAbs_EDGE, emap)
+    mk = BRepFilletAPI_MakeFillet(g_solid.wrapped)
+    n_added = 0
+    for i in range(1, emap.Extent() + 1):
+        e = TopoDS.Edge_s(emap.FindKey(i))
+        c = BRepAdaptor_Curve(e)
+        ct = c.GetType()
+        p1 = c.Value(c.FirstParameter())
+        p2 = c.Value(c.LastParameter())
+        v1 = np.array([p1.X(), p1.Y(), p1.Z()])
+        v2 = np.array([p2.X(), p2.Y(), p2.Z()])
+        # Only edges lying on the w = O[w] ± H faces
+        if abs(abs(0.5 * (v1[w] + v2[w]) - O[w]) - gus["H"]) > 0.2:
+            continue
+        if ct == GeomAbs_Circle and gus["full_round"]:
+            mk.Add(r_round, e)
+            n_added += 1
+        elif has_rounded_slot and ct == GeomAbs_Line:
+            # Non-axis-aligned straight lines on the gusset face (stadium slot sides)
+            dv = np.abs(v2 - v1)
+            other = [d for d in range(3) if d != w]
+            if dv[w] < 0.1 and dv[other[0]] > 5.0 and dv[other[1]] > 5.0:
+                mk.Add(r_round, e)
+                n_added += 1
+
+    if n_added == 0:
+        return g_solid
+    try:
+        mk.Build()
+        if mk.IsDone():
+            cand = cq.Solid(mk.Shape())
+            if cand.isValid() and _count_non_analytic_faces(cand) == 0:
+                return cand
+    except Exception:
+        pass
+    return g_solid
+
+
+def _detect_gusset_fillet_radius(arms, gussets, O, cyls):
+    """Detect concave gusset-to-tube cylinder fillet radius R_fil from hinge cylinders."""
+    if not gussets or not cyls:
+        return None
+    H_ref = float(np.median([g["H"] for g in gussets]))
+    r_out_ref = float(np.median([a["r_out"] for a in arms]))
+    arm_axes = {a["axis"] for a in arms}
+    r_in_ref = float(np.median([a["r_in"] for a in arms]))
+
+    r_cands = []
+    for c in cyls:
+        if c.get("type") not in (None, "cylinder"):
+            continue
+        ax = np.asarray(c.get("axis", [0, 0, 0]), dtype=float)
+        n = float(np.linalg.norm(ax))
+        if n < 1e-9:
+            continue
+        ax = ax / n
+        i = int(np.argmax(np.abs(ax)))
+        if abs(ax[i]) < 0.995 or i not in arm_axes:
+            continue
+        rc = float(c.get("radius", 0.0))
+        if abs(rc - r_out_ref) < 0.5 or abs(rc - r_in_ref) < 0.5 or rc < 0.5 * H_ref:
+            continue
+        pt = np.asarray(c["point"], dtype=float)
+        other = [d for d in range(3) if d != i]
+        d0 = abs(pt[other[0]] - O[other[0]])
+        d1 = abs(pt[other[1]] - O[other[1]])
+        w_exp = H_ref + rc
+        u_exp_sq = (r_out_ref + rc) ** 2 - w_exp ** 2
+        if u_exp_sq <= 0.0:
+            continue
+        u_exp = float(np.sqrt(u_exp_sq))
+        # Match either (w_exp, u_exp) or (u_exp, w_exp)
+        err1 = max(abs(d0 - w_exp), abs(d1 - u_exp))
+        err2 = max(abs(d0 - u_exp), abs(d1 - w_exp))
+        if min(err1, err2) < max(1.0, 0.03 * rc):
+            r_cands.append(rc)
+
+    if len(r_cands) < 2:
+        return None
+    return float(np.median(r_cands))
+
+
+def _build_gusset_fillets(arms, gussets, O, r_fil):
+    """Build pure-analytic concave R_fil gusset-to-tube strips and corner spheres."""
+    import cadquery as cq
+
+    arm_by_axis = {a["axis"]: a for a in arms}
+    solids = []
+
+    for gus in gussets:
+        a1, s1 = gus["a1"], gus["s1"]
+        a2, s2 = gus["a2"], gus["s2"]
+        w = gus["w"]
+        H = gus["H"]
+        r_out = gus["r_out"]
+        w_c = H + r_fil
+        u_c = float(np.sqrt((r_out + r_fil) ** 2 - w_c ** 2))
+        t_tube = np.array([u_c, w_c]) * (r_out / (r_out + r_fil))
+        t_gus = np.array([u_c, H])
+        ang1 = np.arctan2(t_gus[1] - w_c, t_gus[0] - u_c)
+        ang2 = np.arctan2(t_tube[1] - w_c, t_tube[0] - u_c)
+        angm = 0.5 * (ang1 + ang2)
+        m_arc = np.array([u_c + r_fil * np.cos(angm), w_c + r_fil * np.sin(angm)])
+
+        # Inset clip solid so fillet strips end cleanly before the full-round gusset edge
+        inset = (H + 2.0) if gus["full_round"] else 0.0
+        gus_clip = _make_gusset_solid(gus, O, thickness_half=r_out, inset=inset)
+        if gus_clip is None:
+            continue
+
+        # 4 fillet strips per gusset (2 arms x 2 sides of w)
+        for (arm_ax, arm_sign, gus_u_ax, gus_u_sign) in (
+            (a1, s1, a2, s2),
+            (a2, s2, a1, s1),
+        ):
+            L_arm = arm_by_axis[arm_ax]["length"]
+            for gus_w_sign in (-1, 1):
+                xdir = np.zeros(3); xdir[gus_u_ax] = gus_u_sign
+                ydir = np.zeros(3); ydir[w] = gus_w_sign
+                norm = np.zeros(3); norm[arm_ax] = arm_sign
+                y_actual = np.cross(norm, xdir)
+                ys = 1.0 if float(np.dot(y_actual, ydir)) > 0 else -1.0
+                pln = cq.Plane(origin=tuple(float(x) for x in O), xDir=tuple(xdir), normal=tuple(norm))
+                wp = (
+                    cq.Workplane(pln)
+                    .moveTo(0.0, 0.0)
+                    .lineTo(float(u_c), float(ys * H))
+                    .threePointArc(
+                        (float(m_arc[0]), float(ys * m_arc[1])),
+                        (float(t_tube[0]), float(ys * t_tube[1])),
+                    )
+                    .lineTo(0.0, 0.0)
+                    .close()
+                )
+                strip = wp.extrude(float(L_arm)).val().intersect(gus_clip)
+                if strip.Volume() > 1.0:
+                    solids.append(strip)
+
+        # Outer corner concave sphere fillet on the non-arm side of w (or both if 2-way elbow)
+        tw_o = min(r_out - 2.0, float(t_tube[1]) + 0.33 * H)
+        third_arm = arm_by_axis.get(w)
+        out_signs = [-third_arm["sign"]] if third_arm is not None else [-1, 1]
+        for s_out in out_signs:
+            lo = np.array(O, dtype=float)
+            dims_box = np.zeros(3, dtype=float)
+            for ax_i, sg_i, ext_i in ((a1, s1, u_c), (a2, s2, u_c), (w, s_out, tw_o)):
+                dims_box[ax_i] = ext_i
+                if sg_i < 0:
+                    lo[ax_i] -= ext_i
+            box_s = cq.Solid.makeBox(
+                float(dims_box[0]), float(dims_box[1]), float(dims_box[2]),
+                cq.Vector(*lo),
+            )
+            w_dir = np.zeros(3); w_dir[w] = s_out
+            cyl_clip = cq.Solid.makeCylinder(
+                float(u_c), float(tw_o), cq.Vector(*O), cq.Vector(*w_dir)
+            )
+            sph_c = np.array(O, dtype=float)
+            sph_c[a1] += s1 * u_c
+            sph_c[a2] += s2 * u_c
+            sph_c[w] += s_out * w_c
+            oc = box_s.intersect(cyl_clip).cut(_make_full_sphere(r_fil, sph_c))
+            if oc.Volume() > 1.0:
+                solids.append(oc)
+
+    # Inner 3-way corner concave sphere fillet when 3 orthogonal arms + 3 gussets meet
+    if len(arm_by_axis) == 3 and len(gussets) == 3:
+        H_ref = float(np.median([g["H"] for g in gussets]))
+        r_out_ref = float(np.median([a["r_out"] for a in arms]))
+        w_c = H_ref + r_fil
+        u_c = float(np.sqrt((r_out_ref + r_fil) ** 2 - w_c ** 2))
+        lo = np.array(O, dtype=float)
+        c_in = np.array(O, dtype=float)
+        for ax_i in (0, 1, 2):
+            sg_i = arm_by_axis[ax_i]["sign"]
+            c_in[ax_i] += sg_i * u_c
+            if sg_i < 0:
+                lo[ax_i] -= u_c
+        inner_box = cq.Solid.makeBox(float(u_c), float(u_c), float(u_c), cq.Vector(*lo))
+        ic = inner_box.cut(_make_full_sphere(r_fil, c_in))
+        if ic.Volume() > 1.0:
+            solids.append(ic)
+
+    return solids
+
+
+def recover_component(T, cyls=None, spheres=None, tori=None):
+    """Attempt pure-analytic multi-axis tubular-joint recovery on component T.
+
+    Returns (cq.Solid, info_dict) or (None, None).
+    """
+    import cadquery as cq
+    import revolved
+    import section_slabs
+    from reconstruct import check_manifold
+
+    if not cyls:
+        return None, None
+
+    body = section_slabs._mesh_from_triangles(T)
+    det = _detect_tube_arms(cyls, body)
+    if det is None:
+        return None, None
+    O, arms = det
+
+    # Build outer tubes + convex hub sphere
+    r_out_hub = float(np.median([a["r_out"] for a in arms]))
+    hub = None
+    for a in arms:
+        dvec = np.zeros(3); dvec[a["axis"]] = a["sign"]
+        cyl = cq.Solid.makeCylinder(
+            float(a["r_out"]), float(a["length"]),
+            cq.Vector(*O), cq.Vector(*dvec),
+        )
+        hub = cyl if hub is None else hub.fuse(cyl)
+
+    # Check if convex hub sphere at O is present
+    has_hub_sph = any(
+        s.get("orientation") == "convex"
+        and float(np.linalg.norm(np.asarray(s["center"], dtype=float) - O)) < 1.5
+        and abs(float(s["radius"]) - r_out_hub) < 0.8
+        for s in (spheres or [])
+    )
+    if not has_hub_sph:
+        v_world = body["v"] + body["origin"]
+        d_org = np.linalg.norm(v_world - O, axis=1)
+        has_hub_sph = int(np.count_nonzero(np.abs(d_org - r_out_hub) < 0.3)) >= 40
+    if has_hub_sph:
+        hub = hub.fuse(_make_full_sphere(r_out_hub, O))
+
+    # Detect planar gussets between pairs of orthogonal arms
+    tri_loc, N, areas = section_slabs._face_normals_areas(body)
+    tri_centers_world = tri_loc.mean(axis=1) + body["origin"]
+    gussets = []
+    for i in range(len(arms)):
+        for j in range(i + 1, len(arms)):
+            if arms[i]["axis"] == arms[j]["axis"]:
+                continue
+            g = _detect_gusset_for_pair(
+                arms[i], arms[j], O, body, N, areas, tri_centers_world, tori
+            )
+            if g is not None:
+                gussets.append(g)
+
+    part = hub
+    for g in gussets:
+        gs = _make_gusset_solid(g, O)
+        if gs is None:
+            continue
+        gs = _cut_gusset_slots(gs, g, O)
+        gs = _round_gusset_edges(gs, g, O)
+        part = part.fuse(gs)
+
+    # Detect and fuse concave gusset-to-tube fillets
+    r_fil = _detect_gusset_fillet_radius(arms, gussets, O, cyls)
+    if r_fil is not None:
+        r_fil = round(float(r_fil), 4)
+        for fs in _build_gusset_fillets(arms, gussets, O, r_fil):
+            part = part.fuse(fs)
+
+    # Cut non-axial / diagonal full-circle through-holes
+    n_diag_holes = 0
+    r_in_max = max(a["r_in"] for a in arms)
+    span_len = 2.0 * body["diag"]
+    for c in cyls:
+        if c.get("type") not in (None, "cylinder"):
+            continue
+        ax = np.asarray(c.get("axis", [0, 0, 0]), dtype=float)
+        n = float(np.linalg.norm(ax))
+        if n < 1e-9:
+            continue
+        ax = ax / n
+        if float(np.max(np.abs(ax))) >= 0.98:
+            continue
+        rc = float(c.get("radius", 0.0))
+        if not (c.get("full_circle") or float(c.get("angle_span_deg", 0.0)) >= 300.0):
+            continue
+        if not (0.5 < rc < r_in_max):
+            continue
+        aspan = c.get("axial_span")
+        c_pt = np.asarray(c["point"], dtype=float)
+        if aspan and len(aspan) == 2 and float(aspan[1]) > float(aspan[0]):
+            t0_h = float(aspan[0]) - 2.0
+            t1_h = float(aspan[1]) + 2.0
+            pt = c_pt + t0_h * ax
+            h_len = t1_h - t0_h
+        else:
+            pt = c_pt - 0.5 * span_len * ax
+            h_len = span_len
+        part = part.cut(cq.Solid.makeCylinder(rc, h_len, cq.Vector(*pt), cq.Vector(*ax)))
+        n_diag_holes += 1
+
+    # Cut coaxial arm bores
+    for a in arms:
+        dvec = np.zeros(3); dvec[a["axis"]] = a["sign"]
+        start = O + a["bore_start"] * dvec
+        bore_len = (a["bore_end"] - a["bore_start"]) + 2.0
+        if bore_len > 0.5:
+            part = part.cut(
+                cq.Solid.makeCylinder(
+                    float(a["r_in"]), float(bore_len),
+                    cq.Vector(*start), cq.Vector(*dvec),
+                )
+            )
+
+    if not isinstance(part, cq.Solid):
+        sols = part.Solids()
+        if len(sols) != 1:
+            return None, None
+        part = sols[0]
+
+    if not part.isValid() or check_manifold(part) != 0:
+        return None, None
+    if _count_non_analytic_faces(part) > 0:
+        return None, None
+
+    cmp = revolved.compare(T, part)
+    info = {
+        "n_arms": len(arms),
+        "n_gussets": len(gussets),
+        "r_fillet": r_fil,
+        "n_diag_holes": n_diag_holes,
+        "compare": cmp,
+    }
+    return part, info
