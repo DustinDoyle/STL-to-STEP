@@ -231,7 +231,8 @@ class STLToSTEPGui:
         self.collision_box.grid(row=0, column=4, padx=6, pady=4)
         ToolTip(self.collision_box,
                 "What to do when the output .step already exists:\n"
-                "Ask = prompt per file\n"
+                "Ask = prompt per file (the prompt offers an\n"
+                "'apply to all remaining conflicts' checkbox)\n"
                 "Auto-increment = name_001.step, name_002.step, …\n"
                 "Overwrite = replace existing\n"
                 "Skip = leave that file unprocessed")
@@ -488,12 +489,14 @@ class STLToSTEPGui:
     # -------------------------------------------------------------------------
     # Dialog helpers
     # -------------------------------------------------------------------------
-    def _modal_prompt(self, title: str, message: str, button_labels, default_label=None) -> str:
+    def _modal_prompt(self, title: str, message: str, button_labels, default_label=None,
+                      checkbox_label=None):
         """Modal dialog with custom button labels (a native messagebox cannot
         relabel Yes/No/Cancel or widen).  The message is rendered without
         wrapping, so the dialog auto-sizes so every line fits on one row.
-        Returns the label of the pressed button; X / Escape press the last
-        button (the old Cancel slot)."""
+        Returns (label, checked): the pressed button's label and the state of
+        the optional checkbox (False when none was shown).  X / Escape press
+        the last button (the old Cancel slot)."""
         result = {"label": None}
         dlg = tk.Toplevel(self.root)
         dlg.title(title)
@@ -503,6 +506,10 @@ class STLToSTEPGui:
         body = ttk.Frame(dlg, padding=(16, 14))
         body.pack()
         ttk.Label(body, text=message, justify="left").pack(anchor="w", pady=(0, 12))
+        check_var = tk.BooleanVar(value=False)
+        if checkbox_label:
+            ttk.Checkbutton(body, text=checkbox_label, variable=check_var).pack(
+                anchor="w", pady=(0, 12))
         row = ttk.Frame(body)
         row.pack()
 
@@ -528,29 +535,37 @@ class STLToSTEPGui:
         dlg.geometry(f"+{x}+{y}")
         dlg.grab_set()
         dlg.wait_window()
-        return result["label"]
+        return result["label"], bool(check_var.get())
 
-    def _ask_collision(self, target: Path) -> str:
-        """Thread-safe prompt for overwrite / rename / skip."""
-        result = {"action": "increment"}
+    def _ask_collision(self, target: Path):
+        """Thread-safe prompt for overwrite / rename / skip.
+
+        Returns (action, apply_to_all).  action is "overwrite", "increment"
+        or "skip"; apply_to_all is True when the user ticked the
+        "apply to all remaining conflicts" checkbox, in which case the batch
+        runner reuses that action for the rest of the batch without
+        prompting again."""
+        result = {"action": "increment", "apply_all": False}
         evt = threading.Event()
 
         def prompt():
-            label = self._modal_prompt(
+            label, apply_all = self._modal_prompt(
                 "Output File Exists",
                 f"'{target.name}' already exists.\n\n"
                 "Change Name = name_001.step, name_002.step, …",
                 ["Overwrite", "Change Name", "Skip"],
                 default_label="Change Name",
+                checkbox_label="Apply this action to all remaining conflicts in this batch",
             )
             result["action"] = {"Overwrite": "overwrite",
                                 "Change Name": "increment",
                                 "Skip": "skip"}.get(label, "increment")
+            result["apply_all"] = bool(apply_all)
             evt.set()
 
         self.root.after(0, prompt)
         evt.wait()
-        return result["action"]
+        return result["action"], result["apply_all"]
 
     # -------------------------------------------------------------------------
     # Batch Runner
@@ -603,6 +618,7 @@ class STLToSTEPGui:
         total = len(self.files)
         cwd = self.cwd_var.get().strip() or None
         collision_mode = self.collision_var.get()
+        sticky_action = None  # set once the user opts into "apply to all"
         batch_start = time.perf_counter()
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -616,7 +632,15 @@ class STLToSTEPGui:
             if out_path.exists():
                 action = collision_mode.lower()
                 if action == "ask":
-                    action = self._ask_collision(out_path)
+                    if sticky_action is not None:
+                        action = sticky_action
+                    else:
+                        action, apply_to_all = self._ask_collision(out_path)
+                        if apply_to_all:
+                            sticky_action = action
+                            self.root.after(0, lambda a=action: self.status_var.set(
+                                f"Conflict action '{a}' now applies to all remaining "
+                                "conflicts in this batch."))
                 if action == "skip":
                     rec = {
                         "input_file": str(in_path),

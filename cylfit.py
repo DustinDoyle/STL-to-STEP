@@ -6,7 +6,7 @@ Usage: python cylfit.py [path.step]
 import sys
 import numpy as np
 
-DEFAULT = "inbox/MP5_Stock_with_A3_v2.step"
+DEFAULT = "inbox/Stock_with_A3_v2.step"
 
 
 def load(path):

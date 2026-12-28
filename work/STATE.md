@@ -15,6 +15,16 @@ Funnel Cake added to the pytest test stack (E2E main.py, both fixture
 paths now rc=0 — the .3mf path's long-standing rc=4 gate is RESOLVED by
 41ef154). pytest 43/43._
 
+_2026-12-27 late night (continuation): pulled Dustin's c9e80de
+(cylinder-free profiles + cavities) and f42727c (true spherical
+surfaces) — both green, suite now 64/64. Two more items landed per
+Dustin: (1) MP5 de-branding — every file with MP5 in the name had the
+token removed (71 files; tracked renames via git mv; path constants in
+cylfit.py / hinge.py / test_pipeline.py re-pointed; NO MP5 files added
+to any test stack). (2) GUI collision dialog gained an "apply this
+action to all remaining conflicts in this batch" checkbox (default off
+= unchanged per-file prompting); verified on the live Tk display._
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,
@@ -183,6 +193,30 @@ source to run deviation checks — JSONs are not valid across source edits.
   volumes in `fixtures/manifest.json` (`shapes` + `stl_exports` sections).
 
 ## 6. Current status (verified)
+
+- 2026-12-27 late night: (a) MP5 de-branding rename (Dustin's request):
+  every file whose name carried the MP5 token had it removed —
+  fixtures/stl/MP5_Stock_A3_Simple.step → fixtures/stl/Stock_A3_Simple.step
+  (3 STEP fixtures), work/{faces,cylfit,planes,planes2,solids}_mp5*.txt →
+  work/{faces,cylfit_v2,planes_v2,planes2_v2,solids_v2}.txt (5 tracked
+  dumps), plus all inbox/ and out/ artifacts (untracked; the mp5prim. log
+  prefix stripped too). Tracked renames via git mv (history preserved);
+  zero MP5-named files remain on disk. Path constants re-pointed in
+  cylfit.py, hinge.py (DEFAULT) and tests/test_pipeline.py (STOCK_V1/V2,
+  2 test function names + messages) — existing tests keep running against
+  the renamed inbox stocks; no MP5 files were added to any test stack
+  (manifest/test_fixtures untouched). pytest 64/64 after the rename.
+  (b) GUI (stl_to_step_gui.py): the "Output File Exists" collision dialog
+  (Ask mode) now carries a checkbox "Apply this action to all remaining
+  conflicts in this batch" — default UNCHECKED (per-file prompting exactly
+  as before); when ticked, the chosen action (Overwrite / Change Name /
+  Skip) is applied silently to every subsequent conflict in that batch,
+  with a status-bar confirmation. _modal_prompt now returns
+  (label, checked); _ask_collision returns (action, apply_to_all); the
+  batch runner keeps a per-batch sticky_action (resets each batch).
+  Verified on the live Tk :0 display: 3 batch scenarios + a two-phase
+  real-dialog drive (default→just-once, ticked→apply-all). Smoke scripts:
+  /tmp/opencode/gui_sticky_smoke.py, /tmp/opencode/gui_real_dialog_check.py.
 
 - 2026-12-27: Revolved recovery now emits true SPHERE faces for spherical
   segments inside multi-feature revolved profiles (revolved.py constrains

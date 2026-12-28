@@ -21,13 +21,14 @@ if ROOT not in sys.path:
 
 PY = sys.executable
 
-STOCK_V1 = os.path.join(ROOT, "inbox", "MP5_Stock_with_A3.step")
-STOCK_V2 = os.path.join(ROOT, "inbox", "MP5_Stock_with_A3_v2.step")
+STOCK_V1 = os.path.join(ROOT, "inbox", "Stock_with_A3.step")
+STOCK_V2 = os.path.join(ROOT, "inbox", "Stock_with_A3_v2.step")
 # inbox/ is a gitignored drop zone (policy 2026-12-26, Dustin: same
-# treatment as out/). The MP5 ground-truth stocks live outside git; on a
-# fresh clone without them the inbox-dependent tests below skip rather
-# than fail. File inventory + characterizations for re-acquisition are
-# in work/STATE.md.
+# treatment as out/). The ground-truth stocks (renamed from MP5_* on
+# 2026-12-27 at Dustin's request) live outside git; on a fresh clone
+# without them the inbox-dependent tests below skip rather than fail.
+# File inventory + characterizations for re-acquisition are in
+# work/STATE.md.
 INBOX_STEPS = [p for p in (STOCK_V1, STOCK_V2) if os.path.exists(p)]
 
 
@@ -106,7 +107,7 @@ def test_hinge_dir_hist_index_alignment():
 
 @pytest.mark.parametrize("step_path", INBOX_STEPS)
 @pytest.mark.parametrize("script", ["planes.py", "cylfit.py", "hinge.py", "solids.py"])
-def test_cli_scripts_run_cleanly_on_mp5_stocks(script, step_path):
+def test_cli_scripts_run_cleanly_on_stock_files(script, step_path):
     script_path = os.path.join(ROOT, script)
     if not os.path.exists(script_path):
         pytest.skip(f"{script} not present")
@@ -116,15 +117,15 @@ def test_cli_scripts_run_cleanly_on_mp5_stocks(script, step_path):
     assert len(res.stdout.strip()) > 0, f"{script} produced empty output on {step_path}"
 
 
-def test_hinge_recovers_cylinders_on_mp5_stock_v2():
+def test_hinge_recovers_cylinders_on_stock_v2():
     if not os.path.exists(STOCK_V2):
-        pytest.skip("inbox/MP5_Stock_with_A3_v2.step not present "
+        pytest.skip("inbox/Stock_with_A3_v2.step not present "
                     "(inbox/ is gitignored by policy)")
     res = subprocess.run([PY, os.path.join(ROOT, "hinge.py"), STOCK_V2],
                          capture_output=True, text=True, timeout=300, cwd=ROOT)
     assert res.returncode == 0, res.stderr
     assert "comps>=40 faces: 0" not in res.stdout or "R=" in res.stdout, (
-        "hinge.py still reports 0 qualifying cylindrical components and recovered no radii on MP5_Stock_with_A3_v2.step"
+        "hinge.py still reports 0 qualifying cylindrical components and recovered no radii on Stock_with_A3_v2.step"
     )
 
 
