@@ -154,7 +154,13 @@ pre-made, not re-litigated nightly. Agent can add one line to STATE §7.
 
 - Chair Tray E2E exit 4 — Grok's domain. Latest data point (014fe8e):
   out 760,399.87 mm³ (rel −0.37%), dev 10.99 mm, still exit-4.
-- Tent_Frame E2E exit 4 — 35.46M mm³, 18.9× GT, dev 389 mm. Ownership TBD.
+- **Tent_Frame E2E exit 4 — record-only, ownership TBD.** DRIFT at
+  `b044f5f` (tracker run 20261228@be095f7): out volume 35,461,537.74
+  (+1792%) → **1,752,065.94 mm³ (−6.51% vs GT)**, dev 389.23 → 48.24 mm.
+  The only code delta between the two runs is `b044f5f` (assemble.py +86,
+  main.py +57, section_slabs.py) — Dustin's Filament_Feeder fix also
+  moved Tent_Frame much closer to GT (still exit 4 on dev). No exit-code
+  change; recorded as data point only, per policy.
 - **Filament_Feeder not watertight (input mesh) — GT ruling needed.**
   UPDATE `b044f5f` (Dustin): E2E reconstruction now +0.053% vol (was
   −96.48%), 6/6 exact Euler/genus, 847 pure-analytic faces, 0 BSplines —

@@ -52,6 +52,16 @@ block only (last judgment; Filament_Feeder 19.00, Part_Holder 2.48 vs
 tracker 107.41). Chair_Tray/Tent_Frame agree exactly. Verified via
 stdout parse on Filament_Feeder (3 fidelity blocks). Documented in
 work/TODO_ANALYSIS_20261228.md §I/§J.
+(10) Dustin's `b044f5f` (section_slabs.py + main.py retain-fallback
+factoring) VERIFIED: targeted tests 31 passed; harness exit 1 with
+exactly the 4 known user-GT FAILs (unchanged). Tracker run
+`20261228@be095f7`: 62 rows, 0 dups (386 total). DRIFT: Filament_
+Feeder out 3,048.83 → **86,698.41 mm³ (+0.056% vs GT**, matches
+Dustin's +0.053% claim; dev 165.42 tracker-semantics); **Tent_Frame
+out 35,461,537.74 (+1792%) → 1,752,065.94 mm³ (−6.51%)**, dev
+389.23 → 48.24 — `b044f5f` moved Tent_Frame much closer to GT (record-
+only data point, exit code unchanged at 4). Chair_Tray/Part_Holder/
+Funnel_Cake unchanged.
 
 _2026-12-28 (local multi-tier test harness):_
 Added `run_local_tests.py` and `local_test_tiers.json`; see README.md
