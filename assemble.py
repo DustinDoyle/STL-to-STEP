@@ -3615,6 +3615,599 @@ def _mid_section_contour_base(base, faces, T, N, bbox, fillets=None,
             print(f"  mid-height outer contour skipped: {exc}")
     return None
 
+def _solid_tessellates(shape):
+    """Return True if every face of shape tessellates cleanly via fidelity."""
+    try:
+        import fidelity
+        fidelity._tessellate(shape)
+        return True
+    except Exception:
+        return False
+
+
+def _near_cap_contour_base(base, T, N, bbox):
+    """Recover an extruded outer silhouette from near-cap sections when both
+    end caps are inset by perimeter fillets/chamfers and interior bays/slots
+    prevent fixed mid-height sections from matching."""
+    from reconstruct import check_manifold
+
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    dims = hi - lo
+    if np.any(dims <= 1e-6):
+        return None
+    tol = max(1e-3, 2e-5 * float(dims.max()))
+    match_tol = max(tol * 3.0, 0.02)
+    axial_tol = max(tol * 10.0, 0.05)
+
+    areas = 0.5 * np.linalg.norm(
+        np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    V = np.unique(T.reshape(-1, 3), axis=0)
+    C = T.mean(axis=1)
+    source_vol = abs(float(np.einsum(
+        "ij,ij->i", T[:, 0] - lo,
+        np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
+    base_vol = float(base.Volume())
+
+    axes_ordered = sorted(
+        range(3),
+        key=lambda ax: -float(areas[np.abs(N[:, ax]) > 0.999].sum()),
+    )
+    for axis in axes_ordered:
+        axes = [j for j in range(3) if j != axis]
+        cap_insets = []
+        for side in (0, 1):
+            val = lo[axis] if side == 0 else hi[axis]
+            sign = -1.0 if side == 0 else 1.0
+            mask = ((N[:, axis] * sign > 0.999)
+                    & np.all(np.abs(T[:, :, axis] - val) <= tol, axis=1))
+            if not np.any(mask):
+                cap_insets = []
+                break
+            loops = _corner_cap_loops(T[mask][:, :, axes])
+            if not loops:
+                cap_insets = []
+                break
+            cp = np.asarray(loops[0], float)
+            inset = float(max(
+                np.max(cp.min(axis=0) - lo[axes]),
+                np.max(hi[axes] - cp.max(axis=0)),
+            ))
+            cap_insets.append(inset)
+        if len(cap_insets) != 2 or min(cap_insets) <= axial_tol:
+            continue
+
+        offset = min(max(max(cap_insets) * 1.5, 0.01 * float(dims[axis])),
+                     0.05 * float(dims[axis]))
+        if lo[axis] + offset >= hi[axis] - offset:
+            continue
+
+        def _sample_near(level, direction):
+            for nudge in (0.0, 0.0013, 0.0029, -0.0013):
+                lv = float(level + direction * nudge * float(dims[axis]))
+                if not (lo[axis] + tol < lv < hi[axis] - tol):
+                    continue
+                lp = _section_outer_loop(T, axis, lv, tol)
+                if lp is not None and len(lp) >= 3:
+                    return _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
+            return None
+
+        p_lo = _sample_near(lo[axis] + offset, 1.0)
+        p_hi = _sample_near(hi[axis] - offset, -1.0)
+        if p_lo is None or p_hi is None:
+            continue
+        if (_contour_agreement(p_lo, p_hi, match_tol) < 0.999
+                or _contour_agreement(p_hi, p_lo, match_tol) < 0.999):
+            continue
+        if _contour_is_rectangular_style(p_lo, lo[axes], hi[axes], tol):
+            continue
+        if (np.any(p_lo.min(axis=0) > lo[axes] + axial_tol)
+                or np.any(p_lo.max(axis=0) < hi[axes] - axial_tol)):
+            continue
+        contained, _ = _polygon_relation_2d(V[:, axes], p_lo, match_tol)
+        c_cont, _ = _polygon_relation_2d(C[:, axes], p_lo, match_tol)
+        if not (np.all(contained) and np.all(c_cont)):
+            continue
+
+        try:
+            cand = build_planar_hole_tool(
+                axis, float(lo[axis]), float(hi[axis]), p_lo, eps=0.0)
+            sols = cand.Solids()
+            if len(sols) != 1:
+                continue
+            cand = sols[0]
+            vol = float(cand.Volume())
+            if (not cand.isValid() or check_manifold(cand) != 0
+                    or vol >= base_vol - max(1e-6, 1e-6 * base_vol)
+                    or vol < source_vol - max(0.01, 0.002 * source_vol)):
+                continue
+            print(f"  outer contour recovered from near-cap sections (axis {axis})")
+            return cand, axis, set()
+        except Exception as exc:
+            print(f"  near-cap outer contour skipped: {exc}")
+    return None
+
+
+def _extract_planar_cc_loops(tris_2d, dec=4):
+    """Extract the outer boundary polygon for each vertex-connected component
+    of planar 2D triangles, handling degree-4 pinch vertices cleanly."""
+    from collections import Counter
+    if len(tris_2d) == 0:
+        return []
+    v_to_t = {}
+    for ti, tri in enumerate(tris_2d):
+        for p in tri:
+            k = (round(float(p[0]), dec), round(float(p[1]), dec))
+            v_to_t.setdefault(k, []).append(ti)
+    vis = [False] * len(tris_2d)
+    result = []
+    for st in range(len(tris_2d)):
+        if vis[st]:
+            continue
+        comp, stk = [], [st]
+        vis[st] = True
+        while stk:
+            c = stk.pop()
+            comp.append(c)
+            for p in tris_2d[c]:
+                for nb in v_to_t[(round(float(p[0]), dec), round(float(p[1]), dec))]:
+                    if not vis[nb]:
+                        vis[nb] = True
+                        stk.append(nb)
+        sub = tris_2d[comp]
+        ec = Counter()
+        directed = []
+        for tri in sub:
+            pts = [(round(float(p[0]), dec), round(float(p[1]), dec)) for p in tri]
+            if len(set(pts)) < 3:
+                continue
+            ax, ay = pts[0]
+            bx, by = pts[1]
+            cx, cy = pts[2]
+            if (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0.0:
+                pts = [pts[0], pts[2], pts[1]]
+            for i in range(3):
+                a, b = pts[i], pts[(i + 1) % 3]
+                key = (a, b) if a < b else (b, a)
+                ec[key] += 1
+                directed.append((a, b, key))
+        adj = {}
+        edges = []
+        for a, b, key in directed:
+            if ec[key] == 1:
+                adj.setdefault(a, []).append(b)
+                edges.append((a, b))
+        used = set()
+        cycles = []
+        for e0 in edges:
+            if e0 in used:
+                continue
+            a, b = e0
+            ring = [a]
+            used.add((a, b))
+            cur, prev = b, a
+            for _ in range(len(edges) + 5):
+                if cur == ring[0] and len(ring) >= 3:
+                    # Strip any interior self-touching pinch sub-cycles
+                    cleaned = []
+                    pos = {}
+                    for pt in ring:
+                        if pt in pos:
+                            idx = pos[pt]
+                            sub_c = np.asarray(cleaned[idx:], float)
+                            if len(sub_c) >= 3:
+                                cycles.append((_poly_area_2d(sub_c), sub_c))
+                            for old in cleaned[idx + 1:]:
+                                pos.pop(old, None)
+                            cleaned = cleaned[:idx + 1]
+                        else:
+                            pos[pt] = len(cleaned)
+                            cleaned.append(pt)
+                    if len(cleaned) >= 3:
+                        arr = np.asarray(cleaned, float)
+                        cycles.append((_poly_area_2d(arr), arr))
+                    break
+                ring.append(cur)
+                cands = [v for v in adj.get(cur, []) if (cur, v) not in used]
+                if not cands:
+                    break
+                if len(cands) == 1:
+                    nxt = cands[0]
+                else:
+                    ang0 = np.arctan2(cur[1] - prev[1], cur[0] - prev[0])
+                    def _turn(v):
+                        ang1 = np.arctan2(v[1] - cur[1], v[0] - cur[0])
+                        return (ang1 - ang0 + np.pi) % (2.0 * np.pi)
+                    nxt = max(cands, key=_turn)
+                used.add((cur, nxt))
+                prev, cur = cur, nxt
+        if cycles:
+            cycles.sort(key=lambda item: -item[0])
+            e1 = sub[:, 1] - sub[:, 0]
+            e2 = sub[:, 2] - sub[:, 0]
+            ta = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+            tri_order = np.argsort(-ta)
+            tri_cents = sub.mean(axis=1)
+            kept = []
+            for cyc_area, cyc_arr in cycles:
+                if cyc_area <= 1.0:
+                    continue
+                # Skip inner hole cycles contained inside an already-kept outer cycle
+                if any(bool(_polygon_relation_2d(cyc_arr[:1], prev_arr, 1e-3)[0][0])
+                       for prev_arr in kept):
+                    continue
+                seed = None
+                for ti in tri_order[:min(len(tri_order), 40)]:
+                    c = tri_cents[int(ti)]
+                    ins, bnd = _polygon_relation_2d(c[None, :], cyc_arr, 1e-4)
+                    if bool(ins[0]) and not bool(bnd[0]):
+                        seed = c
+                        break
+                if seed is None:
+                    seed = cyc_arr.mean(axis=0)
+                kept.append(cyc_arr)
+                result.append((cyc_area, cyc_arr, seed))
+    return result
+
+
+def _cut_transverse_bays(base, faces, comp_fids, bbox, axis):
+    """Reconstruct multi-bay / transverse-divider extruded solids partitioned
+    by opposing interior planar walls perpendicular to the extrusion axis.
+
+    Returns (solid, n_bays, outer_area, bay_wall_levels).
+    """
+    from reconstruct import check_manifold
+
+    data = _component_triangles(faces, comp_fids)
+    if data is None:
+        return base, 0, 0.0, []
+    T, N = data
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    dims = hi - lo
+    if np.any(dims <= 1e-6):
+        return base, 0, 0.0, []
+    tol = max(1e-3, 2e-5 * float(dims.max()))
+    axial_tol = max(tol * 10.0, 0.05)
+    match_tol = max(tol * 3.0, 0.02)
+    source_vol = abs(float(np.einsum(
+        "ij,ij->i", T[:, 0] - lo,
+        np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
+    outer_area = float(base.Volume()) / float(dims[axis])
+    if outer_area <= 1e-6:
+        return base, 0, 0.0, []
+
+    # Find large interior planar walls perpendicular to axis
+    areas = 0.5 * np.linalg.norm(
+        np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    wall_events = []
+    for sign in (-1.0, 1.0):
+        mask = N[:, axis] * sign > 0.999
+        if not np.any(mask):
+            continue
+        idxs = np.flatnonzero(mask)
+        vals = T[idxs, :, axis].mean(axis=1)
+        ar = areas[idxs]
+        keep = (vals > lo[axis] + axial_tol) & (vals < hi[axis] - axial_tol)
+        idxs, vals, ar = idxs[keep], vals[keep], ar[keep]
+        if len(vals) == 0:
+            continue
+        order = np.argsort(vals)
+        clusters = []
+        for k in order:
+            v, a = float(vals[k]), float(ar[k])
+            if clusters and abs(v - clusters[-1][0]) <= axial_tol:
+                cv, ca = clusters[-1]
+                clusters[-1] = ((cv * ca + v * a) / (ca + a), ca + a)
+            else:
+                clusters.append((v, a))
+        for cv, ca in clusters:
+            if ca >= 0.15 * outer_area:
+                wall_events.append((cv, sign, ca))
+    if len(wall_events) < 2:
+        return base, 0, outer_area, []
+
+    wall_events.sort(key=lambda e: e[0])
+    bays = []
+    i = 0
+    while i + 1 < len(wall_events):
+        lv0, s0, _ = wall_events[i]
+        lv1, s1, _ = wall_events[i + 1]
+        if s0 > 0 and s1 < 0 and lv1 - lv0 > max(0.5, 4.0 * axial_tol):
+            bays.append((lv0, lv1))
+            i += 2
+        else:
+            i += 1
+    if not bays:
+        return base, 0, outer_area, []
+
+    # Build wall slab intervals covering [lo[axis], hi[axis]]  bays
+    wall_slabs = []
+    cur = float(lo[axis])
+    for b0, b1 in bays:
+        if b0 - cur > axial_tol:
+            wall_slabs.append((cur, b0))
+        cur = b1
+    if float(hi[axis]) - cur > axial_tol:
+        wall_slabs.append((cur, float(hi[axis])))
+    if len(wall_slabs) < 2:
+        return base, 0, outer_area, []
+
+    # Sample outer wall contour inside first wall slab
+    w0_lo, w0_hi = wall_slabs[0]
+    p_wall = None
+    for frac in (0.43, 0.57, 0.5):
+        lp = _section_outer_loop(T, axis, w0_lo + frac * (w0_hi - w0_lo), tol)
+        if lp is not None and len(lp) >= 3:
+            p_wall = _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
+            break
+    if p_wall is None:
+        return base, 0, outer_area, []
+
+    # Sample surviving rail loops inside each bay (cleanly past wall-bay fillets)
+    bay_loops_list = []
+    for b0, b1 in bays:
+        bw = b1 - b0
+        lps = []
+        for frac in (0.263, 0.223, 0.737, 0.777, 0.513):
+            cand_lps = _section_loops_2d(T, axis, b0 + frac * bw, tol)
+            if cand_lps:
+                lps = cand_lps
+                break
+        if not lps:
+            return base, 0, outer_area, []
+        bay_area = sum(a for a, _ in lps)
+        if bay_area >= 0.85 * outer_area:
+            return base, 0, outer_area, []
+        # Verify all surviving bay loops lie inside the outer wall contour
+        for _, lp in lps:
+            cont, _ = _polygon_relation_2d(lp, p_wall, max(match_tol, 0.05))
+            if not np.all(cont):
+                return base, 0, outer_area, []
+        bay_loops_list.append(lps)
+
+    # Check if all bays share matching rail loops (continuous rails)
+    ref_lps = bay_loops_list[0]
+    all_match = all(len(lps) == len(ref_lps) for lps in bay_loops_list[1:])
+    if all_match and len(bay_loops_list) > 1:
+        for lps in bay_loops_list[1:]:
+            for (_, r_lp), (_, b_lp) in zip(ref_lps, lps):
+                if (_contour_agreement(r_lp, b_lp, max(match_tol, 0.1)) < 0.95
+                        or _contour_agreement(b_lp, r_lp, max(match_tol, 0.1)) < 0.95):
+                    all_match = False
+                    break
+            if not all_match:
+                break
+
+    min_wall_w = min(w1 - w0 for w0, w1 in wall_slabs)
+    overlap = min(0.5, 0.25 * min_wall_w)
+    try:
+        sol = build_planar_hole_tool(
+            axis, wall_slabs[0][0], wall_slabs[0][1], p_wall, eps=0.0).Solids()[0]
+        for w0, w1 in wall_slabs[1:]:
+            w_sol = build_planar_hole_tool(
+                axis, w0, w1, p_wall, eps=0.0).Solids()[0]
+            sol = sol.fuse(w_sol, tol=FUZZ_TOL)
+        if all_match:
+            r_lo = float(lo[axis]) + overlap
+            r_hi = float(hi[axis]) - overlap
+            for _, lp in ref_lps:
+                lp_s = _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
+                r_sol = build_planar_hole_tool(
+                    axis, r_lo, r_hi, lp_s, eps=0.0).Solids()[0]
+                sol = sol.fuse(r_sol, tol=FUZZ_TOL)
+        else:
+            for (b0, b1), lps in zip(bays, bay_loops_list):
+                r_lo = max(float(lo[axis]) + 0.1 * overlap, b0 - overlap)
+                r_hi = min(float(hi[axis]) - 0.1 * overlap, b1 + overlap)
+                for _, lp in lps:
+                    lp_s = _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
+                    r_sol = build_planar_hole_tool(
+                        axis, r_lo, r_hi, lp_s, eps=0.0).Solids()[0]
+                    sol = sol.fuse(r_sol, tol=FUZZ_TOL)
+        sols = sol.Solids()
+        if len(sols) != 1:
+            return base, 0, outer_area, []
+        sol = sols[0]
+        vol = float(sol.Volume())
+        if (not sol.isValid() or check_manifold(sol) != 0
+                or not _solid_tessellates(sol)
+                or vol >= float(base.Volume()) - max(1e-3, 1e-4 * float(base.Volume()))
+                or vol < source_vol * 0.98):
+            return base, 0, outer_area, []
+        wall_levels = [lv for lv, _, _ in wall_events]
+        print(f"  transverse bays recovered: {len(bays)} bay(s), "
+              f"{len(wall_slabs)} wall(s) -> vol={vol:.2f}")
+        return sol, len(bays), outer_area, wall_levels
+    except Exception as exc:
+        print(f"  transverse bays skipped: {exc}")
+        return base, 0, outer_area, []
+
+
+def _cut_interior_blind_pockets(base, faces, comp_fids, bbox, bay_axis,
+                                outer_area, bay_wall_levels):
+    """Cut blind pockets whose planar floors open onto interior walls of a
+    multi-bay solid (for example back-wall slots and divider-wall recesses)."""
+    import cadquery as cq
+    import fidelity
+    from reconstruct import check_manifold
+
+    data = _component_triangles(faces, comp_fids)
+    if data is None:
+        return base, 0
+    T, N = data
+    lo = np.asarray(bbox[:3], float)
+    hi = np.asarray(bbox[3:], float)
+    dims = hi - lo
+    tol = max(1e-3, 2e-5 * float(dims.max()))
+    axial_tol = max(tol * 10.0, 0.05)
+    source_vol = abs(float(np.einsum(
+        "ij,ij->i", T[:, 0] - lo,
+        np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
+    areas = 0.5 * np.linalg.norm(
+        np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+
+    try:
+        base_euler = fidelity._solid_body(base)["euler"]
+    except Exception:
+        base_euler = None
+
+    n_cut = 0
+    for ax in range(3):
+        axes = [j for j in range(3) if j != ax]
+        max_depth = 0.5 * float(dims[ax])
+        for sign in (-1.0, 1.0):
+            mask = N[:, ax] * sign > 0.999
+            if not np.any(mask):
+                continue
+            idxs = np.flatnonzero(mask)
+            vals = T[idxs, :, ax].mean(axis=1)
+            ar = areas[idxs]
+            keep = (vals > lo[ax] + 0.1) & (vals < hi[ax] - 0.1)
+            idxs, vals, ar = idxs[keep], vals[keep], ar[keep]
+            if len(vals) == 0:
+                continue
+            order = np.argsort(vals)
+            clusters = []
+            for k in order:
+                v, a, fid = float(vals[k]), float(ar[k]), int(idxs[k])
+                if clusters and abs(v - clusters[-1][0]) <= axial_tol:
+                    cv, ca, cids = clusters[-1]
+                    cids.append(fid)
+                    clusters[-1] = ((cv * ca + v * a) / (ca + a), ca + a, cids)
+                else:
+                    clusters.append((v, a, [fid]))
+            for level, total_a, cids in clusters:
+                if total_a < 10.0 or total_a >= 0.5 * outer_area:
+                    continue
+                if ax == bay_axis and any(abs(level - wl) <= 0.15 for wl in bay_wall_levels):
+                    continue
+                sub_2d = T[cids][:, :, axes]
+                cc_loops = _extract_planar_cc_loops(sub_2d, dec=4)
+                for lp_area, lp, seed in cc_loops:
+                    if lp_area < 10.0 or lp_area >= 0.5 * outer_area:
+                        continue
+                    # Verify solid exists behind floor and unremoved material exists in front
+                    p_behind = np.zeros(3)
+                    p_behind[axes] = seed
+                    p_behind[ax] = level - sign * 0.25
+                    p_front = np.zeros(3)
+                    p_front[axes] = seed
+                    p_front[ax] = level + sign * 0.25
+                    if not (base.isInside(cq.Vector(*[float(x) for x in p_behind]), 1e-6)
+                            and base.isInside(cq.Vector(*[float(x) for x in p_front]), 1e-6)):
+                        continue
+                    # Fast axis-aligned forward ray check against source mesh:
+                    # find nearest triangle hit strictly in front of floor (+sign).
+                    su, sv = float(seed[0]), float(seed[1])
+                    t2 = T[:, :, axes]
+                    cand_m = (
+                        (t2[:, :, 0].min(axis=1) <= su)
+                        & (t2[:, :, 0].max(axis=1) >= su)
+                        & (t2[:, :, 1].min(axis=1) <= sv)
+                        & (t2[:, :, 1].max(axis=1) >= sv)
+                    )
+                    mesh_hit_d = None
+                    if np.any(cand_m):
+                        c_idx = np.flatnonzero(cand_m)
+                        ct2 = t2[c_idx]
+                        a0 = ct2[:, 0]
+                        v0 = ct2[:, 1] - a0
+                        v1 = ct2[:, 2] - a0
+                        vp = np.array([su, sv]) - a0
+                        denom = v0[:, 0] * v1[:, 1] - v0[:, 1] * v1[:, 0]
+                        ok_d = np.abs(denom) > 1e-12
+                        if np.any(ok_d):
+                            c_idx = c_idx[ok_d]
+                            v0, v1, vp, denom = v0[ok_d], v1[ok_d], vp[ok_d], denom[ok_d]
+                            b1 = (vp[:, 0] * v1[:, 1] - vp[:, 1] * v1[:, 0]) / denom
+                            b2 = (v0[:, 0] * vp[:, 1] - v0[:, 1] * vp[:, 0]) / denom
+                            in_t = (b1 >= -1e-6) & (b2 >= -1e-6) & (b1 + b2 <= 1.0 + 1e-6)
+                            if np.any(in_t):
+                                hi_idx = c_idx[in_t]
+                                b1, b2 = b1[in_t], b2[in_t]
+                                z_t = T[hi_idx, :, ax]
+                                z_h = (1.0 - b1 - b2) * z_t[:, 0] + b1 * z_t[:, 1] + b2 * z_t[:, 2]
+                                dists = sign * (z_h - level)
+                                fwd = dists[dists > 0.1]
+                                if len(fwd):
+                                    mesh_hit_d = float(fwd.min())
+                    search_lim = max_depth
+                    if mesh_hit_d is not None:
+                        search_lim = min(search_lim, mesh_hit_d + 0.1)
+                    if search_lim < 0.3:
+                        continue
+                    # Exponential march + binary search for exposed opening face
+                    d_in, d_out = 0.25, None
+                    d = 0.5
+                    while d <= search_lim:
+                        pt = np.zeros(3)
+                        pt[axes] = seed
+                        pt[ax] = level + sign * d
+                        if not base.isInside(cq.Vector(*[float(x) for x in pt]), 1e-6):
+                            d_out = d
+                            break
+                        d_in = d
+                        d = min(search_lim + 1.0, d * 2.0) if d < search_lim else search_lim + 1.0
+                    if d_out is None:
+                        pt = np.zeros(3)
+                        pt[axes] = seed
+                        pt[ax] = level + sign * search_lim
+                        if not base.isInside(cq.Vector(*[float(x) for x in pt]), 1e-6):
+                            d_out = search_lim
+                        else:
+                            continue
+                    for _ in range(9):
+                        dm = 0.5 * (d_in + d_out)
+                        pt = np.zeros(3)
+                        pt[axes] = seed
+                        pt[ax] = level + sign * dm
+                        if base.isInside(cq.Vector(*[float(x) for x in pt]), 1e-6):
+                            d_in = dm
+                        else:
+                            d_out = dm
+                    if mesh_hit_d is not None and mesh_hit_d < d_out - 0.15:
+                        continue
+                    open_level = level + sign * d_out
+                    lo_c, hi_c = min(level, open_level), max(level, open_level)
+                    if hi_c - lo_c < 0.2:
+                        continue
+                    lo_v, hi_v = lo_c, hi_c
+                    if sign > 0:
+                        hi_v += 0.5
+                    else:
+                        lo_v -= 0.5
+                    lp_s = _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
+                    for try_arcs in (True, False):
+                        try:
+                            tool = (_arc_contour_solid(ax, lo_v, hi_v, lp_s)
+                                    if try_arcs else None)
+                            if tool is None:
+                                tool = build_planar_hole_tool(
+                                    ax, lo_v, hi_v, lp_s, eps=0.0)
+                            cand = base.cut(tool, tol=FUZZ_TOL)
+                            sols = cand.Solids()
+                            if len(sols) != 1:
+                                continue
+                            cand = sols[0]
+                            after = float(cand.Volume())
+                            if (not cand.isValid() or check_manifold(cand) != 0
+                                    or after >= float(base.Volume()) - 1.0
+                                    or after < source_vol * 0.98):
+                                continue
+                            body = fidelity._solid_body(cand)
+                            if base_euler is not None and body["euler"] != base_euler:
+                                continue
+                            base = cand
+                            n_cut += 1
+                            break
+                        except Exception:
+                            continue
+    if n_cut:
+        print(f"  interior blind pockets cut: {n_cut} -> vol={base.Volume():.2f}")
+    return base, n_cut
+
+
 
 def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                         concave_fillets=None, return_cap=False, mid_section_fallback=True):
@@ -3745,6 +4338,12 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                     return _ret(*fallback)
             except Exception as exc:
                 print(f"  mid-height outer contour skipped: {exc}")
+            try:
+                fallback = _near_cap_contour_base(base, T, N, bbox)
+                if fallback is not None:
+                    return _ret(*fallback)
+            except Exception as exc:
+                print(f"  near-cap outer contour skipped: {exc}")
         return _ret(base, None, set())
 
     if not candidates:
@@ -5539,13 +6138,32 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                         report["contour_baked_fillets"] = len(contour_baked_fillets)
             except Exception as exc:
                 print(f"  outer contour skipped: {exc}")
-            try:
-                base, n_steps = _cut_partial_edge_steps(
-                    base, faces, comp_fids, bbox)
-                if n_steps:
-                    report["edge_steps"] = n_steps
-            except Exception as exc:
-                print(f"  partial edge steps skipped: {exc}")
+            n_bays = 0
+            if contour_axis is not None and contour_cap_poly is None:
+                try:
+                    base, n_bays, _bay_outer_area, _bay_wall_levels = _cut_transverse_bays(
+                        base, faces, comp_fids, bbox, contour_axis)
+                    if n_bays:
+                        report["transverse_bays"] = n_bays
+                except Exception as exc:
+                    print(f"  transverse bays skipped: {exc}")
+                if n_bays:
+                    try:
+                        base, n_ibp = _cut_interior_blind_pockets(
+                            base, faces, comp_fids, bbox, contour_axis,
+                            _bay_outer_area, _bay_wall_levels)
+                        if n_ibp:
+                            report["interior_blind_pockets"] = n_ibp
+                    except Exception as exc:
+                        print(f"  interior blind pockets skipped: {exc}")
+            if not n_bays:
+                try:
+                    base, n_steps = _cut_partial_edge_steps(
+                        base, faces, comp_fids, bbox)
+                    if n_steps:
+                        report["edge_steps"] = n_steps
+                except Exception as exc:
+                    print(f"  partial edge steps skipped: {exc}")
     else:
         report["base"] = "none"
         return None, report
@@ -5703,9 +6321,21 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         if not (1.0 < span < 175.0):
             print(f"  fillet cut skipped: unsupported span {span:.4f} deg")
             continue
-        base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
-        base = _clean_fillet_cut_result(base)
-        n_cut += 1
+        if report.get("transverse_bays"):
+            try:
+                cand = _clean_fillet_cut_result(
+                    base.copy().cut(build_fillet_tool(pt), tol=FUZZ_TOL))
+                if (len(cand.Solids()) == 1 and cand.isValid()
+                        and check_manifold(cand) == 0
+                        and _solid_tessellates(cand)):
+                    base = cand
+                    n_cut += 1
+            except Exception:
+                continue
+        else:
+            base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
+            base = _clean_fillet_cut_result(base)
+            n_cut += 1
     triples = find_corner_triples(remaining_fillets)
     for Q, trio in triples:
         R = max(float(t["radius"]) for t in trio)

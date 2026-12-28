@@ -475,6 +475,24 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                             vol = sum(s.Volume() for s in solids)
                             faithful = True
                             print("main: accepted filleted assembly fallback")
+                        elif alt:
+                            in_bodies = fidelity._load_input(work)
+                            in_vol = sum(b["volume"] for b in in_bodies)
+                            alt_vol = sum(s.Volume() for s in alt)
+                            if (in_vol > 0
+                                    and len(solids) != len(in_bodies)
+                                    and abs(vol - in_vol) > 0.5 * in_vol
+                                    and len(alt) == len(in_bodies)
+                                    and abs(alt_vol - in_vol) < 0.05 * in_vol
+                                    and abs(alt_vol - in_vol) < 0.1 * abs(vol - in_vol)
+                                    and all(s.isValid() and reconstruct.check_manifold(s) == 0
+                                            for s in alt)):
+                                import shutil
+                                shutil.copyfile(fallback, out_path)
+                                solids = alt
+                                vol = alt_vol
+                                print("main: retained superior subtractive fallback "
+                                      "for inspection (still failed fidelity)")
                 except Exception as exc:
                     print(f"main: filleted assembly fallback skipped: {exc}")
             if not faithful:
