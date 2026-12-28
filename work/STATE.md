@@ -21,9 +21,12 @@ surfaces) — both green, suite now 64/64. Two more items landed per
 Dustin: (1) MP5 de-branding — every file with MP5 in the name had the
 token removed (71 files; tracked renames via git mv; path constants in
 cylfit.py / hinge.py / test_pipeline.py re-pointed; NO MP5 files added
-to any test stack). (2) GUI collision dialog gained an "apply this
-action to all remaining conflicts in this batch" checkbox (default off
-= unchanged per-file prompting); verified on the live Tk display._
+to any test stack). (2) GUI collision dialog ("Output File Exists")
+gained an "apply this action to all remaining conflicts in this batch"
+checkbox (default off = unchanged per-file prompting) and — per Dustin's
+follow-up — a "New name:" text field prefilled with the conflict's stem
+(no extension) for manual output renaming; leaving it untouched keeps
+the old auto-increment behavior. Both verified on the live Tk display._
 
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
@@ -230,9 +233,23 @@ source to run deviation checks — JSONs are not valid across source edits.
   with a status-bar confirmation. _modal_prompt now returns
   (label, checked); _ask_collision returns (action, apply_to_all); the
   batch runner keeps a per-batch sticky_action (resets each batch).
+  (label, checked, entry_text); _ask_collision returns
+  (action, apply_to_all, manual_stem); the batch runner keeps a
+  per-batch sticky_action (resets each batch).
   Verified on the live Tk :0 display: 3 batch scenarios + a two-phase
   real-dialog drive (default→just-once, ticked→apply-all). Smoke scripts:
   /tmp/opencode/gui_sticky_smoke.py, /tmp/opencode/gui_real_dialog_check.py.
+  Follow-up (Dustin, 2026-12-28): the same dialog now also carries a
+  "New name:" entry prefilled with the conflict's stem (no extension —
+  .step is appended by the app). A typed name becomes that file's output
+  base name (a pasted path degrades to its basename; a trailing .step is
+  stripped; an existing target name falls back to auto-increment). The
+  typed name applies to the prompted file ONLY — sticky "apply to all"
+  reuses the action type (increment → per-file auto-increment), never the
+  literal name, so apply-to-all can't collapse N files onto one output.
+  Re-verified: 5 smoke scenarios (incl. manual-rename + untouched-field
+  fallback, checked via the batch report JSON) + 3-phase real-dialog
+  drive. Suite still 64/64.
 
 - 2026-12-27: Revolved recovery now emits true SPHERE faces for spherical
   segments inside multi-feature revolved profiles (revolved.py constrains

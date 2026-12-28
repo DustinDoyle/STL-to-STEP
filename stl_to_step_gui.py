@@ -231,8 +231,8 @@ class STLToSTEPGui:
         self.collision_box.grid(row=0, column=4, padx=6, pady=4)
         ToolTip(self.collision_box,
                 "What to do when the output .step already exists:\n"
-                "Ask = prompt per file (the prompt offers an\n"
-                "'apply to all remaining conflicts' checkbox)\n"
+                "Ask = prompt per file (rename field + 'apply to all\n"
+                "remaining conflicts' checkbox)\n"
                 "Auto-increment = name_001.step, name_002.step, …\n"
                 "Overwrite = replace existing\n"
                 "Skip = leave that file unprocessed")
@@ -490,14 +490,16 @@ class STLToSTEPGui:
     # Dialog helpers
     # -------------------------------------------------------------------------
     def _modal_prompt(self, title: str, message: str, button_labels, default_label=None,
-                      checkbox_label=None):
+                      checkbox_label=None, entry_default=None):
         """Modal dialog with custom button labels (a native messagebox cannot
         relabel Yes/No/Cancel or widen).  The message is rendered without
         wrapping, so the dialog auto-sizes so every line fits on one row.
-        Returns (label, checked): the pressed button's label and the state of
-        the optional checkbox (False when none was shown).  X / Escape press
-        the last button (the old Cancel slot)."""
-        result = {"label": None}
+        Returns (label, checked, entry_text): the pressed button's label, the
+        state of the optional checkbox (False when none was shown) and the
+        optional entry's text ("" when no field was shown; the value is
+        captured before the dialog tears down).  X / Escape press the last
+        button (the old Cancel slot)."""
+        result = {"label": None, "entry": ""}
         dlg = tk.Toplevel(self.root)
         dlg.title(title)
         dlg.resizable(False, False)
@@ -506,6 +508,20 @@ class STLToSTEPGui:
         body = ttk.Frame(dlg, padding=(16, 14))
         body.pack()
         ttk.Label(body, text=message, justify="left").pack(anchor="w", pady=(0, 12))
+
+        entry_widget = None
+        if entry_default is not None:
+            erow = ttk.Frame(body)
+            erow.pack(anchor="w", pady=(0, 12))
+            ttk.Label(erow, text="New name:").pack(side="left")
+            entry_widget = ttk.Entry(erow, width=40)
+            entry_widget.insert(0, entry_default)
+            entry_widget.pack(side="left", padx=(6, 0))
+            entry_widget.bind("<Return>",
+                             lambda e: pick(default_label or button_labels[-1]))
+            entry_widget.bind("<FocusIn>",
+                             lambda e: entry_widget.select_range(0, "end"))
+
         check_var = tk.BooleanVar(value=False)
         if checkbox_label:
             ttk.Checkbutton(body, text=checkbox_label, variable=check_var).pack(
@@ -515,6 +531,11 @@ class STLToSTEPGui:
 
         def pick(label):
             if result["label"] is None:
+                try:
+                    result["entry"] = (entry_widget.get()
+                                       if entry_widget is not None else "")
+                except tk.TclError:
+                    result["entry"] = ""
                 result["label"] = label
             dlg.destroy()
 
@@ -535,37 +556,51 @@ class STLToSTEPGui:
         dlg.geometry(f"+{x}+{y}")
         dlg.grab_set()
         dlg.wait_window()
-        return result["label"], bool(check_var.get())
+        return result["label"], bool(check_var.get()), result["entry"]
 
     def _ask_collision(self, target: Path):
-        """Thread-safe prompt for overwrite / rename / skip.
+        """Thread-safe prompt for overwrite / manual rename / skip.
 
-        Returns (action, apply_to_all).  action is "overwrite", "increment"
-        or "skip"; apply_to_all is True when the user ticked the
+        Returns (action, apply_to_all, manual_stem).  action is "overwrite",
+        "increment" or "skip"; apply_to_all is True when the user ticked the
         "apply to all remaining conflicts" checkbox, in which case the batch
-        runner reuses that action for the rest of the batch without
-        prompting again."""
-        result = {"action": "increment", "apply_all": False}
+        runner reuses that action for the rest of the batch without prompting
+        again; manual_stem is the user-typed replacement stem (extension-less)
+        when they edited the "New name" field for an increment, else None."""
+        result = {"action": "increment", "apply_all": False, "stem": None}
         evt = threading.Event()
 
         def prompt():
-            label, apply_all = self._modal_prompt(
+            label, apply_all, entry_text = self._modal_prompt(
                 "Output File Exists",
                 f"'{target.name}' already exists.\n\n"
-                "Change Name = name_001.step, name_002.step, …",
+                "Rename the output in the field below (the .step extension is\n"
+                "added automatically), or leave it untouched to auto-increment\n"
+                "the name (name_001.step, name_002.step, …).",
                 ["Overwrite", "Change Name", "Skip"],
                 default_label="Change Name",
                 checkbox_label="Apply this action to all remaining conflicts in this batch",
+                entry_default=target.stem,
             )
-            result["action"] = {"Overwrite": "overwrite",
-                                "Change Name": "increment",
-                                "Skip": "skip"}.get(label, "increment")
+            action = {"Overwrite": "overwrite",
+                      "Change Name": "increment",
+                      "Skip": "skip"}.get(label, "increment")
+            result["action"] = action
             result["apply_all"] = bool(apply_all)
+            stem = entry_text.strip()
+            manual = None
+            if action == "increment" and stem and stem != target.stem:
+                stem = Path(stem).name  # a pasted path degrades to its basename
+                if stem.lower().endswith(".step"):
+                    stem = stem[:-len(".step")]
+                stem = stem.strip()
+                manual = stem or None
+            result["stem"] = manual
             evt.set()
 
         self.root.after(0, prompt)
         evt.wait()
-        return result["action"], result["apply_all"]
+        return result["action"], result["apply_all"], result["stem"]
 
     # -------------------------------------------------------------------------
     # Batch Runner
@@ -619,6 +654,7 @@ class STLToSTEPGui:
         cwd = self.cwd_var.get().strip() or None
         collision_mode = self.collision_var.get()
         sticky_action = None  # set once the user opts into "apply to all"
+        manual_stem = None    # user-typed rename for the CURRENT file only
         batch_start = time.perf_counter()
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -634,8 +670,10 @@ class STLToSTEPGui:
                 if action == "ask":
                     if sticky_action is not None:
                         action = sticky_action
+                        manual_stem = None  # a typed name applies to one file only
                     else:
-                        action, apply_to_all = self._ask_collision(out_path)
+                        action, apply_to_all, new_stem = self._ask_collision(out_path)
+                        manual_stem = new_stem
                         if apply_to_all:
                             sticky_action = action
                             self.root.after(0, lambda a=action: self.status_var.set(
@@ -657,7 +695,12 @@ class STLToSTEPGui:
                     self._update_progress(idx, total)
                     continue
                 elif action in ("auto-increment", "increment"):
-                    out_path = unique_output_path(dest, in_path.stem, ".step")
+                    if manual_stem:
+                        candidate = dest / f"{manual_stem}.step"
+                        out_path = (candidate if not candidate.exists()
+                                    else unique_output_path(dest, manual_stem, ".step"))
+                    else:
+                        out_path = unique_output_path(dest, in_path.stem, ".step")
 
             self._update_row(iid, "Running…", "-", "-", "-", "")
             cmd_str = self._build_command(in_path, out_path)
