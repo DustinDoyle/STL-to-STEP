@@ -20,13 +20,17 @@ Still promised by Dustin: cylinders, cubes, cones, tetris blocks, pill,
 football with real dimensions.
 
 **Ideas:**
-1. **GT-ruling worksheet (cheap, high value).** One JSON per family in
-   `fixtures/` (e.g. `fixtures/rulings/Chair_Tray.json`) recording
-   Dustin's verdict: is the STL the GT, or is there a CAD source? Volume
-   target, watertight expectation, accepted deviation. Harness + main.py
-   gate could then auto-adjudicate instead of manual triage. Agent can
-   scaffold the schema + populate measured values tonight; Dustin only
-   fills verdict fields.
+1. **GT-ruling worksheet — integrate with Dustin's new registry.** His
+   `8a2fb30` `local_test_tiers.json` already sorts real parts into
+   `passing` (14) / `stabilizing` (8: the 4 user families + Stock×4),
+   with a documented promote/demote path. Don't build a parallel system:
+   extend each registry entry with the ruling fields it lacks — `gt_source`
+   (STL-is-GT vs CAD source exists), `expected_watertight`, `expected_euler`,
+   `accepted_dev_mm` — and let `run_local_tests.py` XFAIL logic read them.
+   Agent can scaffold the schema + populate measured values tonight;
+   Dustin only fills verdict fields. (Night data point: Part_Holder input
+   is not watertight, euler −23 vs registry want −22 — exactly the kind
+   of field that would make this self-adjudicating.)
 2. **Intake automation.** A `work/intake.py` that hashes new inbox files,
    detects family by filename prefix, computes bbox/volume/watertight/Euler,
    and appends a proposed manifest row + harness pin suggestion. Dustin
