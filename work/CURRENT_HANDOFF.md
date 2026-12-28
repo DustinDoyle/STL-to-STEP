@@ -54,25 +54,29 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (tree `2c99812`; re-verify, don't trust)
+## 2. Verified state at handoff (tree `a5e0fb4`; re-verify, don't trust)
 
 - Full pytest: **208 passed** (~13 min). Harness `test_fixtures.py`:
   exit 1 with **exactly 4 known user-GT FAILs** (Chair_Tray rel 5.8e-3,
   Filament_Feeder not-watertight, Part_Holder not-watertight/euler −23,
   Tent_Frame input rel 1.4e-3) + 56 OK. That 4-FAIL state IS green;
   the FAILs are input-mesh properties awaiting Dustin's GT ruling.
-- runs.csv: 510 rows, 0 dups. Tracker semantics: max_dev = max over ALL
+- runs.csv: 572 rows, 0 dups. Tracker semantics: max_dev = max over ALL
   fidelity blocks (≠ Dustin's harness, which is final-block only — G1).
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
 - GUI on-screen smoke 16/16 (`DISPLAY=:0`; script was
   `/tmp/opencode/gui_smoke.py` — ephemeral, rewrite if GUI changes).
+  Help now lives ONLY in the menubar (button-bar Help button removed,
+  `a5e0fb4`).
 - Tonight's Dustin pipeline fixes, ALL verified by me: `edbe17c`
   Part_Holder → `8a2fb30` multi-tier harness → `b044f5f`
   Filament_Feeder (section_slabs.py; −96.5%→+0.056%) → `85065c4`
   spheroids (spheroid.py; football fine/medium exit 2→0) → `8cd52f7`
-  Tent_Frame (tubular_joint.py; exit 4→0). Plus my `cf532d9` GUI
-  night-feedback commit.
+  Tent_Frame (tubular_joint.py; exit 4→0) → `dc797c5` Tent_Frame
+  fillet refinement (max dev 2.8890→**1.7654**, −38.9%; 141 analytic
+  faces). Plus my `cf532d9` GUI night-feedback + `a5e0fb4` Help-button
+  removal.
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
 

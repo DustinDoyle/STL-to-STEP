@@ -5,6 +5,31 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (verification of `dc797c5` fillet refinement + GUI Help-button
+removal + handoff wiring):_
+(1) Dustin's `dc797c5` (high-aspect gusset/outer-hub fillet refinement in
+`tubular_joint.py`) VERIFIED: targeted `tests/test_tent_frame_fixes.py`
+3/3; full pytest **208 passed, 0 failed** (13:48); harness exit 1 with
+exactly the 4 known user-GT FAILs (56 OK); tracker run
+`20261228@a5e0fb4` (62 rows; runs.csv 572 total, **0 dups**): **0
+exit-code changes** vs `8cd52f7` (53×0 / 7×4 / 2×2). Tent_Frame: exit 0,
+out 1,874,841.85 mm³ (**+0.0449% vs GT 1,874,000**; Dustin's −0.091% in
+STATE is vs input-mesh volume 1,876,540.17 — different reference point,
+not drift), **max dev 2.8890 → 1.7654 mm (−38.9%)**, 141 pure-analytic
+faces per his tests. GUI-parse tests (`test_units.py` +
+`test_planar_polyhedra.py`) re-run green on the committed tree (33
+passed) after a mid-run GUI edit.
+(2) GUI (Dustin request): removed the redundant "Help" button from the
+button bar (next to "Add Files…"); menubar Help entry (`cf532d9`)
+unchanged — commit `a5e0fb4`; on-screen smoke 16/16 (check inverted to
+assert button absence).
+(3) Handoff wiring (commit `683c894`): canonical `work/CURRENT_HANDOFF.md`
+(renamed from `HANDOFF_20261228_night.md`); `AGENTS.md` + this file's
+header now point to it. New-agent path: AGENTS.md (auto-loaded) →
+CURRENT_HANDOFF.md → §0 ritual → STATE/TODO ledgers.
+(4) Baseline now: tree `a5e0fb4`, 208 passed, runs.csv 572/0 dups, 4
+user-GT FAILs unchanged (awaiting Dustin's ruling).
+
 _2026-12-28 (High-aspect fillet refinement in tubular_joint.py — Tent_Frame_2-375_Cuts.stl):_
 (1) Diagnosis of residual high-aspect fillet gaps after `8cd52f7` (baseline overall `in->out 2.3600 / out->in 2.8890 mm`): per-region comparison against `Tent_Frame_2-375_Cuts.stl` localized all >0.2 mm error to three blend regions while the other five regions were already exact (`<= 0.17 mm`):
 - `gusset_end_transition` (`2.3600 / 2.8890 mm`): vertical prism clip (`gus_clip(inset=H+2)`) created a sharp vertical wall/stair-step where gusset width narrowed below `u_c = 53.07 mm`.
