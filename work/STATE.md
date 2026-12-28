@@ -1147,10 +1147,16 @@ source to run deviation checks — JSONs are not valid across source edits.
    routing fix recipe (4th post-fidelity-failure branch in main.py, with
    code sketch + verification checklist) in
    work/HANDOFF_filleted_box_fidelity_exit4_20261227.md.
-   **POLICY DECIDED 2026-12-27:** (a) keep the fillet-specific fallback in
-   `main.py` (do not expand to a catch-all); (b) for `fba-fine` (handoff §6),
-   prefer Option 1 (corner-sphere-aware exclusion in `hinge.py`, implementation
-   deferred), with fragment merge and accepting exit 4 as lower priority.
+   **POLICY DECIDED 2026-12-27 & RESOLVED 2026-12-28:** (a) keep the
+   fillet-specific fallback in `main.py` (do not expand to a catch-all);
+   (b) `fba-fine` (handoff §6) RESOLVED via Option 1 (corner-sphere-aware
+   band exclusion in `hinge.py`): 12 exact 90° fillets (4 X h=50, 4 Y h=30,
+   4 Z h=10), corner-tool null boolean eliminated, full `main.py` exit 0
+   (vol 45592.1821, 0.000% err, 0.0129 mm max dev); `test_fixtures.py`
+   fine pins updated to 12 / 50.0 / `2250*pi`. Also extended
+   `assemble._fuse_interior_ribs` to support full-round-top ribs and simple
+   partial-height additive bosses (prismatic, vertical & horizontal
+   cylindrical).
    **NIGHT UPDATE 2026-12-27:** first real user shapes arrived
    (Angle_Bracket_Fillet ×4, manifest user_stl + user_stl_section
    mesh-sanity pins, all OK) — they carry GENUINE 135° spans + torus

@@ -129,7 +129,7 @@ EXPECT_STL_CYLS = {
     # not a handoff contract.  Counts may be per-level dicts; the harness
     # resolves them below.
     "filleted_box4": 4,     # 4 vertical-edge fillets R=5, h=20 (all levels)
-    "filleted_box_all": {"coarse": 12, "medium": 12, "fine": 15},
+    "filleted_box_all": 12,   # all 12 fillets (4 X + 4 Y + 4 Z) at all levels
     "chamfered_box": 0,     # chamfer faces are planar -> no cylinder bands
 }
 EXPECT_STL_CYL_R = {"cyl_R10_H30": 10.0, "pill_R5_L20": 5.0,
@@ -147,7 +147,7 @@ EXPECT_STL_CYL_H = {"cyl_R10_H30": 30.0, "pill_R5_L20": 20.0,
                     # vs true 50) -- per-level pin, 2026-12-27 rebaseline.
                     "filleted_box4": 20.0,
                     "filleted_box_all": {"coarse": 10.0, "medium": 10.0,
-                                         "fine": 50.02367}}
+                                         "fine": 50.0}}
 # full-circle flag per shape/level (default True).  rotated_cyl's coarse
 # tessellation fails the 2x-median-gap test (one ring gap is double the
 # median); medium/fine pass.  The box-family edge-fillet bands are 90-deg
@@ -193,13 +193,9 @@ EXPECT_RECON_VOL = {
     # replace (box4 coarse -> 48000 true box, medium/fine rejected by the
     # LEVELS rule; box_all all-empty) is documented in FILLETS.md.
     "filleted_box4": (math.pi * 25.0 / 4.0) * (4 * 20.0),
-    "filleted_box_all": {"coarse": (math.pi * 25.0 / 4.0) * (4 * 50.0
-                                                              + 4 * 30.0
-                                                              + 4 * 10.0),
-                         "medium": (math.pi * 25.0 / 4.0) * (4 * 50.0
-                                                              + 4 * 30.0
-                                                              + 4 * 10.0),
-                         "fine": 6989.6901},
+    "filleted_box_all": (math.pi * 25.0 / 4.0) * (4 * 50.0
+                                                  + 4 * 30.0
+                                                  + 4 * 10.0),
 }
 # families whose STL end-to-end must print "nothing to reconstruct", as
 # {shape: levels-that-are-empty}: most are empty at every level.

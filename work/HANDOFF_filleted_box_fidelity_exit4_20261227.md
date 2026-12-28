@@ -3,8 +3,8 @@
 - **Date:** 2026-12-27
 - **Status:** ROUTING IMPLEMENTED (`20415ac`) & POLICY DECIDED (2026-12-27):
   §4 gating = keep fillet-specific fallback (do not expand to catch-all);
-  §6 `fba-fine` = prefer option 1 (corner-sphere-aware exclusion in
-  `hinge.py`; implementation deferred, options 2/3 lower priority). §9
+  §6 `fba-fine` = RESOLVED via option 1 (corner-sphere-aware band
+  exclusion in `hinge.py`): 12 exact 90° fillets, exit 0, vol 45592.1821. §9
   `Angle_Bracket_Fillet` ×4 now all exit 0 (`d07af2f`). **ADDENDUM §9 (2026-12-27 night): real user shapes
   (Angle_Bracket_Fillet family) received — GENUINE 135°-span fillet
   patches + real tori; a general-span fillet tool is now real-shape
@@ -182,7 +182,10 @@ def _fillet_signature(route_jsons):
   geometry — FILLETS.md §3-B); `check_manifold` reporting NOT MANIFOLD for
   fba is expected characterization, not a regression.
 
-## 6. fba-fine blocker — Q5 tessellation leak (separate decision)
+## 6. fba-fine blocker — Q5 tessellation leak (RESOLVED 2026-12-28)
+
+**RESOLVED (2026-12-28):** Implemented corner-sphere-aware band exclusion in `hinge.py` (`_coplanar_face_mask` + `_cylindrical_band_mask`), excluding band faces that lack an axial hinge along `a`, are not part of an exact coplanar flat wall, and carry a smooth non-axial hinge. `filleted_box_all__fine.stl` now recovers 12 exact 90.0° fillets (4 X h=50.0, 4 Y h=30.0, 4 Z h=10.0; zero fragments, zero axial span inflation), the corner-tool null boolean disappears, and full `main.py` exits **0 (PASS)** with vol 45592.1821 mm³ (0.000% error, 0.0129 mm max dev, watertight/manifold). `test_fixtures.py` pins updated to 12 patches / h=50.0 / closed-form `2250*pi`.
+
 
 **STATUS NOTE (2026-12-28, HEAD c2143b5, post-Dustin 20415ac):** fba-fine
 E2E still exit 4 with unchanged additive volume (11178.4805, ratio 0.245)

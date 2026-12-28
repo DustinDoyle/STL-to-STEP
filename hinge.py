@@ -862,6 +862,54 @@ def write_patches_json(path_out, source, patches, stats=None):
     print(f"wrote {len(patches)} patches -> {path_out}")
 
 
+def _coplanar_face_mask(N, E, cos_tol=1.0 - 1e-10):
+    """Faces that share an exact coplanar edge (flat planar walls)."""
+    mask = np.zeros(len(N), dtype=bool)
+    if len(E) == 0:
+        return mask
+    cos_e = np.einsum("ij,ij->i", N[E[:, 0]], N[E[:, 1]])
+    cop = cos_e >= cos_tol
+    if np.any(cop):
+        mask[E[cop, 0]] = True
+        mask[E[cop, 1]] = True
+    return mask
+
+
+def _cylindrical_band_mask(N, a, band_tol, UH, ang, g1, g2, has_coplanar,
+                           hinge_ang_tol_deg=5.0, smooth_max_deg=30.0):
+    """Band faces perpendicular to `a`, excluding corner-sphere blend faces.
+
+    Doubly-curved blend faces (e.g. rolling-ball corner spheres) near the
+    equator (|n . a| < band_tol) can touch the ends of a cylindrical fillet
+    and leak off-circle, axially-inflated vertices into the band component.
+    Such faces lack an axial hinge edge along `a`, are not part of a flat
+    coplanar wall, and carry a smooth non-axial hinge edge (curving out of
+    the plane perpendicular to `a`).  True cylindrical faces (which carry an
+    axial hinge along `a`) and flat wall faces (which share exact coplanar
+    edges and bridge split cylindrical fillets) are preserved.
+    """
+    band = np.abs(N @ a) < band_tol
+    if len(UH) == 0:
+        return band
+    cos_tol = float(np.cos(np.radians(hinge_ang_tol_deg)))
+    h_dot = np.abs(UH @ a)
+
+    ax_hinge = band[g1] & band[g2] & (h_dot >= cos_tol)
+    has_ax = np.zeros(len(N), dtype=bool)
+    if np.any(ax_hinge):
+        has_ax[g1[ax_hinge]] = True
+        has_ax[g2[ax_hinge]] = True
+
+    non_ax_smooth = (ang < smooth_max_deg) & (h_dot < cos_tol)
+    has_non_ax_smooth = np.zeros(len(N), dtype=bool)
+    if np.any(non_ax_smooth):
+        has_non_ax_smooth[g1[non_ax_smooth]] = True
+        has_non_ax_smooth[g2[non_ax_smooth]] = True
+
+    excl = band & (~has_ax) & (~has_coplanar) & has_non_ax_smooth
+    return band & (~excl)
+
+
 def main(path=DEFAULT, dec=6, min_ang=0.05, merge=0.5, top=12, nfit=400,
          min_faces=40, min_fam=50, json_out=None, band_tol=0.002,
          max_rel_resid=1e-4, min_axial_frac=0.5):
@@ -882,6 +930,7 @@ def main(path=DEFAULT, dec=6, min_ang=0.05, merge=0.5, top=12, nfit=400,
         d = U[k]
         print(f"  dir=({d[0]:+.4f},{d[1]:+.4f},{d[2]:+.4f})  hinges={cnt[k]}")
 
+    has_coplanar = _coplanar_face_mask(N, E)
     good = []
     examined_axes = []
     for k in range(min(nfit, len(U))):
@@ -906,7 +955,9 @@ def main(path=DEFAULT, dec=6, min_ang=0.05, merge=0.5, top=12, nfit=400,
         # so band faces + full adjacency is the topologically correct
         # "same surface" connectivity. fit_patches then gates on the circle
         # fit residual to reject spurious bands on general curvature.
-        band = np.abs(N @ a) < band_tol
+        band = _cylindrical_band_mask(N, a, band_tol, UH, ang, g1, g2,
+                                      has_coplanar,
+                                      hinge_ang_tol_deg=max(merge, 5.0))
         both = band[E[:, 0]] & band[E[:, 1]]
         lab = components(len(N), E[both])
         sizes = np.bincount(lab)
