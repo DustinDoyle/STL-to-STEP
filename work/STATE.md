@@ -5,6 +5,26 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (verification of `29dfb1c` symmetric C1 wrap-around tube-exit
+fillets):_
+(1) Dustin's `29dfb1c` (symmetric C1 tri-arc analytic torus wrap-around
+replacing the `f159575` washout strips; `ShapeUpgrade_UnifySameDomain` in
+`recover_component`) VERIFIED: targeted `tests/test_tent_frame_fixes.py`
+**3/3** (tightened assertions); **full overnight tier: 299 PASS / 4 FAIL /
+6 XFAIL / 2 XPASS** (exit 1) — counts identical to `f159575` and `60c682f`,
+4 FAIL = the known user-GT input-mesh checks, no regressions. Tracker run
+`20261228@29dfb1c` (758 rows total, **0 dups**).
+(2) **Output STEP value diff vs baseline `20261228@f159575`:** exactly ONE
+fixture changed — **Tent_Frame_2-375_Cuts.stl: 1,872,596.9043 →
+1,871,137.4214 mm³ (−1,459.48 mm³, −0.0779%)** — matching Dustin's STATE
+claim (−1,459 mm³ gusset-side overhang removal). rel vs GT −0.0749% →
+**−0.1528%** (harness XPASS agrees); max dev **1.7654 → 1.7654
+(unchanged** — outer-hub-corner residual, intentional). **All other 61
+fixtures: zero volume change, zero exit-code change.** Face count per his
+tests: 354 → 234, 0 BSplines.
+(3) Tent_Frame + Chair_Tray remain stabilizing (Dustin: "both have issues
+to solve"). GT ruling stands: original .step volumes are GT.
+
 _2026-12-28 (Cleaner symmetric C1 wrap-around tube-exit fillet in tubular_joint.py — Tent_Frame_2-375_Cuts.stl):_
 (1) Surface-quality diagnosis on `f159575`:
 - While `f159575` cut tube-exit `IN->OUT` to `0.21 mm`, it jumped total face count from `141` to `354` (`288` faces in the 12 tube exits — `24` per exit), with a double-line crack at `w = 0` (`w_lo = 0.1` split), an `8.5 mm²` flat step at `t_start`, a `12.3 mm²` exposed torus end-cap step at the mid-join, and `+0.82 mm` `OUT->IN` gusset-side overhangs.
