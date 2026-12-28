@@ -608,12 +608,37 @@ def _dedup_cones(found):
         dup = False
         for k in kept:
             b = np.asarray(k["axis"], float)
-            if abs(float(np.dot(a, b))) < np.cos(np.radians(3.0)):
+            dot_ab = float(np.dot(a, b))
+            if abs(dot_ab) < np.cos(np.radians(3.0)):
                 continue
-            d = p - np.asarray(k["point"], float)
+            kp = np.asarray(k["point"], float)
+            d = p - kp
             d = d - np.dot(d, b) * b
             scale = max(abs(c["radius_start"]), abs(c["radius_end"]), 1.0)
-            if np.linalg.norm(d) <= 1e-2 * scale:
+            if np.linalg.norm(d) > 1e-2 * scale:
+                continue
+            # Require matching slope (half-angle), axial overlap, and radial
+            # agreement so distinct coaxial cones (e.g. a top recess and
+            # stepped chamfers at different z-ranges) are preserved.
+            sign = 1.0 if dot_ab >= 0.0 else -1.0
+            c_slope = sign * float(c["slope"])
+            k_slope = float(k["slope"])
+            if abs(np.arctan(c_slope) - np.arctan(k_slope)) > np.radians(3.0):
+                continue
+            k_lo, k_hi = float(k["axial_span"][0]), float(k["axial_span"][1])
+            t0_c, t1_c = float(c["axial_span"][0]), float(c["axial_span"][1])
+            c_t0 = float(((p + t0_c * a) - kp) @ b)
+            c_t1 = float(((p + t1_c * a) - kp) @ b)
+            c_lo, c_hi = min(c_t0, c_t1), max(c_t0, c_t1)
+            overlap = min(c_hi, k_hi) - max(c_lo, k_lo)
+            min_span = min(c_hi - c_lo, k_hi - k_lo)
+            if overlap <= 0.25 * max(min_span, 1e-9):
+                continue
+            t_mid = 0.5 * (max(c_lo, k_lo) + min(c_hi, k_hi))
+            r_k = float(k["radius_start"]) + k_slope * (t_mid - k_lo)
+            t_c = float(((kp + t_mid * b) - p) @ a)
+            r_c = float(c["radius_start"]) + float(c["slope"]) * (t_c - t0_c)
+            if abs(r_c - r_k) <= max(1e-2 * scale, 0.05):
                 dup = True
                 break
         if not dup:

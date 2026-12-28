@@ -573,12 +573,23 @@ def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
         # world point on the axis: circle centre lifted back off the mean plane
         point = mu + cu * e1 + cv * e2
         t = (Pk - point) @ a                             # axial coordinate
-        if (t.max() - t.min()) < min_axial_frac * R:
-            return False                                    # spherical-zone pancake
+        axial_h = float(t.max() - t.min())
         ext = Pk if rows_extent is None else P[rows_extent]
         eu = (ext - mu) @ e1; ev = (ext - mu) @ e2
         start_deg, span_deg, full_circle = angular_extent(
             np.arctan2(ev - cv, eu - cu))
+        rel_res = float(res / max(R, 1e-12))
+        if axial_h < min_axial_frac * R:
+            # Narrow fallback for short, wide full cylinders (e.g. a filleted
+            # base tier whose straight wall is slightly shorter than 0.5*R):
+            # require nearly 360-deg coverage, >= 0.25*R axial height (well
+            # above spherical-zone pancakes ~4*R*band_tol), and ultra-low
+            # radial residual (spherical/toroidal curvature at h >= 0.25*R
+            # exceeds 1e-5 by >200x).
+            if not (axial_h >= 0.25 * R
+                    and (full_circle or span_deg >= 330.0)
+                    and rel_res <= min(max_rel_resid, 1e-5)):
+                return False                                # spherical-zone pancake
         # Reject sparse/disconnected concyclic artifacts (e.g. a few isolated
         # single-facet strips from different fillets that happen to share a
         # circle): require >= 4 distinct azimuths and no huge interior gap.
