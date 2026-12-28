@@ -29,6 +29,19 @@ Dustin todo-list item (no TODO file / GitHub issues / projects / gists
 exist; the ledgers STATE §7 + FILLETS §4 + GUI §Future ARE the list).
 (7) Dustin's `8a2fb30` medium tier VERIFIED on first real run:
 `run_local_tests.py --tier medium` → **231 PASS, 0 FAIL, exit 0**.
+(8) Dustin's `8a2fb30` FULL tier run (first ever): **279 PASS, 4 FAIL,
+8 XFAIL, exit 1** — the 4 FAILs are exactly the known user-GT fixture-
+harness checks (Chair_Tray, Filament_Feeder, Part_Holder, Tent_Frame);
+the 8 XFAILs are the stabilizing real parts (exit 2/4 by design). No
+other failures anywhere.
+(9) Deviation-number semantics difference pinned (NOT a defect, do not
+chase as drift): `work/runs.csv` max_dev_mm = max over ALL fidelity
+blocks in a run (worst observed; e.g. Filament_Feeder 165.42), while
+Dustin's `run_local_tests.py` takes the max within the FINAL fidelity
+block only (last judgment; Filament_Feeder 19.00, Part_Holder 2.48 vs
+tracker 107.41). Chair_Tray/Tent_Frame agree exactly. Verified via
+stdout parse on Filament_Feeder (3 fidelity blocks). Documented in
+work/TODO_ANALYSIS_20261228.md §I/§J.
 
 _2026-12-28 (local multi-tier test harness):_
 Added `run_local_tests.py` and `local_test_tiers.json`; see README.md

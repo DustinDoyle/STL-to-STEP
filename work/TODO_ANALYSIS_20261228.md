@@ -159,6 +159,26 @@ pre-made, not re-litigated nightly. Agent can add one line to STATE §7.
 - Part_Holder reader weld — **verify whether Dustin's edbe17c resolved it**
   (harness run in progress tonight; result appended to STATE).
 - football/revolution-only policy — see A.3.
+- **Deviation-number semantics differ between the two trackers** (verified
+  2026-12-28 night, not a defect): `work/runs.csv` max_dev_mm = max over
+  ALL fidelity blocks in the run (worst observed; Filament_Feeder 165.42);
+  Dustin's `run_local_tests.py` max_dev = max within the FINAL fidelity
+  block only (last judgment; Filament_Feeder 19.00, Part_Holder 2.48 vs
+  tracker 107.41). Chair_Tray/Tent_Frame agree exactly (single dominant
+  block). Do not chase the difference as drift; runs.csv semantics stay
+  append-only as-is.
+
+## J. Night verification data points (2026-12-28)
+
+- Full pytest at cf532d9 (= edbe17c + GUI commit): **189 passed**.
+- test_fixtures.py harness: exit 1, exactly the 4 known user-GT FAILs
+  (Chair_Tray rel 5.8e-3, Filament_Feeder not watertight, Part_Holder
+  not watertight/euler −23 vs −22, Tent_Frame rel 1.4e-3); 56 OK.
+- Dustin's `run_local_tests.py`: smoke **117 PASS / exit 0**; medium
+  **231 PASS / 0 FAIL / exit 0**; full **279 PASS / 4 FAIL / 8 XFAIL /
+  exit 1** — the 4 FAILs are the known user-GT fixture-harness checks,
+  the 8 XFAILs are the stabilizing real parts (exit 2/4 by design).
+  First full-tier run of Dustin's harness: everything else green.
 
 ---
 
