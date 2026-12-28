@@ -1,0 +1,162 @@
+# TODO analysis & solution ideas — 2026-12-28 (night)
+
+Dustin's directive: "go through my todo list and come up with solution ideas."
+There is no single TODO file, no GitHub issues/projects/gists (all verified
+empty tonight), so this document treats the in-repo open-items ledgers as
+the todo list: **STATE.md §7**, **work/FILLETS.md §4**, **stl_to_step_gui.md
+§Future**, plus the blocked/awaiting-ruling items from the session ledger.
+
+Each entry: current state → solution ideas (ranked; effort/risk noted) →
+what an agent can do tonight vs what needs Dustin's ruling.
+
+---
+
+## A. User test shapes (STATE §7 #1) — intake & GT ruling
+
+**State:** 4 user STL families registered (Chair_Tray, Tent_Frame,
+Filament_Feeder, Part_Holder) + Angle_Bracket_Fillet ×4. All E2E exit-4
+FIDELITY-REJECT (no crashes). Harness FAILs on 4 are real mesh/GT signals.
+Still promised by Dustin: cylinders, cubes, cones, tetris blocks, pill,
+football with real dimensions.
+
+**Ideas:**
+1. **GT-ruling worksheet (cheap, high value).** One JSON per family in
+   `fixtures/` (e.g. `fixtures/rulings/Chair_Tray.json`) recording
+   Dustin's verdict: is the STL the GT, or is there a CAD source? Volume
+   target, watertight expectation, accepted deviation. Harness + main.py
+   gate could then auto-adjudicate instead of manual triage. Agent can
+   scaffold the schema + populate measured values tonight; Dustin only
+   fills verdict fields.
+2. **Intake automation.** A `work/intake.py` that hashes new inbox files,
+   detects family by filename prefix, computes bbox/volume/watertight/Euler,
+   and appends a proposed manifest row + harness pin suggestion. Dustin
+   reviews a diff, not raw files. (Routing rule already: STL→fixtures/stl/,
+   STEP→top level; new inbox files ignored until Dustin rules.)
+3. **Football/revolution-only policy** (currently DECLINED exit 2 by design).
+   Options: (a) keep DECLINED (honest); (b) route through revolved.py if
+   the revolved.py path generalizes to spheroid profiles; (c) add an
+   ellipsoid/quadric primitive (see item E). Dustin's call; (a) is safe
+   default and already pinned by tests.
+
+## B. Fillet handling (STATE §7 #4; FILLETS.md §3/§4)
+
+**State:** Option-B additive path exists (assemble.py, committed). fba-fine
+resolved 2026-12-28 (12 exact fillets, exit 0). Angle_Bracket_Fillet family
+shows genuine 135° miter spans + torus patches on Medium/Hard — Grok Bot
+owns the general-span fillet tool per Dustin.
+
+**Ideas:**
+1. **Q2 box-rule policy** (`vol_tol=0.01` accepts filleted_box4 as a box,
+   0.90% material removal): if Dustin wants strictness, add a closure
+   check (plane patches must tile a closed box) rather than lowering
+   vol_tol globally — lower vol_tol risks regressions on tessellated
+   curved surfaces. Agent can prototype the closure check behind a flag
+   and measure matrix impact; no policy change until Dustin decides.
+2. **Q3 torus support:** do not design until a real toroidal-blend STL
+   arrives (Angle_Bracket torus patches unverified genuine vs artifact).
+   When real: same pattern as sphere/torus tools in assemble.py
+   (match_rim_torus exists) — likely small.
+3. **Q5 sphere-corner tessellation leak** (fba medium/fine over-count
+   15 vs 12): documented deficiency; the corner-sphere-aware band
+   exclusion in hinge.py fixed the fine case. A generic
+   "exclude inliers within R±tol of a detected sphere corner" guard would
+   cover coarse/medium too — but that's hinge.py = Grok territory. Do not
+   touch; record only.
+
+## C. Flat-block / concave-fill gap (STATE §7 #7)
+
+**State:** Decision recorded 2026-12-28: (a) accept sector-only + report
+unfilled volume NOW; (c) boolean-union sector prisms LATER; (b) convex-hull
+fill avoided.
+
+**Ideas:**
+1. For (c) later: when sector prisms' radial faces are coplanar with
+   detected walls, fuse via OCCT boolean before the fidelity gate. Effort
+   medium; risk = boolean failures on messy tessellation → keep behind a
+   flag, measure on the 5-10 fixture + full matrix before defaulting.
+2. Meanwhile (a) is live: the unfilled-volume report already surfaces in
+   the fidelity JSON; harness could pin the reported unfilled volume per
+   fixture so regressions in fill behavior are caught. Cheap; agent can do.
+
+## D. Analytic STEP path (STATE §7 #8)
+
+**State:** hinge.py sees 0 cylinder patches in fixture STEP by design
+(tessellated-family method). Undecided.
+
+**Ideas:**
+1. **Cheap unblock (agent-doable, low risk):** tessellate STEP → existing
+   mesh path. Makes the STEP fixture work end-to-end with zero new
+   reconstruction code. Needs a decision that mesh-path tolerance on
+   tessellated analytic faces is acceptable (it is for fidelity purposes:
+   the gate compares volumes/deviations, not patch types).
+2. **Proper fix:** direct surface reader emitting cylinder/plane/sphere
+   patches from analytic faces (OCCT BRepAdaptor). Bigger; only worth it
+   when real STEP user parts arrive (Dustin's format guidance says STEP
+   preferred for B-Rep path). Defer until a real STEP part lands.
+
+## E. Spheroid/ellipsoid coverage gap (STATE §7 #14)
+
+**State:** football fixture correctly rejected (0 false positives); nothing
+downstream can build one. Dustin's call whether it matters.
+
+**Ideas:**
+1. **Ellipsoid primitive** in primitives.py — but primitives.py is Grok
+   Bot's file. Do not edit. Instead: an agent-side probe script can measure
+   what an ellipsoid fitter would need (quadratic fit residual on the
+   football mesh) and produce a design brief for Grok/Dustin.
+2. **Revolved.py check:** a spheroid of revolution about Z *is* a revolve
+   profile — if revolved.py can accept a non-circular meridian (ellipse
+   arc), the football family may already be coverable without new
+   primitives. Agent can probe revolved.py's profile-acceptance interface
+   (read-only) and report feasibility; implementation only with Dustin's
+   go-ahead.
+
+## F. .3mf → .stl conversion mode (STATE §7 #16; GUI §Future)
+
+**State:** convert_3mf.py CLI exists (Dustin reviewed, committed). GUI
+conversion mode is a future feature Dustin will redo after the GUI.
+
+**Ideas:**
+1. GUI mode = a radio button ("Convert 3mf→stl") that swaps the command
+   template to `convert_3mf.py` with the chosen flags; units drop-down
+   already exists for the STL path and maps to `--units` there. Low risk;
+   agent can implement behind the existing template mechanism + pin with a
+   smoke test on DISPLAY=:0.
+2. Dark mode + distinct DECLINED vs ERROR status (GUI §Future): both are
+   GUI-local; agent can do overnight. Dark mode via ttk theme colors;
+   DECLINED status row color distinct from ERROR (exit 2 vs 1/4).
+
+## G. Human workflow / driver design (STATE §7 #13)
+
+**State:** 3-step plan proposed 2026-12-25 evening; awaiting Dustin's
+go-ahead; do not start without it.
+
+**Ideas (for Dustin's decision):** the plan is sound; the missing piece is
+a **single exit-code semantics table** in README (0=OK 1=ERROR 2=DECLINED
+3=USAGE 4=FIDELITY) + a `cadrev file.stl` driver that wraps main.py with
+SUCCESS/PARTIAL/DECLINED wording. Agent can draft the driver as a
+proof-of-concept in work/ (not main path) so Dustin can judge the shape
+without committing pipeline changes.
+
+## H. Repo hygiene (STATE §7 #5)
+
+**State:** .git = 51 MB, fixtures = 85 MB. LFS not urgent.
+
+**Ideas:** threshold policy — introduce LFS only when .git > 200 MB or a
+single file > 50 MB. Record the threshold in STATE so the decision is
+pre-made, not re-litigated nightly. Agent can add one line to STATE §7.
+
+## I. Blocked / awaiting Dustin (no agent action; record-only)
+
+- Chair Tray E2E exit 4 — Grok's domain. Latest data point (014fe8e):
+  out 760,399.87 mm³ (rel −0.37%), dev 10.99 mm, still exit-4.
+- Tent_Frame E2E exit 4 — 35.46M mm³, 18.9× GT, dev 389 mm. Ownership TBD.
+- Filament_Feeder not watertight — GT ruling needed.
+- Part_Holder reader weld — **verify whether Dustin's edbe17c resolved it**
+  (harness run in progress tonight; result appended to STATE).
+- football/revolution-only policy — see A.3.
+
+---
+
+*Prepared by the overnight agent, 2026-12-28. Nothing in this document
+changes policy; items marked "Dustin's call" stay blocked until he rules.*

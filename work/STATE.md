@@ -4,6 +4,30 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
+_2026-12-28 (night session — GUI night feedback, units, verification at
+8a2fb30):_
+(1) Dustin's GUI night feedback implemented + on-screen smoke verified
+(DISPLAY=:0, 16 checks): "Units:" → "Input units:" label; Help promoted
+from the Options dropdown to its own top-level menubar entry right of
+Options; HELP_TEXT/tooltip wording updated. Commit `cf532d9` (rebased
+onto Dustin's `8a2fb30`).
+(2) Dustin's `edbe17c` Part_Holder fix VERIFIED: full pytest **189
+passed** (his 3 new test_part_holder_fixes tests green). Harness exit 1
+with exactly the 4 known user-GT FAILs — Part_Holder mesh sanity is
+UNCHANGED by `edbe17c` (still not watertight, euler −23 vs −22 want):
+his fix is assemble-side; the reader-weld FAIL remains a GT-ruling item.
+(3) Dustin's `8a2fb30` multi-tier harness VERIFIED working:
+`run_local_tests.py --tier smoke` → 117 PASS, exit 0.
+(4) Tracker run `20261228@cf532d9` recorded: 62 rows appended, 0 dups
+(324 total); NO exit-code changes vs prior runs — Chair_Tray out
+760,399.87 mm³ (−0.37%) dev 10.99 mm (identical to the 014fe8e run),
+Tent_Frame 35.46M mm³ (18.9× GT), Filament_Feeder/Part_Holder exit 4.
+(5) Fresh-clone self-containment verified at `6d693da`: 174 passed /
+8 skipped (inbox-dependent tests skip gracefully by design).
+(6) `work/TODO_ANALYSIS_20261228.md` created — solution ideas per
+Dustin todo-list item (no TODO file / GitHub issues / projects / gists
+exist; the ledgers STATE §7 + FILLETS §4 + GUI §Future ARE the list).
+
 _2026-12-28 (local multi-tier test harness):_
 Added `run_local_tests.py` and `local_test_tiers.json`; see README.md
 "Local multi-tier tests". Run from the repository root in WSL:
