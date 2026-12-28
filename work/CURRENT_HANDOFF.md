@@ -75,10 +75,13 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   fidelity blocks (≠ Dustin's harness, which is final-block only — G1).
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
-- GUI on-screen smoke 16/16 (`DISPLAY=:0`; script was
+- GUI on-screen smoke 39/39 (`DISPLAY=:0`; script was
   `/tmp/opencode/gui_smoke.py` — ephemeral, rewrite if GUI changes).
-  Help now lives ONLY in the menubar (button-bar Help button removed,
-  `a5e0fb4`).
+  Help lives ONLY in the menubar (`a5e0fb4`). NEW (`53a47cb`, Dustin
+  request): "Fillet / Chamfer Simplification" frame — Ignore fillets
+  checkbox + Off/Low/Med/High (Low = `--skip-fillets`, Med/High stubs)
+  and a parallel RESERVED chamfer control (no flag yet); both persisted
+  in gui_settings.json.
 - Tonight's Dustin pipeline fixes, ALL verified by me: `edbe17c`
   Part_Holder → `8a2fb30` multi-tier harness → `b044f5f`
   Filament_Feeder (section_slabs.py; −96.5%→+0.056%) → `85065c4`

@@ -17,10 +17,15 @@ known user-GT input-mesh checks, no regressions. Tracker run
 (2) **Output STEP value diff vs baseline `20261228@29dfb1c`: ZERO changes**
 — all 62 fixtures byte-identical output volumes, zero exit-code changes.
 Expected: the flag defaults off; default pipeline behavior is unchanged.
-(3) Next: GUI fillet/chamfer controls (Dustin request, design agreed
-2026-12-28): fillet checkbox + Off/Low/Med/High dropdown (Low = current
---skip-fillets; Med/High stubbed same for now), chamfer control parallel
-but RESERVED (no pipeline flag yet). Settings persist in gui_settings.json.
+(3) GUI fillet/chamfer controls (Dustin request, design agreed
+2026-12-28) IMPLEMENTED (`53a47cb`): "Ignore fillets" checkbox +
+Off/Low/Medium/High drop-down (kept in sync; Low = current
+--skip-fillets; Med/High stubbed same, clean path for Grok bots);
+"Ignore chamfers" parallel control RESERVED (wired + persisted, emits
+no flag — pipeline does not strip chamfers yet). Settings in
+gui_settings.json; Help text updated. On-screen smoke 39/39
+(/tmp/opencode/gui_smoke.py, DISPLAY=:0); test_units +
+test_planar_polyhedra 33/33 on the edited tree.
 
 _2026-12-28 (low-aggression `--skip-fillets` prototype):_
 `main.py --skip-fillets` rebuilds the accepted reconstruction without simple constant-radius edge fillets on prismatic and revolved parts (plate/box perimeter and edge fillets, box corner blends, single-boss torus rims, and Funnel Cake revolved-profile rim arcs). Acceptance and path selection still use the faithful solid. If simplification is applied and the faithful run passed, the sharpened STEP is written and the exit code stays 0; fidelity is printed and noted as intentionally sharper. Default behavior with the flag absent is unchanged. High-aggression integrated blends (Tent Frame gusset-to-tube) are not attempted. GUI control and aggression levels are future work.
