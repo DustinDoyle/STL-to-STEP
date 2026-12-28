@@ -34,6 +34,28 @@ explains non-zero exit codes in plain English (tool-aware: main.py
 codes get a generic fallback), followed by the raw stderr snippet when
 present — no tooltip needed since the column itself explains the error._
 
+_2026-12-27 (Grok-Bot handoff session): diagnosed Dustin's report
+"filleted_box4_all__fine.stl failed for me on the gui exit 4 fidelity" —
+that filename does not exist (it conflates filleted_box4__fine.stl and
+filleted_box_all__fine.stl); BOTH families exit 4 at ALL LODs, and this is
+DOCUMENTED EXPECTED behavior, not a regression: reconstruct.py is
+additive-only (FILLETS.md §2b, §5 #5) and fillets are subtractive, so the
+fidelity gate correctly rejects (E2E re-verified 2026-12-27: fb4 coarse
+49570.80 ratio 1.042 / medium+fine 1570.80 ratio 0.033; fba all levels
+~0.246). Root cause of the E2E gap: main.py only invokes assemble.py via
+three post-fidelity-failure fallbacks (cones ~257, non-axis-aligned axes
+~276, cavities/symmetry ~304-346) — an axis-aligned filleted box trips
+none. Empirically verified option B (assemble.py against main.py's exact
+route_jsons) reaches the TRUE volume with fidelity PASS: fb4 all LODs
+(47570.796, rel ~5e-10), fba coarse+medium (45592.182); fba fine raises
+ValueError on 4 partial-span hinge fragments (15.4-29.6° = the §4 Q5
+tessellation leak; 15 patches = 11 clean 90° + 4 fragments). Fix recipe
+(hypothesis-tested code sketch + verification checklist) written to
+work/HANDOFF_filleted_box_fidelity_exit4_20261227.md for the Grok Bot;
+gating policy (fillet-signature vs catch-all — the latter would also
+rescue plate_holes/twobody_cyl STL) and fba-fine scope are Dustin's
+calls. No code changed this session; pytest suite untouched at 79/79._
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,
@@ -977,6 +999,15 @@ source to run deviation checks — JSONs are not valid across source edits.
    fillets (component-connectivity); option A (report-only fillet
    candidates) is the cheap unblock, B (subtractive reconstruction) is the
    only correct parametric output for filleted parts.
+   **UPDATE 2026-12-27:** Dustin's filleted_box exit-4 report diagnosed —
+   expected behavior under the additive-only contract + a main.py routing
+   gap (no fallback fires for axis-aligned filleted boxes). Option-B
+   routing fix recipe (4th post-fidelity-failure branch in main.py, with
+   code sketch + verification checklist) in
+   work/HANDOFF_filleted_box_fidelity_exit4_20261227.md. Dustin's calls
+   pending: gating policy (fillet-signature vs catch-all — the latter also
+   covers plate_holes/twobody_cyl STL) and the fba-fine Q5 leak scope
+   (handoff §6: corner-sphere exclusion / fragment merge / accept exit 4).
 5. Git remote / LFS if repo grows (inbox STEP files are 18 MB each).
 6. `hinge2_reference.py` stays reference-only (imports stable signatures from hinge).
 7. **Flat-block / concave-fill gap (2026-12-25):** the 5-10 fixture's 5×5×20
