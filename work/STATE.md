@@ -85,6 +85,15 @@ Dustin's section_slabs.py/spheroid.py): **193 passed, 8 skipped,
 the 4-test collection delta vs local (205) is test_pipeline.py
 parameterizing on gitignored inbox/ files. Repo needs no local scratch
 state.
+(13) Dustin's `8cd52f7` (tubular_joint.py — multi-axis orthogonal
+hollow-tube recovery, closes the Tent_Frame E2E block) VERIFIED: full
+pytest **208 passed** (his 3 new test_tent_frame_fixes tests green);
+harness exit 1 with exactly the 4 known user-GT FAILs (56 OK, unchanged
+— Tent_Frame's harness FAIL is the input-mesh volume-vs-GT check, a
+property of the input file). Tracker run `20261228@8cd52f7`: **Tent_
+Frame exit 4 → 0 OK** (out 1,876,272.25 mm³, +0.12%, dev 2.8890 vs
+limit 2.9098; runs.csv 510 rows, 0 dups). Chair_Tray/Filament_Feeder/
+Part_Holder unchanged (exit 4); football fine/medium remain exit 0.
 
 _2026-12-28 (local multi-tier test harness):_
 Added `run_local_tests.py` and `local_test_tiers.json`; see README.md

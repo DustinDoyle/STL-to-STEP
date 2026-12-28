@@ -154,13 +154,15 @@ pre-made, not re-litigated nightly. Agent can add one line to STATE §7.
 
 - Chair Tray E2E exit 4 — Grok's domain. Latest data point (014fe8e):
   out 760,399.87 mm³ (rel −0.37%), dev 10.99 mm, still exit-4.
-- **Tent_Frame E2E exit 4 — record-only, ownership TBD.** DRIFT at
-  `b044f5f` (tracker run 20261228@be095f7): out volume 35,461,537.74
-  (+1792%) → **1,752,065.94 mm³ (−6.51% vs GT)**, dev 389.23 → 48.24 mm.
-  The only code delta between the two runs is `b044f5f` (assemble.py +86,
-  main.py +57, section_slabs.py) — Dustin's Filament_Feeder fix also
-  moved Tent_Frame much closer to GT (still exit 4 on dev). No exit-code
-  change; recorded as data point only, per policy.
+- **Tent_Frame E2E — RESOLVED 2026-12-28 by Dustin's `8cd52f7`.** New
+  `tubular_joint.py` (919 lines) recovers the 3-way orthogonal tubular
+  corner joint as pure-analytic B-Reps: exit 4 → **exit 0 PASS** (−0.014%
+  vol, Euler −2→−2 exact, 135 faces 62 CYL/44 PLANE/24 TORUS/5 SPHERE,
+  0 BSplines, dev 2.8890 vs limit 2.9098). History: tracker drift at
+  `b044f5f` had already moved it 35.46M mm³ (+1792%) → 1.75M mm³
+  (−6.51%); `8cd52f7` closes it. The harness FAIL line for Tent_Frame is
+  the INPUT mesh's volume-vs-GT check (rel 1.4e-3) — unchanged by his
+  fix, still a GT-ruling item.
 - **Filament_Feeder not watertight (input mesh) — GT ruling needed.**
   UPDATE `b044f5f` (Dustin): E2E reconstruction now +0.053% vol (was
   −96.48%), 6/6 exact Euler/genus, 847 pure-analytic faces, 0 BSplines —
