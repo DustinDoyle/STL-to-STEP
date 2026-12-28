@@ -4,6 +4,13 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
+_2026-12-28 (Chair Tray: filleted blind pockets + tapered cup-holder cone recovery):_
+(1) In `cone_fit.py`, added `_ribbon_exceeds_neighbor_scale()` to `_is_smooth_meridian_ribbon()` and `_recover_local_cones()` so genuine 2-ring frustum cones bounded by tangent fillets (axial span > 4× median smooth-boundary neighbor face diagonal) are no longer misclassified as 1-ring torus/sphere latitude ribbons. Recovers the Chair Tray tapered cup holder (`r(z) = 36.0 + 0.08*z`, semi-angle `4.5739°`, `rel_resid = 2.1e-8`).
+(2) In `assemble.py`, added `_cone_disk_is_clear()` and `_cone_end_extension()` to `build_cone_cut_tool(..., T=None, N=None)` so concave cone recesses separated from an outer cap by a rim fillet or from a flat interior floor by a bottom fillet extend analytically to that boundary.
+(3) In `assemble.py`, added `_section_loops_2d()` and `_filleted_pocket_mid_contour()` fallback in `_planar_blind_pocket_loops()` plus analytic arc baking via `_extrude_contour_with_arcs()` in `_cut_planar_blind_pockets()`, recovering vertical blind pockets whose rim/floor fillets or drain holes shrink the flat floor below the 1% sharp-wall gate.
+Result on `fixtures/stl/Chair Tray.stl` (default CLI): exit 4 (FIDELITY_FAILED) in 88.90 s — volume `758,809.69 -> 760,399.87 mm³` (**+0.210%**, down from +221.294%), Euler `-6 -> -6` (**genus 4 -> 4, exact topology match**, up from Euler 2 / genus 0), max deviation `10.9936 mm` (down from `23.4927 mm`, limit `1.9148 mm`; all three pockets, cup holder, and 4 drain holes in `y > -67` are `<= 0.86 mm` — remaining deviation is exclusively on the sloped/drafted `-Y` armrest clamp channel), 239 pure-analytic faces (`215 PLANE, 15 CYLINDER, 5 CONE, 4 TORUS`, 0 BSplines), watertight manifold.
+Verification: `pytest -q` **146 passed, 8 skipped** (3 new tests in `tests/test_chair_tray_fixes.py`); CLI exit 0 on `Funnel_Cake_Hard_Difficulty.stl`, `Funnel_Cake_Medium_Difficulty.3mf`, `Angle_Bracket_Fillet_Medium.stl`, `Angle_Bracket_Fillet_Hard.stl`, `filleted_box_all__medium.stl`, `4_Squares_Medium_Difficulty.3mf`, and `cube_20__medium.stl`.
+
 _2026-12-28 (flat-block / concave-fill unfilled-volume reporting):_
 The additive reconstruction of the 5-10 fixture emits only two sector prisms
 (R=10 and R=5, total 1963.4137 mm3), leaving out the 5 x 5 x 20 mm flat block
@@ -1656,3 +1663,4 @@ Hard rules for every generation: `.venv/bin/python` only; never read/print raw
 scratch in `/tmp/opencode/`; validate watertight/manifold/volume before
 finishing any CAD output; NEVER git-add the two 18 MB
 `inbox/MP5_Stock_A3_*.step` files (Dustin's pending decision).
+

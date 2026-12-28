@@ -259,6 +259,27 @@ def _cone_face_mask(fids, fit, N, C, vids, vxyz, tol_scale=1.0):
     return out
 
 
+def _ribbon_exceeds_neighbor_scale(fs, in_fs, E, sd_mask, vids, vxyz, span):
+    """True if a 2-ring frustum is much taller than its smooth-boundary
+    neighbor faces (e.g. a real tapered cone wall between tangent rim/floor
+    fillets, rather than a 1-ring latitude ribbon on a torus or sphere)."""
+    u_e = E[:, 0]
+    v_e = E[:, 1]
+    e_idx = np.flatnonzero(sd_mask & (in_fs[u_e] ^ in_fs[v_e]))
+    if len(e_idx) == 0:
+        return False
+    nbrs = np.where(in_fs[u_e[e_idx]], v_e[e_idx], u_e[e_idx])
+    nbrs = np.unique(nbrs)
+    diags = []
+    for f in nbrs:
+        Pf = vxyz[vids[int(f)]]
+        diags.append(float(np.linalg.norm(Pf.max(axis=0) - Pf.min(axis=0))))
+    if not diags:
+        return False
+    med_diag = float(np.median(diags))
+    return med_diag > 1e-12 and float(span) > 4.0 * med_diag
+
+
 def _is_smooth_meridian_ribbon(fs, q, E, smooth_ribbon, q_tol, vids, vxyz, a):
     """Return True if fs is a 1-ring-high latitude ribbon on a doubly-curved
     surface (torus or sphere) that smoothly continues curving across its
@@ -278,7 +299,8 @@ def _is_smooth_meridian_ribbon(fs, q, E, smooth_ribbon, q_tol, vids, vxyz, a):
     # is tiny) are detected uniformly across all cone angles.
     inc = np.arcsin(np.clip(np.abs(q), 0.0, 1.0))
     diff_inc = np.abs(inc[u_e] - inc[v_e]) > float(np.radians(1.0))
-    n_smooth_diff = int(np.count_nonzero(bnd & smooth_ribbon & diff_inc))
+    sd_mask = smooth_ribbon & diff_inc
+    n_smooth_diff = int(np.count_nonzero(bnd & sd_mask))
     if n_smooth_diff <= 0.6 * n_bnd:
         return False
     vun = np.unique(np.concatenate([vids[int(i)] for i in fs]))
@@ -290,7 +312,10 @@ def _is_smooth_meridian_ribbon(fs, q, E, smooth_ribbon, q_tol, vids, vxyz, a):
     groups = _cluster_rings(t0, span)
     # Count non-trivial rings (>= 3 verts)
     n_rings = sum(1 for g in groups if len(g) >= 3)
-    return n_rings < 3
+    if n_rings >= 3:
+        return False
+    return not _ribbon_exceeds_neighbor_scale(
+        fs, in_fs, E, sd_mask, vids, vxyz, span)
 
 
 def _recover_local_cones(N, vids, vxyz, E, axes, found, global_fids=None,
@@ -410,7 +435,11 @@ def _recover_local_cones(N, vids, vxyz, E, axes, found, global_fids=None,
                 if sp_r <= 1e-9:
                     continue
                 if sum(1 for g in _cluster_rings(tr, sp_r) if len(g) >= 3) < 3:
-                    continue
+                    in_fs_r = np.zeros(len(q), dtype=bool)
+                    in_fs_r[fs] = True
+                    if not _ribbon_exceeds_neighbor_scale(
+                            fs, in_fs_r, E, sd, vids, vxyz, sp_r):
+                        continue
             if len(np.unique(np.round(N[fs], 4), axis=0)) < 4:
                 continue
 

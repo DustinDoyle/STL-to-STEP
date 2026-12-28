@@ -1751,12 +1751,89 @@ def classify_cone(rec, faces):
     return "concave" if float(np.median(dots)) < 0.0 else "convex"
 
 
-def build_cone_cut_tool(rec, bbox, eps=PRIM_EPS):
+def _cone_disk_is_clear(p0, a, t_lo, t_hi, r_inner, T):
+    """True when no source triangle enters the interior disk r < r_inner
+    strictly between axial coordinates t_lo and t_hi."""
+    margin = min(0.05, 0.1 * (t_hi - t_lo))
+    if t_hi - t_lo <= 2.0 * margin:
+        return True
+    lo_b, hi_b = t_lo + margin, t_hi - margin
+    D = T - p0
+    tt = D @ a
+    # Triangles overlapping (lo_b, hi_b) axially
+    ov = (tt.max(axis=1) > lo_b) & (tt.min(axis=1) < hi_b)
+    if not np.any(ov):
+        return True
+    Dc = D[ov].mean(axis=1)
+    tc = tt[ov].mean(axis=1)
+    rc = np.linalg.norm(Dc - np.outer(tc, a), axis=1)
+    if np.any((tc > lo_b) & (tc < hi_b) & (rc < r_inner)):
+        return False
+    Dv = D[ov].reshape(-1, 3)
+    tv = tt[ov].reshape(-1)
+    rv = np.linalg.norm(Dv - np.outer(tv, a), axis=1)
+    return not bool(np.any((tv > lo_b) & (tv < hi_b) & (rv < r_inner)))
+
+
+def _cone_end_extension(p0, a, t_end, r_end, k, side_sign, b_limit, T, N, eps):
+    """Extend a filleted concave cone end across a rim fillet to b_limit or
+    across a bottom fillet to a flat floor inside the cone disk."""
+    if r_end <= 1e-6:
+        return t_end, r_end
+    max_gap = min(0.35 * r_end, 10.0)
+    # 1. Open end separated from outer cap by a rim fillet
+    gap_cap = side_sign * (b_limit - t_end)
+    if PRIM_MATCH_TOL < gap_cap <= max_gap:
+        t_lo, t_hi = (t_end, b_limit) if side_sign > 0 else (b_limit, t_end)
+        if _cone_disk_is_clear(p0, a, t_lo, t_hi, 0.85 * r_end, T):
+            t_new = b_limit + side_sign * eps
+            r_new = max(0.0, r_end + k * (t_new - t_end))
+            return t_new, r_new
+    # 2. Blind end separated from a flat floor by a bottom fillet
+    C = T.mean(axis=1)
+    Dc = C - p0
+    tc = Dc @ a
+    # Floor normal opposes the outward extension direction (-side_sign * a)
+    floor_mask = ((N @ a) * (-side_sign) > 0.99)
+    dist = side_sign * (tc - t_end)
+    floor_mask &= (dist > 0.05) & (dist <= max_gap)
+    if not np.any(floor_mask):
+        return t_end, r_end
+    rc = np.linalg.norm(Dc[floor_mask] - np.outer(tc[floor_mask], a), axis=1)
+    in_disk = rc < r_end
+    if not np.any(in_disk):
+        return t_end, r_end
+    ids = np.flatnonzero(floor_mask)[in_disk]
+    t_vals = tc[ids]
+    areas = 0.5 * np.linalg.norm(np.cross(
+        T[ids, 1] - T[ids, 0], T[ids, 2] - T[ids, 0]), axis=1)
+    order = np.argsort(t_vals)
+    groups = []
+    start = 0
+    for j in range(1, len(order) + 1):
+        if j == len(order) or t_vals[order[j]] - t_vals[order[j - 1]] > 0.05:
+            groups.append(order[start:j])
+            start = j
+    best = max(groups, key=lambda g: float(areas[g].sum()))
+    floor_area = float(areas[best].sum())
+    if floor_area < 0.25 * np.pi * r_end * r_end:
+        return t_end, r_end
+    t_floor = float(np.average(t_vals[best], weights=areas[best]))
+    t_lo, t_hi = (t_end, t_floor) if side_sign > 0 else (t_floor, t_end)
+    if not _cone_disk_is_clear(p0, a, t_lo, t_hi, 0.85 * r_end, T):
+        return t_end, r_end
+    r_new = max(0.0, r_end + k * (t_floor - t_end))
+    return t_floor, r_new
+
+
+def build_cone_cut_tool(rec, bbox, eps=PRIM_EPS, T=None, N=None):
     """Build a solid cone/frustum cut tool for a concave cone recess/hole.
 
     Any end flush with the component bbox along the cone axis is extended
     outward by eps (continuing the cone slope) to avoid coplanar boolean
     slivers, while a blind tip inside the body keeps its exact depth.
+    When source triangles (T, N) are supplied, ends separated from an outer
+    cap or flat floor by a rim/bottom fillet are extended to that boundary.
     """
     import cadquery as cq
     a = unit(rec["axis"])
@@ -1780,9 +1857,15 @@ def build_cone_cut_tool(rec, bbox, eps=PRIM_EPS):
         if abs(t0 - b_lo) <= PRIM_MATCH_TOL:
             t0_ext = t0 - eps
             r0_ext = max(0.0, r0 - k * eps)
+        elif T is not None and N is not None:
+            t0_ext, r0_ext = _cone_end_extension(
+                p0, a, t0, r0, k, -1.0, b_lo, T, N, eps)
         if abs(t1 - b_hi) <= PRIM_MATCH_TOL:
             t1_ext = t1 + eps
             r1_ext = max(0.0, r1 + k * eps)
+        elif T is not None and N is not None:
+            t1_ext, r1_ext = _cone_end_extension(
+                p0, a, t1, r1, k, 1.0, b_hi, T, N, eps)
     # OCCT rejects tiny nonzero radii at a fitted cone apex.
     if r0_ext <= 1e-6:
         r0_ext = 0.0
@@ -4886,23 +4969,143 @@ def _planar_blind_pocket_loops(faces, comp_fids, bbox, cyl_holes,
                 best = max(groups, key=lambda g: float(areas[g].sum()))
                 floor_area = float(areas[best].sum())
                 area = _poly_area_2d(poly)
-                # Only extrude pockets whose flat floor fills the opening.
-                if floor_area <= 0 or abs(floor_area - area) > max(
-                        0.01, 0.01 * area):
-                    continue
                 level = float(np.average(centers[ids[best]], weights=areas[best]))
                 if not (lo[axis] + tol < level < hi[axis] - tol):
                     continue
                 low, high = ((float(lo[axis]), level) if side == 0
                              else (level, float(hi[axis])))
-                if _column_contains_source(T, axis, poly, low, high, tol):
+                # Fast exact sharp-wall path
+                if (floor_area > 0
+                        and abs(floor_area - area) <= max(0.01, 0.01 * area)
+                        and not _column_contains_source(
+                            T, axis, poly, low, high, tol)):
+                    found.append((axis, sign, level, poly))
                     continue
-                found.append((axis, sign, level, poly))
+                # Filleted-wall fallback: top/bottom rim fillets or floor drain
+                # holes shrink the flat floor area and protrude inside the cap
+                # opening. Recover the true vertical pocket wall from two
+                # agreeing interior mesh sections.
+                if floor_area >= 0.35 * area and (high - low) > 4.0 * tol:
+                    mid_poly = _filleted_pocket_mid_contour(
+                        T, axis, low, high, poly, area, floor_area, tol)
+                    if mid_poly is not None:
+                        found.append((axis, sign, level, mid_poly))
     return found
 
 
+def _section_loops_2d(T, axis, level, tol):
+    """Extract ordered closed 2D loops where triangles T cross axis == level."""
+    axes = [j for j in range(3) if j != axis]
+    zvals = T[:, :, axis]
+    cross = np.any(zvals > level, axis=1) & np.any(zvals < level, axis=1)
+    if not np.any(cross):
+        return []
+    dec = max(3, min(6, int(round(-np.log10(max(tol, 1e-6)))) + 1))
+    adj = {}
+    for tri in T[cross]:
+        pts2 = []
+        for a_i, b_i in ((0, 1), (1, 2), (2, 0)):
+            za, zb = float(tri[a_i, axis]), float(tri[b_i, axis])
+            if (za - level) * (zb - level) < 0.0:
+                u = (level - za) / (zb - za)
+                pts2.append(tri[a_i, axes] + u * (tri[b_i, axes] - tri[a_i, axes]))
+        if len(pts2) == 2:
+            p0, p1 = pts2[0], pts2[1]
+            if float(np.hypot(p1[0] - p0[0], p1[1] - p0[1])) > 1e-7:
+                k0 = (round(float(p0[0]), dec), round(float(p0[1]), dec))
+                k1 = (round(float(p1[0]), dec), round(float(p1[1]), dec))
+                if k0 != k1:
+                    adj.setdefault(k0, []).append(k1)
+                    adj.setdefault(k1, []).append(k0)
+    vis = set()
+    loops = []
+    for start in adj:
+        if start in vis:
+            continue
+        cur, prev, ring = start, None, []
+        closed = False
+        while True:
+            vis.add(cur)
+            ring.append(cur)
+            nxts = [v for v in adj[cur] if v != prev]
+            if not nxts:
+                break
+            nxt = nxts[0]
+            if nxt == start and len(ring) >= 3:
+                closed = True
+                break
+            if nxt in vis:
+                break
+            prev, cur = cur, nxt
+        if closed and len(ring) >= 3:
+            arr = np.asarray(ring, float)
+            area = _poly_area_2d(arr)
+            if area > tol * tol:
+                loops.append((area, arr))
+    loops.sort(key=lambda item: -item[0])
+    return loops
+
+
+def _filleted_pocket_mid_contour(T, axis, low, high, cap_poly, cap_area,
+                                 floor_area, tol):
+    """Recover a prismatic pocket's mid-height wall contour when rim/floor
+    fillets widen the cap opening and shrink the flat floor."""
+    axes = [j for j in range(3) if j != axis]
+    pmin, pmax = cap_poly.min(axis=0), cap_poly.max(axis=0)
+    dim = float(max(pmax[0] - pmin[0], pmax[1] - pmin[1], 1e-6))
+    agree_tol = max(0.08, 0.005 * dim)
+    depth = high - low
+
+    def _pick_loop(h):
+        loops = _section_loops_2d(T, axis, h, tol)
+        if len(loops) < 2:
+            return None
+        outer_area = loops[0][0]
+        best_p = None
+        best_a = 0.0
+        for l_area, arr in loops[1:]:
+            if l_area >= 0.95 * outer_area:
+                continue
+            if not (0.40 * cap_area <= l_area <= 1.05 * cap_area):
+                continue
+            cent = arr.mean(axis=0)
+            inside, _ = _polygon_relation_2d(cent[None, :], cap_poly, tol)
+            if not bool(inside[0]):
+                continue
+            if l_area > best_a:
+                best_a = l_area
+                best_p = arr
+        return best_p
+
+    for f1, f2 in ((0.30, 0.67), (0.37, 0.63)):
+        p1 = _pick_loop(low + f1 * depth)
+        p2 = _pick_loop(low + f2 * depth)
+        if p1 is None or p2 is None:
+            continue
+        if (min(_contour_agreement(p1, p2, agree_tol),
+                _contour_agreement(p2, p1, agree_tol)) < 0.95):
+            continue
+        mid_area = _poly_area_2d(p1)
+        if floor_area < 0.35 * mid_area:
+            continue
+        # Verify the interior column away from the top/bottom fillet zones is empty.
+        margin = min(0.20 * depth, max(2.5, 0.10 * depth))
+        lo_i, hi_i = low + margin, high - margin
+        if hi_i > lo_i + tol:
+            tc = T[:, :, axis].mean(axis=1)
+            band = (tc > lo_i) & (tc < hi_i)
+            if np.any(band):
+                cents = T[band].mean(axis=1)[:, axes]
+                in_tol = max(0.05, 0.002 * dim)
+                ins, on = _polygon_relation_2d(cents, p1, in_tol)
+                if np.any(ins & ~on):
+                    continue
+        return p1
+    return None
+
+
 def _cut_planar_blind_pockets(base, faces, comp_fids, bbox, cyl_holes,
-                              cones=None):
+                              cones=None, concave_fillets=None):
     """Cut validated flat-bottomed pockets opening on one outer cap."""
     from reconstruct import check_manifold
 
@@ -4925,6 +5128,7 @@ def _cut_planar_blind_pockets(base, faces, comp_fids, bbox, cyl_holes,
     T, _ = data
     lo = np.asarray(bbox[:3], float)
     hi = np.asarray(bbox[3:], float)
+    tol = max(1e-3, 2e-5 * float((hi - lo).max()))
     source_vol = abs(float(np.einsum(
         "ij,ij->i", T[:, 0] - lo,
         np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
@@ -4933,7 +5137,14 @@ def _cut_planar_blind_pockets(base, faces, comp_fids, bbox, cyl_holes,
         try:
             low, high = ((level, float(hi[axis])) if sign > 0
                          else (float(lo[axis]), level))
-            tool = _one_sided_prism(axis, low, high, poly, sign)
+            tool = None
+            if concave_fillets:
+                t_lo = low - PRIM_EPS if sign < 0 else low
+                t_hi = high + PRIM_EPS if sign > 0 else high
+                tool, _baked = _extrude_contour_with_arcs(
+                    axis, t_lo, t_hi, poly, concave_fillets, tol)
+            if tool is None:
+                tool = _one_sided_prism(axis, low, high, poly, sign)
             cand = base.cut(tool, tol=FUZZ_TOL)
             solids = cand.Solids()
             if len(solids) != 1:
@@ -5415,7 +5626,8 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         if included_in_profile(rec):
             continue
         try:
-            tool = build_cone_cut_tool(rec, bbox)
+            _T_c, _N_c = _hole_comp if _hole_comp is not None else (None, None)
+            tool = build_cone_cut_tool(rec, bbox, T=_T_c, N=_N_c)
             base = base.cut(tool, tol=FUZZ_TOL)
             base = _clean_fillet_cut_result(base)
             n_cut += 1
@@ -5427,7 +5639,7 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         try:
             base, n_pockets = _cut_planar_blind_pockets(
                 base, faces, comp_fids, bbox, classes.get("hole", []),
-                cones=cones)
+                cones=cones, concave_fillets=classes.get("concave_fillet", []))
             if n_pockets:
                 report["blind_pockets"] = n_pockets
                 n_cut += n_pockets
@@ -5895,3 +6107,4 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     n, ok = assemble_main(json_paths, out_path)
     sys.exit(0 if ok else 1)
+
