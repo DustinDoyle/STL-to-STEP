@@ -4,6 +4,29 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
+_2026-12-27 (decouple extruded base from protruding interior ribs):
+extended `assemble._outer_contour_base()` to accept matching-cap
+non-rectangular extruded profiles with localized additive interior
+protrusions (e.g., stiffening ribs). When both end caps at `lo[axis]` and
+`hi[axis]` match, the cap outline spans the component's 2D bounding box,
+every protruding vertex lies strictly in the axial interior, and the extruded
+base is within 20% of the component volume (and strictly closer than the
+bounding box), `_outer_contour_base()` recovers the exact extruded profile
+with baked analytic arcs instead of falling back to the bounding box (strict
+containment remains preferred; stepped, bossed, and outer-flanged parts are
+unaffected). On `Angle_Bracket_Fillet_{Easy,Medium,Hard}.stl`, direct
+`assemble.assemble_main()` now builds the exact 10-face analytic V-bracket
+base (107,897.01 mm³, 8 PLANE + 2 CYLINDER R=5.0/10.0, 0.0100 mm out→in
+deviation), dropping `assemble` volume error from +197–204% to −1.03% /
+−2.07% / −3.07% and max deviation from 32.07 mm to 5.38 / 5.38 / 7.06 mm
+(missing ribs only). `Angle_Bracket_Fillet_Very_Easy.stl` remains exit 0
+(0.003% vol error, 0.0120 mm max dev). Added 4 tests in
+`tests/test_extruded_profile.py`; `pytest -q` 78 passed, 8 skipped.
+`Easy`/`Medium`/`Hard` still exit 4 in `main.py` pending additive rib
+reconstruction, concave cylindrical/toroidal root blends, and segmentation
+fixes (conical-chamfer sphere misfit on `Easy`/`Medium`; missed rib fillets
+on `Hard`)._
+
 _2026-12-27 (generalized 2D extruded profiles & arbitrary-span fillets):
 implemented analytic 2D contour arc baking and arbitrary-span convex fillet
 tools so `fixtures/stl/Angle_Bracket_Fillet_Very_Easy.stl` reconstructs

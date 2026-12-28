@@ -138,3 +138,158 @@ def test_synthetic_oblique_bracket_convex_and_concave_fillets(tmp_path):
     assert math.isclose(radii[0], 3.0, abs_tol=0.02)
     assert math.isclose(radii[1], 7.0, abs_tol=0.02)
     assert fidelity.check(stl_path, solids)
+
+
+@pytest.mark.parametrize("level", ["Easy", "Medium", "Hard"])
+def test_angle_bracket_fillet_ribbed_extruded_base(tmp_path, level):
+    """Protruding interior ribs on Easy/Medium/Hard do not prevent
+    assemble_main() from recovering the exact 10-face analytic V-bracket base."""
+    import cone_fit
+    import hinge
+    import planes
+    import primitives
+    import stl_io
+
+    stl_path = os.path.join(
+        REPO, "fixtures", "stl", f"Angle_Bracket_Fillet_{level}.stl"
+    )
+    assert os.path.isfile(stl_path)
+
+    n_faces = stl_io.count_triangles(stl_path)
+    min_fam = (
+        main_mod.MIN_FAM_COARSE
+        if n_faces < main_mod.COARSE_FACE_THRESHOLD
+        else main_mod.MIN_FAM_DEFAULT
+    )
+    hj = str(tmp_path / "hinge.json")
+    pj = str(tmp_path / "planes.json")
+    hinge.main(stl_path, json_out=hj, min_fam=min_fam)
+    planes.main(stl_path, json_out=pj)
+    sphs, tors = primitives.detect_primitives(stl_path)
+    cones = cone_fit.detect_cones(stl_path)
+    route_jsons = [hj, pj]
+    if sphs or tors:
+        pr = str(tmp_path / "prims.json")
+        primitives.write_primitives_json(pr, stl_path, sphs, tors)
+        route_jsons.append(pr)
+    if cones:
+        cn = str(tmp_path / "cones.json")
+        cone_fit.write_cones_json(cn, stl_path, cones)
+        route_jsons.append(cn)
+
+    out_step = str(tmp_path / f"{level.lower()}_asm.step")
+    n_sol, ok = assemble.assemble_main(route_jsons, out_path=out_step, verbose=False)
+    assert ok
+    assert n_sol == 1
+    assert os.path.isfile(out_step)
+
+    solids = cq.importers.importStep(out_step).solids().vals()
+    assert len(solids) == 1
+    solid = solids[0]
+    assert solid.isValid()
+    assert math.isclose(solid.Volume(), 107897.01, rel_tol=1e-3)
+    gtypes = Counter(f.geomType() for f in solid.Faces())
+    assert gtypes == {"PLANE": 8, "CYLINDER": 2}
+    assert _cylinder_radii(solid) == [5.0, 10.0]
+
+
+def test_synthetic_ribbed_bracket_and_non_extruded_guards(tmp_path):
+    """Interior rib on a matching-cap extruded bracket recovers the analytic
+    extruded base, while stepped and outer-flanged parts remain unaffected."""
+    import hinge
+    import stl_io
+
+    s3 = math.sqrt(3.0)
+    pts = [
+        (0.0, 0.0),
+        (50.0, 0.0),
+        (50.0, 10.0),
+        (10.0 * s3, 10.0),
+        (25.0 + 5.0 * s3, 25.0 * s3 - 5.0),
+        (25.0, 25.0 * s3),
+    ]
+    bracket = (
+        cq.Workplane("XY")
+        .polyline(pts)
+        .close()
+        .extrude(30.0)
+        .edges(cq.selectors.NearestToPointSelector((0.0, 0.0, 15.0)))
+        .fillet(7.0)
+        .edges(cq.selectors.NearestToPointSelector((10.0 * s3, 10.0, 15.0)))
+        .fillet(3.0)
+    )
+    base_vol = bracket.val().Volume()
+    # Add an interior stiffening rib strictly inside Z=(12, 18) and inside XY bbox
+    rib = (
+        cq.Workplane("XY")
+        .workplane(offset=12.0)
+        .polyline([(15.0, 9.0), (30.0, 9.0), (20.0, 24.0)])
+        .close()
+        .extrude(6.0)
+    )
+    ribbed = bracket.union(rib)
+
+    stl_rib = str(tmp_path / "ribbed_bracket.stl")
+    cq.exporters.export(ribbed, stl_rib, tolerance=0.01, angularTolerance=0.05)
+
+    hj = str(tmp_path / "rib_hinge.json")
+    hinge.main(stl_rib, json_out=hj, min_fam=main_mod.MIN_FAM_COARSE)
+    out_step = str(tmp_path / "rib_asm.step")
+    n_sol, ok = assemble.assemble_main([hj], out_path=out_step, verbose=False)
+    assert ok and n_sol == 1
+    solid = cq.importers.importStep(out_step).solids().vals()[0]
+    assert solid.isValid()
+    assert math.isclose(solid.Volume(), base_vol, rel_tol=2e-3)
+    gtypes = Counter(f.geomType() for f in solid.Faces())
+    assert gtypes == {"PLANE": 8, "CYLINDER": 2}
+    radii = _cylinder_radii(solid)
+    assert math.isclose(radii[0], 3.0, abs_tol=0.02)
+    assert math.isclose(radii[1], 7.0, abs_tol=0.02)
+
+    # Guard 1: Stepped L-bracket (caps at Z=0 and Z=20 do NOT match) must NOT
+    # be hijacked by the protrusion-tolerant branch.
+    stepped = (
+        cq.Workplane("XY")
+        .polyline([(0, 0), (40, 0), (40, 10), (10, 10), (10, 40), (0, 40)])
+        .close()
+        .extrude(10.0)
+        .union(
+            cq.Workplane("XY")
+            .workplane(offset=10.0)
+            .polyline([(5, 5), (25, 5), (25, 25), (5, 25)])
+            .close()
+            .extrude(10.0)
+        )
+    )
+    stl_stepped = str(tmp_path / "stepped.stl")
+    cq.exporters.export(stepped, stl_stepped, tolerance=0.01, angularTolerance=0.05)
+    faces_s = stl_io.try_load_binary_mesh(stl_stepped)
+    fids_s = list(range(len(faces_s)))
+    bb_s = (0.0, 0.0, 0.0, 40.0, 40.0, 20.0)
+    bbox_box_s = cq.Solid.makeBox(40.0, 40.0, 20.0, cq.Vector(0, 0, 0))
+    _, axis_s, _ = assemble._outer_contour_base(bbox_box_s, faces_s, fids_s, bb_s)
+    assert axis_s is None
+
+    # Guard 2: Matching L-caps with an outer flange extending BEYOND the caps'
+    # XY bounding box must NOT be hijacked either.
+    flanged = (
+        cq.Workplane("XY")
+        .polyline([(0, 0), (30, 0), (30, 10), (10, 10), (10, 30), (0, 30)])
+        .close()
+        .extrude(30.0)
+        .union(
+            cq.Workplane("XY")
+            .workplane(offset=12.0)
+            .polyline([(-5, -5), (35, -5), (35, 10), (10, 10), (10, 35), (-5, 35)])
+            .close()
+            .extrude(6.0)
+        )
+    )
+    stl_flange = str(tmp_path / "flanged.stl")
+    cq.exporters.export(flanged, stl_flange, tolerance=0.01, angularTolerance=0.05)
+    faces_f = stl_io.try_load_binary_mesh(stl_flange)
+    fids_f = list(range(len(faces_f)))
+    bb_f = (-5.0, -5.0, 0.0, 35.0, 35.0, 30.0)
+    bbox_box_f = cq.Solid.makeBox(40.0, 40.0, 30.0, cq.Vector(-5, -5, 0))
+    _, axis_f, _ = assemble._outer_contour_base(bbox_box_f, faces_f, fids_f, bb_f)
+    assert axis_f is None

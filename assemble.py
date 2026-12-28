@@ -2961,8 +2961,7 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
         caps.sort(key=lambda item: -_poly_area_2d(item[1]))
         for side, p in caps:
             contained, _ = _polygon_relation_2d(V[:, axes], p, max(tol, 0.005))
-            if not np.all(contained):
-                continue
+            all_contained = bool(np.all(contained))
             matching = False
             for other_side, other in caps:
                 if other_side == side:
@@ -2971,17 +2970,49 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                 _, b1 = _polygon_relation_2d(other, p, max(tol, 0.005))
                 if np.all(b0) and np.all(b1):
                     matching = True
+            p_lo = p.min(axis=0)
+            p_hi = p.max(axis=0)
+            spans_bbox = not (
+                np.any(p_lo > lo[axes] + axial_tol)
+                or np.any(p_hi < hi[axes] - axial_tol)
+            )
+            protrusion_ok = matching and spans_bbox
+            if not all_contained:
+                # Allow localized additive interior protrusions (e.g., ribs
+                # inside an extruded bracket) only when both end caps match,
+                # every protruding vertex lies strictly in the axial interior,
+                # and the cap outline spans the component's 2D bounding box
+                # (excluding stepped solids, bossed plates, and outer flanges).
+                if not protrusion_ok:
+                    continue
+                out_v = V[~contained]
+                z_out = out_v[:, axis]
+                if (np.any(z_out <= lo[axis] + tol)
+                        or np.any(z_out >= hi[axis] - tol)):
+                    continue
             area = _poly_area_2d(p)
-            candidates.append((int(matching), area, axis, p, bake_patches))
+            candidates.append(
+                (int(all_contained), int(matching), area, axis, p,
+                 bake_patches, not protrusion_ok))
             break
     if not candidates:
         return base, None, set()
-    candidates.sort(key=lambda c: (-c[0], -c[1]))
+    candidates.sort(key=lambda c: (-c[0], -c[1], -c[2]))
     source_vol = abs(float(np.einsum(
         "ij,ij->i", T[:, 0] - lo,
         np.cross(T[:, 1] - lo, T[:, 2] - lo)).sum()) / 6.0)
     base_vol = float(base.Volume())
-    for _, _, axis, p, bake_patches in candidates:
+    PROTRUSION_MAX_VOL_FRAC = 0.20
+
+    def _vol_ok(vol, strict):
+        if vol >= base_vol - max(1e-6, 1e-6 * base_vol):
+            return False
+        if strict:
+            return vol >= source_vol - max(0.01, 0.002 * source_vol)
+        return (vol >= (1.0 - PROTRUSION_MAX_VOL_FRAC) * source_vol
+                and abs(vol - source_vol) < abs(base_vol - source_vol))
+
+    for _, _, _, axis, p, bake_patches, strict in candidates:
         try:
             baked_ids = set()
             cand = None
@@ -2992,8 +3023,7 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                 if cand is not None:
                     vol = float(cand.Volume())
                     if (not cand.isValid() or check_manifold(cand) != 0
-                            or vol >= base_vol - max(1e-6, 1e-6 * base_vol)
-                            or vol < source_vol - max(0.01, 0.002 * source_vol)):
+                            or not _vol_ok(vol, strict)):
                         cand = None
                         baked_ids = set()
             if cand is None:
@@ -3005,8 +3035,7 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                 cand = solids[0]
                 vol = float(cand.Volume())
                 if (not cand.isValid() or check_manifold(cand) != 0
-                        or vol >= base_vol - max(1e-6, 1e-6 * base_vol)
-                        or vol < source_vol - max(0.01, 0.002 * source_vol)):
+                        or not _vol_ok(vol, strict)):
                     continue
             return cand, axis, baked_ids
         except Exception as exc:
