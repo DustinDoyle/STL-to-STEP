@@ -1518,5 +1518,1950 @@
     }
    }
   }
+ },
+ "synthetic_revolved": {
+  "generator": "make_synthetic_revolved.py",
+  "shapes": {
+   "tiered_solid": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "tiered_solid",
+     "description": "Axis-aligned tiered solid without holes; subtractive retry.",
+     "category": "axis_aligned",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       20.0,
+       0.0
+      ],
+      [
+       20.0,
+       12.0
+      ],
+      [
+       "arc",
+       [
+        18.535533905932738,
+        15.535533905932738
+       ],
+       [
+        15.0,
+        17.0
+       ]
+      ],
+      [
+       15.0,
+       30.0
+      ],
+      [
+       12.0,
+       33.0
+      ],
+      [
+       0.0,
+       33.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/tiered_solid.step",
+    "expected_volume": 31640.179564093873,
+    "measured_volume": 31640.179564093985,
+    "rel_vol_error": 3.564371143703175e-15,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CONE": 1,
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "faces": 6,
+    "edges": 9,
+    "verts": 5,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "tiered_through_bore": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "tiered_through_bore",
+     "description": "Tiered solid with a coaxial through-bore.",
+     "category": "coaxial_bore",
+     "profile_rz": [
+      [
+       5.0,
+       0.0
+      ],
+      [
+       20.0,
+       0.0
+      ],
+      [
+       20.0,
+       12.0
+      ],
+      [
+       "arc",
+       [
+        18.535533905932738,
+        15.535533905932738
+       ],
+       [
+        15.0,
+        17.0
+       ]
+      ],
+      [
+       15.0,
+       30.0
+      ],
+      [
+       12.0,
+       33.0
+      ],
+      [
+       5.0,
+       33.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/tiered_through_bore.step",
+    "expected_volume": 29048.36562488229,
+    "measured_volume": 29048.365624882343,
+    "rel_vol_error": 1.7533414429229308e-15,
+    "expected_euler": 0,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CONE": 1,
+     "CYLINDER": 3,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "faces": 7,
+    "edges": 12,
+    "verts": 7,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "tiered_blind_bore": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "tiered_blind_bore",
+     "description": "Tiered solid with a coaxial flat-bottomed blind bore.",
+     "category": "coaxial_bore",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       20.0,
+       0.0
+      ],
+      [
+       20.0,
+       12.0
+      ],
+      [
+       "arc",
+       [
+        18.535533905932738,
+        15.535533905932738
+       ],
+       [
+        15.0,
+        17.0
+       ]
+      ],
+      [
+       15.0,
+       30.0
+      ],
+      [
+       12.0,
+       33.0
+      ],
+      [
+       5.0,
+       33.0
+      ],
+      [
+       5.0,
+       10.0
+      ],
+      [
+       0.0,
+       10.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/tiered_blind_bore.step",
+    "expected_volume": 29833.763788279746,
+    "measured_volume": 29833.763788279804,
+    "rel_vol_error": 1.9510666279503897e-15,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CONE": 1,
+     "CYLINDER": 3,
+     "PLANE": 3,
+     "TORUS": 1
+    },
+    "faces": 8,
+    "edges": 12,
+    "verts": 7,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "tiered_stepped_bore": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "tiered_stepped_bore",
+     "description": "Tiered solid with a coaxial stepped bore.",
+     "category": "coaxial_bore",
+     "profile_rz": [
+      [
+       4.0,
+       0.0
+      ],
+      [
+       20.0,
+       0.0
+      ],
+      [
+       20.0,
+       12.0
+      ],
+      [
+       "arc",
+       [
+        18.535533905932738,
+        15.535533905932738
+       ],
+       [
+        15.0,
+        17.0
+       ]
+      ],
+      [
+       15.0,
+       30.0
+      ],
+      [
+       12.0,
+       33.0
+      ],
+      [
+       8.0,
+       33.0
+      ],
+      [
+       8.0,
+       25.0
+      ],
+      [
+       4.0,
+       25.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/tiered_stepped_bore.step",
+    "expected_volume": 28775.047064019986,
+    "measured_volume": 28775.04706401996,
+    "rel_vol_error": 8.849977410283448e-16,
+    "expected_euler": 0,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CONE": 1,
+     "CYLINDER": 4,
+     "PLANE": 3,
+     "TORUS": 1
+    },
+    "faces": 9,
+    "edges": 15,
+    "verts": 9,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "cylinder_through_bore": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "cylinder_through_bore",
+     "description": "Single cylinder with a toroidal rim and a coaxial through-bore.",
+     "category": "coaxial_bore",
+     "profile_rz": [
+      [
+       5.0,
+       0.0
+      ],
+      [
+       20.0,
+       0.0
+      ],
+      [
+       20.0,
+       20.0
+      ],
+      [
+       "arc",
+       [
+        18.535533905932738,
+        23.535533905932738
+       ],
+       [
+        15.0,
+        25.0
+       ]
+      ],
+      [
+       5.0,
+       25.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/cylinder_through_bore.step",
+    "expected_volume": 28815.887768516644,
+    "measured_volume": 28815.887768516244,
+    "rel_vol_error": 1.388739684145044e-14,
+    "expected_euler": 0,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "faces": 5,
+    "edges": 8,
+    "verts": 5,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "tiered_solid_rotated": {
+    "params": {
+     "units": "mm",
+     "axis": [
+      0.45906820570201234,
+      -0.059176081455916074,
+      0.8864279857366066
+     ],
+     "type": "tiered_solid_rotated",
+     "description": "Arbitrarily rotated and translated tiered solid.",
+     "category": "rotated",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       20.0,
+       0.0
+      ],
+      [
+       20.0,
+       12.0
+      ],
+      [
+       "arc",
+       [
+        18.535533905932738,
+        15.535533905932738
+       ],
+       [
+        15.0,
+        17.0
+       ]
+      ],
+      [
+       15.0,
+       30.0
+      ],
+      [
+       12.0,
+       33.0
+      ],
+      [
+       0.0,
+       33.0
+      ]
+     ],
+     "rotation_axis": [
+      1,
+      2,
+      3
+     ],
+     "rotation_deg": 47,
+     "translation": [
+      13,
+      -7,
+      21
+     ],
+     "transform": [
+      [
+       0.7047127629151771,
+       -0.5409586900106071,
+       0.45906820570201234,
+       13.0
+      ],
+      [
+       0.6318163014213218,
+       0.7728559714732132,
+       -0.059176081455916074,
+       -7.0
+      ],
+      [
+       -0.3227817885859403,
+       0.33174891568806025,
+       0.8864279857366066,
+       21.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/tiered_solid_rotated.step",
+    "expected_volume": 31640.179564093873,
+    "measured_volume": 31640.17956409352,
+    "rel_vol_error": 1.1153032288361547e-14,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CONE": 1,
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "faces": 6,
+    "edges": 9,
+    "verts": 5,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "tiered_through_bore_rotated": {
+    "params": {
+     "units": "mm",
+     "axis": [
+      0.45906820570201234,
+      -0.059176081455916074,
+      0.8864279857366066
+     ],
+     "type": "tiered_through_bore_rotated",
+     "description": "Arbitrarily rotated and translated tiered through-bore.",
+     "category": "rotated",
+     "profile_rz": [
+      [
+       5.0,
+       0.0
+      ],
+      [
+       20.0,
+       0.0
+      ],
+      [
+       20.0,
+       12.0
+      ],
+      [
+       "arc",
+       [
+        18.535533905932738,
+        15.535533905932738
+       ],
+       [
+        15.0,
+        17.0
+       ]
+      ],
+      [
+       15.0,
+       30.0
+      ],
+      [
+       12.0,
+       33.0
+      ],
+      [
+       5.0,
+       33.0
+      ]
+     ],
+     "rotation_axis": [
+      1,
+      2,
+      3
+     ],
+     "rotation_deg": 47,
+     "translation": [
+      13,
+      -7,
+      21
+     ],
+     "transform": [
+      [
+       0.7047127629151771,
+       -0.5409586900106071,
+       0.45906820570201234,
+       13.0
+      ],
+      [
+       0.6318163014213218,
+       0.7728559714732132,
+       -0.059176081455916074,
+       -7.0
+      ],
+      [
+       -0.3227817885859403,
+       0.33174891568806025,
+       0.8864279857366066,
+       21.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/tiered_through_bore_rotated.step",
+    "expected_volume": 29048.36562488229,
+    "measured_volume": 29048.365624881906,
+    "rel_vol_error": 1.3275299496416477e-14,
+    "expected_euler": 0,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CONE": 1,
+     "CYLINDER": 3,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "faces": 7,
+    "edges": 12,
+    "verts": 7,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "cone_torus": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "cone_torus",
+     "description": "Two cones joined by a toroidal arc, without an outer cylinder.",
+     "category": "cylinder_free",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       10.0,
+       0.0
+      ],
+      [
+       18.0,
+       10.0
+      ],
+      [
+       "arc",
+       [
+        18.0,
+        16.0
+       ],
+       [
+        12.0,
+        20.0
+       ]
+      ],
+      [
+       5.0,
+       28.0
+      ],
+      [
+       0.0,
+       28.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/cone_torus.step",
+    "expected_volume": 17995.00057556129,
+    "measured_volume": 17995.000575561102,
+    "rel_vol_error": 1.0512636394448597e-14,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CONE": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "faces": 5,
+    "edges": 7,
+    "verts": 4,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "cone_torus_rotated": {
+    "params": {
+     "units": "mm",
+     "axis": [
+      0.45906820570201234,
+      -0.059176081455916074,
+      0.8864279857366066
+     ],
+     "type": "cone_torus_rotated",
+     "description": "Rotated and translated cone-torus profile without a cylinder.",
+     "category": "cylinder_free",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       10.0,
+       0.0
+      ],
+      [
+       18.0,
+       10.0
+      ],
+      [
+       "arc",
+       [
+        18.0,
+        16.0
+       ],
+       [
+        12.0,
+        20.0
+       ]
+      ],
+      [
+       5.0,
+       28.0
+      ],
+      [
+       0.0,
+       28.0
+      ]
+     ],
+     "rotation_axis": [
+      1,
+      2,
+      3
+     ],
+     "rotation_deg": 47,
+     "translation": [
+      13,
+      -7,
+      21
+     ],
+     "transform": [
+      [
+       0.7047127629151771,
+       -0.5409586900106071,
+       0.45906820570201234,
+       13.0
+      ],
+      [
+       0.6318163014213218,
+       0.7728559714732132,
+       -0.059176081455916074,
+       -7.0
+      ],
+      [
+       -0.3227817885859403,
+       0.33174891568806025,
+       0.8864279857366066,
+       21.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/cone_torus_rotated.step",
+    "expected_volume": 17995.00057556129,
+    "measured_volume": 17995.000575560534,
+    "rel_vol_error": 4.205054557779439e-14,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CONE": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "faces": 5,
+    "edges": 7,
+    "verts": 4,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "hemisphere": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "hemisphere",
+     "description": "Hemisphere of radius 12 with a planar base.",
+     "category": "cylinder_free"
+    },
+    "step_file": "fixtures/synthetic_revolved/hemisphere.step",
+    "expected_volume": 3619.114736935442,
+    "measured_volume": 3619.1147369370183,
+    "rel_vol_error": 4.3550824793886607e-13,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "faces": 2,
+    "edges": 2,
+    "verts": 2,
+    "valid": true,
+    "edges_with_incidence_ne_2": 1,
+    "ok": true
+   },
+   "spherical_cap": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "spherical_cap",
+     "description": "Spherical cap of height 6 cut from a sphere of radius 10.",
+     "category": "cylinder_free",
+     "profile_rz": [
+      [
+       0.0,
+       4.0
+      ],
+      [
+       9.16515138991168,
+       4.0
+      ],
+      [
+       "arc",
+       [
+        5.47722557505166,
+        8.366600265340756
+       ],
+       [
+        0.0,
+        10.0
+       ]
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/spherical_cap.step",
+    "expected_volume": 904.7786842338596,
+    "measured_volume": 904.7786842345571,
+    "rel_vol_error": 7.708722161295286e-13,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "faces": 2,
+    "edges": 2,
+    "verts": 2,
+    "valid": true,
+    "edges_with_incidence_ne_2": 1,
+    "ok": true
+   },
+   "hollow_sphere": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "hollow_sphere",
+     "description": "Sphere of radius 12 with a closed concentric spherical cavity.",
+     "category": "cavity"
+    },
+    "step_file": "fixtures/synthetic_revolved/hollow_sphere.step",
+    "expected_volume": 5801.4744336291515,
+    "measured_volume": 5801.4744336291515,
+    "rel_vol_error": 0.0,
+    "expected_euler": 4,
+    "solids": 1,
+    "shells": 2,
+    "surface_types": {
+     "SPHERE": 2
+    },
+    "faces": 2,
+    "edges": 2,
+    "verts": 4,
+    "valid": true,
+    "edges_with_incidence_ne_2": 4,
+    "ok": true
+   },
+   "cylinder_cylindrical_cavity": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "cylinder_cylindrical_cavity",
+     "description": "Cylinder enclosing a closed cylindrical cavity.",
+     "category": "cavity"
+    },
+    "step_file": "fixtures/synthetic_revolved/cylinder_cylindrical_cavity.step",
+    "expected_volume": 20106.192982974673,
+    "measured_volume": 20106.192982975033,
+    "rel_vol_error": 1.791288396600253e-14,
+    "expected_euler": 4,
+    "solids": 1,
+    "shells": 2,
+    "surface_types": {
+     "CYLINDER": 2,
+     "PLANE": 4
+    },
+    "faces": 6,
+    "edges": 6,
+    "verts": 4,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "tiered_spherical_cavity": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "tiered_spherical_cavity",
+     "description": "Tiered solid enclosing a closed spherical cavity.",
+     "category": "cavity"
+    },
+    "step_file": "fixtures/synthetic_revolved/tiered_spherical_cavity.step",
+    "expected_volume": 15335.160939722979,
+    "measured_volume": 15335.16093972132,
+    "rel_vol_error": 1.0817743240872622e-13,
+    "expected_euler": 4,
+    "solids": 1,
+    "shells": 2,
+    "surface_types": {
+     "CONE": 1,
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "SPHERE": 1
+    },
+    "faces": 6,
+    "edges": 8,
+    "verts": 6,
+    "valid": true,
+    "edges_with_incidence_ne_2": 2,
+    "ok": true
+   },
+   "nested_cone_torus_ring": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "nested_cone_torus_ring",
+     "description": "Two separate coaxial bodies: a cone-torus core inside a conical ring.",
+     "category": "multi_loop"
+    },
+    "step_file": "fixtures/synthetic_revolved/nested_cone_torus_ring.step",
+    "expected_volume": 52125.26316416082,
+    "measured_volume": 52125.26316415082,
+    "rel_vol_error": 1.9179118061051185e-13,
+    "expected_euler": 2,
+    "solids": 2,
+    "shells": 2,
+    "surface_types": {
+     "CONE": 4,
+     "CYLINDER": 1,
+     "PLANE": 4,
+     "TORUS": 1
+    },
+    "faces": 10,
+    "edges": 15,
+    "verts": 9,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "cylinder_dome": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "cylinder_dome",
+     "description": "Cylinder with a tangent hemispherical dome.",
+     "category": "spherical_segment",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       12.0,
+       0.0
+      ],
+      [
+       12.0,
+       20.0
+      ],
+      [
+       "arc",
+       [
+        8.485281374238571,
+        28.485281374238568
+       ],
+       [
+        0.0,
+        32.0
+       ]
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/cylinder_dome.step",
+    "expected_volume": 12666.901579274054,
+    "measured_volume": 12666.901579273823,
+    "rel_vol_error": 1.823742395127721e-14,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CYLINDER": 1,
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "faces": 3,
+    "edges": 4,
+    "verts": 3,
+    "valid": true,
+    "edges_with_incidence_ne_2": 1,
+    "ok": true
+   },
+   "cylinder_dome_rotated": {
+    "params": {
+     "units": "mm",
+     "axis": [
+      0.45906820570201234,
+      -0.059176081455916074,
+      0.8864279857366066
+     ],
+     "type": "cylinder_dome_rotated",
+     "description": "Rotated cylinder with a tangent hemispherical dome.",
+     "category": "spherical_segment",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       12.0,
+       0.0
+      ],
+      [
+       12.0,
+       20.0
+      ],
+      [
+       "arc",
+       [
+        8.485281374238571,
+        28.485281374238568
+       ],
+       [
+        0.0,
+        32.0
+       ]
+      ]
+     ],
+     "rotation_axis": [
+      1,
+      2,
+      3
+     ],
+     "rotation_deg": 47,
+     "translation": [
+      13,
+      -7,
+      21
+     ],
+     "transform": [
+      [
+       0.7047127629151771,
+       -0.5409586900106071,
+       0.45906820570201234,
+       13.0
+      ],
+      [
+       0.6318163014213218,
+       0.7728559714732132,
+       -0.059176081455916074,
+       -7.0
+      ],
+      [
+       -0.3227817885859403,
+       0.33174891568806025,
+       0.8864279857366066,
+       21.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/cylinder_dome_rotated.step",
+    "expected_volume": 12666.901579274054,
+    "measured_volume": 12666.901579273715,
+    "rel_vol_error": 2.6709927991634342e-14,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CYLINDER": 1,
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "faces": 3,
+    "edges": 4,
+    "verts": 3,
+    "valid": true,
+    "edges_with_incidence_ne_2": 1,
+    "ok": true
+   },
+   "capsule_rotated": {
+    "params": {
+     "units": "mm",
+     "axis": [
+      -0.3397126263771106,
+      -0.4484828232921375,
+      0.8267154823104979
+     ],
+     "type": "capsule_rotated",
+     "description": "Rotated capsule: a cylinder with two tangent hemispherical domes.",
+     "category": "spherical_segment",
+     "profile_rz": [
+      [
+       0.0,
+       -12.0
+      ],
+      [
+       "arc",
+       [
+        8.48528137423857,
+        -8.48528137423857
+       ],
+       [
+        12.0,
+        0.0
+       ]
+      ],
+      [
+       12.0,
+       20.0
+      ],
+      [
+       "arc",
+       [
+        8.48528137423857,
+        28.485281374238568
+       ],
+       [
+        0.0,
+        32.0
+       ]
+      ]
+     ],
+     "rotation_axis": [
+      0.3,
+      -1,
+      2
+     ],
+     "rotation_deg": 79,
+     "translation": [
+      13,
+      -7,
+      21
+     ],
+     "transform": [
+      [
+       0.20511689133255886,
+       -0.9178901853544535,
+       -0.3397126263771106,
+       13.0
+      ],
+      [
+       0.8225042123143605,
+       0.34978561711003314,
+       -0.4484828232921375,
+       -7.0
+      ],
+      [
+       0.5304845724572964,
+       -0.1874236636418154,
+       0.8267154823104979,
+       21.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/capsule_rotated.step",
+    "expected_volume": 16286.016316209498,
+    "measured_volume": 16286.016316208015,
+    "rel_vol_error": 9.102756224150174e-14,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CYLINDER": 1,
+     "SPHERE": 2
+    },
+    "faces": 3,
+    "edges": 5,
+    "verts": 4,
+    "valid": true,
+    "edges_with_incidence_ne_2": 2,
+    "ok": true
+   },
+   "stepped_dome_rotated": {
+    "params": {
+     "units": "mm",
+     "axis": [
+      0.45906820570201234,
+      -0.059176081455916074,
+      0.8864279857366066
+     ],
+     "type": "stepped_dome_rotated",
+     "description": "Rotated stepped cylinder with a tangent hemispherical dome.",
+     "category": "spherical_segment",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       14.0,
+       0.0
+      ],
+      [
+       14.0,
+       5.0
+      ],
+      [
+       12.0,
+       5.0
+      ],
+      [
+       12.0,
+       20.0
+      ],
+      [
+       "arc",
+       [
+        8.48528137423857,
+        28.485281374238568
+       ],
+       [
+        0.0,
+        32.0
+       ]
+      ]
+     ],
+     "rotation_axis": [
+      1,
+      2,
+      3
+     ],
+     "rotation_deg": 47,
+     "translation": [
+      13,
+      -7,
+      21
+     ],
+     "transform": [
+      [
+       0.7047127629151771,
+       -0.5409586900106071,
+       0.45906820570201234,
+       13.0
+      ],
+      [
+       0.6318163014213218,
+       0.7728559714732132,
+       -0.059176081455916074,
+       -7.0
+      ],
+      [
+       -0.3227817885859403,
+       0.33174891568806025,
+       0.8864279857366066,
+       21.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/stepped_dome_rotated.step",
+    "expected_volume": 13483.715669207399,
+    "measured_volume": 13483.715669207271,
+    "rel_vol_error": 9.443187721541048e-15,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "SPHERE": 1
+    },
+    "faces": 5,
+    "edges": 7,
+    "verts": 5,
+    "valid": true,
+    "edges_with_incidence_ne_2": 1,
+    "ok": true
+   },
+   "cylinder_spherical_zone": {
+    "params": {
+     "units": "mm",
+     "axis": "Z",
+     "type": "cylinder_spherical_zone",
+     "description": "Spherical zone between two cylinders.",
+     "category": "spherical_segment",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       9.192533317427737,
+       0.0
+      ],
+      [
+       9.192533317427737,
+       12.286548683761529
+      ],
+      [
+       "arc",
+       [
+        12.0,
+        20.0
+       ],
+       [
+        9.192533317427737,
+        27.71345131623847
+       ]
+      ],
+      [
+       9.192533317427737,
+       36.0
+      ],
+      [
+       0.0,
+       36.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/cylinder_spherical_zone.step",
+    "expected_volume": 11479.387201192309,
+    "measured_volume": 11479.387201193562,
+    "rel_vol_error": 1.0917688175139894e-13,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "SPHERE": 1
+    },
+    "faces": 5,
+    "edges": 7,
+    "verts": 4,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   },
+   "cone_spherical_cap_rotated": {
+    "params": {
+     "units": "mm",
+     "axis": [
+      0.45906820570201234,
+      -0.059176081455916074,
+      0.8864279857366066
+     ],
+     "type": "cone_spherical_cap_rotated",
+     "description": "Rotated cone topped by a spherical cap.",
+     "category": "spherical_segment",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       16.0,
+       0.0
+      ],
+      [
+       10.392304845413264,
+       26.0
+      ],
+      [
+       "arc",
+       [
+        6.000000000000002,
+        30.392304845413264
+       ],
+       [
+        0.0,
+        32.0
+       ]
+      ]
+     ],
+     "rotation_axis": [
+      1,
+      2,
+      3
+     ],
+     "rotation_deg": 47,
+     "translation": [
+      13,
+      -7,
+      21
+     ],
+     "transform": [
+      [
+       0.7047127629151771,
+       -0.5409586900106071,
+       0.45906820570201234,
+       13.0
+      ],
+      [
+       0.6318163014213218,
+       0.7728559714732132,
+       -0.059176081455916074,
+       -7.0
+      ],
+      [
+       -0.3227817885859403,
+       0.33174891568806025,
+       0.8864279857366066,
+       21.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/cone_spherical_cap_rotated.step",
+    "expected_volume": 15568.894192945534,
+    "measured_volume": 15568.894192935853,
+    "rel_vol_error": 6.217950668620691e-13,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CONE": 1,
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "faces": 3,
+    "edges": 4,
+    "verts": 3,
+    "valid": true,
+    "edges_with_incidence_ne_2": 1,
+    "ok": true
+   },
+   "torus_fillet_spherical_dome_rotated": {
+    "params": {
+     "units": "mm",
+     "axis": [
+      0.45906820570201234,
+      -0.059176081455916074,
+      0.8864279857366066
+     ],
+     "type": "torus_fillet_spherical_dome_rotated",
+     "description": "Rotated multi-feature solid with a toroidal fillet and a spherical dome.",
+     "category": "spherical_segment",
+     "profile_rz": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       12.0,
+       0.0
+      ],
+      [
+       12.0,
+       3.0
+      ],
+      [
+       "arc",
+       [
+        12.585786437626904,
+        4.414213562373095
+       ],
+       [
+        14.0,
+        5.0
+       ]
+      ],
+      [
+       14.0,
+       18.0
+      ],
+      [
+       12.0,
+       18.0
+      ],
+      [
+       12.0,
+       20.0
+      ],
+      [
+       "arc",
+       [
+        8.485281374238571,
+        28.485281374238568
+       ],
+       [
+        0.0,
+        32.0
+       ]
+      ]
+     ],
+     "rotation_axis": [
+      1,
+      2,
+      3
+     ],
+     "rotation_deg": 47,
+     "translation": [
+      13,
+      -7,
+      21
+     ],
+     "transform": [
+      [
+       0.7047127629151771,
+       -0.5409586900106071,
+       0.45906820570201234,
+       13.0
+      ],
+      [
+       0.6318163014213218,
+       0.7728559714732132,
+       -0.059176081455916074,
+       -7.0
+      ],
+      [
+       -0.3227817885859403,
+       0.33174891568806025,
+       0.8864279857366066,
+       21.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/torus_fillet_spherical_dome_rotated.step",
+    "expected_volume": 14857.750086662736,
+    "measured_volume": 14857.7500866624,
+    "rel_vol_error": 2.264899043887264e-14,
+    "expected_euler": 2,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CYLINDER": 3,
+     "PLANE": 2,
+     "SPHERE": 1,
+     "TORUS": 1
+    },
+    "faces": 7,
+    "edges": 11,
+    "verts": 7,
+    "valid": true,
+    "edges_with_incidence_ne_2": 1,
+    "ok": true
+   },
+   "cylinder_dome_through_bore_rotated": {
+    "params": {
+     "units": "mm",
+     "axis": [
+      0.45906820570201234,
+      -0.059176081455916074,
+      0.8864279857366066
+     ],
+     "type": "cylinder_dome_through_bore_rotated",
+     "description": "Rotated cylinder and spherical dome with a coaxial through-bore.",
+     "category": "spherical_segment",
+     "profile_rz": [
+      [
+       3.0,
+       0.0
+      ],
+      [
+       12.0,
+       0.0
+      ],
+      [
+       12.0,
+       20.0
+      ],
+      [
+       "arc",
+       [
+        6.000000000000002,
+        30.392304845413264
+       ],
+       [
+        3.0,
+        31.618950038622252
+       ]
+      ]
+     ],
+     "rotation_axis": [
+      1,
+      2,
+      3
+     ],
+     "rotation_deg": 47,
+     "translation": [
+      13,
+      -7,
+      21
+     ],
+     "transform": [
+      [
+       0.7047127629151771,
+       -0.5409586900106071,
+       0.45906820570201234,
+       13.0
+      ],
+      [
+       0.6318163014213218,
+       0.7728559714732132,
+       -0.059176081455916074,
+       -7.0
+      ],
+      [
+       -0.3227817885859403,
+       0.33174891568806025,
+       0.8864279857366066,
+       21.0
+      ],
+      [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "step_file": "fixtures/synthetic_revolved/cylinder_dome_through_bore_rotated.step",
+    "expected_volume": 11767.48089223107,
+    "measured_volume": 11767.480892230913,
+    "rel_vol_error": 1.3293676882723583e-14,
+    "expected_euler": 0,
+    "solids": 1,
+    "shells": 1,
+    "surface_types": {
+     "CYLINDER": 2,
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "faces": 4,
+    "edges": 7,
+    "verts": 4,
+    "valid": true,
+    "edges_with_incidence_ne_2": 0,
+    "ok": true
+   }
+  },
+  "stl_exports": {
+   "tiered_solid": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/tiered_solid__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 4280,
+     "vertices": 2142,
+     "volume": 31606.994826719427,
+     "rel_vol_error": 0.0010488163414883007,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "tiered_through_bore": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/tiered_through_bore__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 4620,
+     "vertices": 2310,
+     "volume": 29017.597055733404,
+     "rel_vol_error": 0.0010592185992912447,
+     "watertight": true,
+     "euler": 0
+    }
+   },
+   "tiered_blind_bore": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/tiered_blind_bore__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 4616,
+     "vertices": 2310,
+     "volume": 29802.263046941258,
+     "rel_vol_error": 0.0010558755362561202,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "tiered_stepped_bore": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/tiered_stepped_bore__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 4956,
+     "vertices": 2478,
+     "volume": 28744.533349333753,
+     "rel_vol_error": 0.0010604227551164144,
+     "watertight": true,
+     "euler": 0
+    }
+   },
+   "cylinder_through_bore": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/cylinder_through_bore__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 4200,
+     "vertices": 2100,
+     "volume": 28786.93543170662,
+     "rel_vol_error": 0.0010047352017263195,
+     "watertight": true,
+     "euler": 0
+    }
+   },
+   "tiered_solid_rotated": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/tiered_solid_rotated__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 4280,
+     "vertices": 2142,
+     "volume": 31606.99512558646,
+     "rel_vol_error": 0.0010488068956811343,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "tiered_through_bore_rotated": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/tiered_through_bore_rotated__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 4620,
+     "vertices": 2310,
+     "volume": 29017.597256951438,
+     "rel_vol_error": 0.0010592116722910648,
+     "watertight": true,
+     "euler": 0
+    }
+   },
+   "cone_torus": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/cone_torus__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 5540,
+     "vertices": 2772,
+     "volume": 17958.70424908918,
+     "rel_vol_error": 0.0020170228013998807,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "cone_torus_rotated": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/cone_torus_rotated__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 5540,
+     "vertices": 2772,
+     "volume": 17958.704118026337,
+     "rel_vol_error": 0.002017030084691848,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "hemisphere": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/hemisphere__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 1872,
+     "vertices": 938,
+     "volume": 3604.4766998316704,
+     "rel_vol_error": 0.00404464576775666,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "spherical_cap": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/spherical_cap__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 1506,
+     "vertices": 755,
+     "volume": 900.6828703216237,
+     "rel_vol_error": 0.004526868264700727,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "hollow_sphere": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/hollow_sphere__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 7068,
+     "vertices": 3538,
+     "volume": 5777.35402883367,
+     "rel_vol_error": 0.004157633558749117,
+     "watertight": true,
+     "euler": 4
+    }
+   },
+   "cylinder_cylindrical_cavity": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/cylinder_cylindrical_cavity__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 664,
+     "vertices": 336,
+     "volume": 20087.44925739418,
+     "rel_vol_error": 0.0009322364306542758,
+     "watertight": true,
+     "euler": 4
+    }
+   },
+   "tiered_spherical_cavity": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/tiered_spherical_cavity__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 4370,
+     "vertices": 2189,
+     "volume": 15315.618841239133,
+     "rel_vol_error": 0.00127433279381016,
+     "watertight": true,
+     "euler": 4
+    }
+   },
+   "nested_cone_torus_ring": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/nested_cone_torus_ring__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 6716,
+     "vertices": 3360,
+     "volume": 51925.87064735017,
+     "rel_vol_error": 0.0038252567892594833,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "cylinder_dome": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/cylinder_dome__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 2040,
+     "vertices": 1022,
+     "volume": 12643.828913563879,
+     "rel_vol_error": 0.001821492459365686,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "cylinder_dome_rotated": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/cylinder_dome_rotated__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 2040,
+     "vertices": 1022,
+     "volume": 12643.828730100036,
+     "rel_vol_error": 0.001821506943084633,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "capsule_rotated": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/capsule_rotated__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 3748,
+     "vertices": 1876,
+     "volume": 16248.296155180366,
+     "rel_vol_error": 0.0023161072847255643,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "stepped_dome_rotated": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/stepped_dome_rotated__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 2376,
+     "vertices": 1190,
+     "volume": 13459.881395753064,
+     "rel_vol_error": 0.0017676339400099397,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "cylinder_spherical_zone": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/cylinder_spherical_zone__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 2252,
+     "vertices": 1128,
+     "volume": 11454.725546572083,
+     "rel_vol_error": 0.0021483424322218466,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "cone_spherical_cap_rotated": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/cone_spherical_cap_rotated__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 1852,
+     "vertices": 928,
+     "volume": 15517.85981942944,
+     "rel_vol_error": 0.003277970348030081,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "torus_fillet_spherical_dome_rotated": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/torus_fillet_spherical_dome_rotated__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 6072,
+     "vertices": 3038,
+     "volume": 14832.868826890592,
+     "rel_vol_error": 0.0016746317327331686,
+     "watertight": true,
+     "euler": 2
+    }
+   },
+   "cylinder_dome_through_bore_rotated": {
+    "medium": {
+     "tolerance": 0.03,
+     "angular_tolerance": 0.15,
+     "file": "fixtures/synthetic_revolved/cylinder_dome_through_bore_rotated__medium.stl",
+     "format": "binary",
+     "subdivisions": 0,
+     "triangles": 2134,
+     "vertices": 1067,
+     "volume": 11746.150538187414,
+     "rel_vol_error": 0.0018126525327725692,
+     "watertight": true,
+     "euler": 0
+    }
+   }
+  }
  }
 }
