@@ -119,3 +119,56 @@ def test_revolved_failure_only_fallback_recovers_funnel_cake_hard(tmp_path):
     assert 362000.0 < solid.Volume() < 375000.0
     bb = solid.BoundingBox()
     assert abs(bb.xmax - 50.0) < 0.1 and abs(bb.zmax - 100.0) < 0.1
+
+
+def test_hinge_recovers_transverse_y_hole_on_funnel_cake_hard(tmp_path):
+    hard = os.path.join(STL_DIR, "Funnel_Cake_Hard_Difficulty.stl")
+    out_json = str(tmp_path / "hard_hinge_y.json")
+    with contextlib.redirect_stdout(io.StringIO()):
+        hinge.main(hard, json_out=out_json, min_fam=20)
+    with open(out_json) as fh:
+        patches = json.load(fh)["patches"]
+
+    y_holes = [
+        p for p in patches
+        if abs(p["axis"][1]) > 0.99
+        and abs(p["radius"] - 2.5) < 0.05
+        and abs(p["point"][2] - 62.5) < 0.1
+    ]
+    assert len(y_holes) >= 1
+    yh = max(y_holes, key=lambda p: len(p["face_ids"]))
+    assert len(yh["face_ids"]) == 508
+    assert yh["full_circle"] is True
+    assert yh["angle_span_deg"] >= 350.0
+
+
+def test_cone_fit_recovers_full_countersink_on_funnel_cake_hard():
+    hard = os.path.join(STL_DIR, "Funnel_Cake_Hard_Difficulty.stl")
+    cones = cone_fit.detect_cones(hard)
+    csinks = [
+        c for c in cones
+        if abs(c["axis"][2]) > 0.99
+        and abs(c["point"][0]) < 0.2
+        and abs(c["point"][1] + 45.0) < 0.2
+    ]
+    assert len(csinks) == 1
+    cs = csinks[0]
+    assert cs["angle_span_deg"] >= 340.0
+    assert abs(min(cs["radius_start"], cs["radius_end"]) - 2.5) < 0.05
+    assert abs(max(cs["radius_start"], cs["radius_end"]) - 3.5) < 0.05
+
+
+def test_funnel_cake_hard_e2e_exit_zero(tmp_path):
+    import subprocess
+
+    hard = os.path.join(STL_DIR, "Funnel_Cake_Hard_Difficulty.stl")
+    out_step = str(tmp_path / "funnel_cake_hard.step")
+    env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
+    proc = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "main.py"), hard, out_step],
+        capture_output=True, text=True, env=env, timeout=180,
+    )
+    assert proc.returncode == 0, proc.stdout[-1000:] + proc.stderr[-500:]
+    assert "Euler=-10 -> -10" in proc.stdout
+    assert "genus=6 -> 6" in proc.stdout
+    assert "fidelity: PASS" in proc.stdout

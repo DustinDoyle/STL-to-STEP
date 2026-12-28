@@ -307,6 +307,363 @@ def build_hole_tool(pt):
     return cq.Solid.makeCylinder(R, h, cq.Vector(*base), cq.Vector(*a), 360.0)
 
 
+def _dedup_hole_patches(holes):
+    """Collapse reversed-axis / duplicate hole patches representing the same bore."""
+    if len(holes) <= 1:
+        return list(holes)
+    order = sorted(
+        range(len(holes)),
+        key=lambda i: (len(holes[i].get("face_ids", ())),
+                       abs(float(holes[i]["axial_span"][1]) - float(holes[i]["axial_span"][0]))),
+        reverse=True,
+    )
+    kept = []
+    for idx in order:
+        pt = holes[idx]
+        a = unit(pt["axis"])
+        p0 = np.asarray(pt["point"], float)
+        R = float(pt["radius"])
+        t0, t1 = sorted(float(x) for x in pt["axial_span"])
+        dup = False
+        for k in kept:
+            ak = unit(k["axis"])
+            if abs(float(np.dot(a, ak))) < 0.999:
+                continue
+            Rk = float(k["radius"])
+            if abs(R - Rk) > max(1e-2, 0.01 * max(R, Rk)):
+                continue
+            pk = np.asarray(k["point"], float)
+            dp = p0 - pk
+            perp = dp - ak * float(np.dot(dp, ak))
+            if float(np.linalg.norm(perp)) > max(1e-2, 0.02 * max(R, Rk)):
+                continue
+            e_lo = p0 + a * t0
+            e_hi = p0 + a * t1
+            u0, u1 = sorted([float(np.dot(e_lo - pk, ak)), float(np.dot(e_hi - pk, ak))])
+            k0, k1 = sorted(float(x) for x in k["axial_span"])
+            ov = min(u1, k1) - max(u0, k0)
+            shorter = min(u1 - u0, k1 - k0)
+            if shorter <= 1e-6 or ov >= 0.5 * shorter:
+                dup = True
+                break
+        if not dup:
+            kept.append(pt)
+    return kept
+
+
+def _hole_end_is_open(p0, a, R, t_mid, d, T):
+    """Return True iff 9 axial rays (center + 8 at r=0.85*R) from t_mid along d
+    exit the mesh with zero triangle intersections.
+
+    Rejects blind bottoms (flat, conical, spherical) and counterbore steps down
+    to smaller concentric bores (whose annular floor blocks the 0.85*R ring).
+    """
+    e1, e2 = perp_basis(a)
+    origin_mid = p0 + a * t_mid
+    rel = T - origin_mid
+    s_tri = np.einsum("ijk,k->ij", rel, d)
+    ahead = np.max(s_tri, axis=1) > 1e-6
+    if not np.any(ahead):
+        return True
+    sub = T[ahead]
+    rel_sub = rel[ahead]
+    u_sub = np.einsum("ijk,k->ij", rel_sub, e1)
+    v_sub = np.einsum("ijk,k->ij", rel_sub, e2)
+    r_pad = 0.90 * R + 1e-5
+    in_box = ((np.max(u_sub, axis=1) >= -r_pad) & (np.min(u_sub, axis=1) <= r_pad) &
+              (np.max(v_sub, axis=1) >= -r_pad) & (np.min(v_sub, axis=1) <= r_pad))
+    if not np.any(in_box):
+        return True
+    cand = sub[in_box]
+    edge1 = cand[:, 1] - cand[:, 0]
+    edge2 = cand[:, 2] - cand[:, 0]
+    h = np.cross(d, edge2)
+    det = np.einsum("ij,ij->i", edge1, h)
+    valid_det = np.abs(det) > 1e-12
+    if not np.any(valid_det):
+        return True
+    cand = cand[valid_det]
+    edge1 = edge1[valid_det]
+    edge2 = edge2[valid_det]
+    h = h[valid_det]
+    inv_det = 1.0 / det[valid_det]
+
+    offsets = [np.zeros(3)] + [
+        0.85 * R * (np.cos(th) * e1 + np.sin(th) * e2)
+        for th in np.linspace(0.0, 2.0 * np.pi, 8, endpoint=False)
+    ]
+    for off in offsets:
+        orig = origin_mid + off
+        s = orig - cand[:, 0]
+        u = inv_det * np.einsum("ij,ij->i", s, h)
+        m = (u >= -1e-7) & (u <= 1.0 + 1e-7)
+        if not np.any(m):
+            continue
+        q = np.cross(s[m], edge1[m])
+        v = inv_det[m] * np.einsum("ij,j->i", q, d)
+        m2 = (v >= -1e-7) & (u[m] + v <= 1.0 + 1e-7)
+        if not np.any(m2):
+            continue
+        t_hit = inv_det[m][m2] * np.einsum("ij,ij->i", edge2[m][m2], q[m2])
+        if np.any(t_hit > 1e-6):
+            return False
+    return True
+
+
+def _has_coaxial_cone_at_end(p0, a, R, t_end, d, cones, faces):
+    """True if cones already includes a full-circle concave cone at this end."""
+    if not cones:
+        return False
+    p_end = p0 + a * t_end
+    for rec in cones:
+        span_deg = rec.get("angle_span_deg")
+        if span_deg is not None and float(span_deg) < 300.0:
+            continue
+        if faces is not None and classify_cone(rec, faces) != "concave":
+            continue
+        ac = unit(rec["axis"])
+        if abs(float(np.dot(a, ac))) < 0.999:
+            continue
+        pc = np.asarray(rec["point"], float)
+        dp = pc - p0
+        perp = dp - a * float(np.dot(dp, a))
+        if float(np.linalg.norm(perp)) > max(0.05, 0.1 * R):
+            continue
+        tc0, tc1 = (float(x) for x in rec["axial_span"])
+        s0 = float(np.dot((pc + ac * tc0) - p_end, d))
+        s1 = float(np.dot((pc + ac * tc1) - p_end, d))
+        s_lo, s_hi = min(s0, s1), max(s0, s1)
+        if s_hi > 0.05 and s_lo < max(0.5, 0.25 * R):
+            return True
+    return False
+
+
+def _fit_hole_mouth_flare(pt, p0, a, R, t_end, d, T, N, comp_fids):
+    """Detect an analytic fillet or chamfer mouth flare connected to an open hole end.
+
+    Returns ('fillet', rf, s_max), ('chamfer', slope_k, s_max), or None.
+    """
+    p_end = p0 + a * t_end
+    max_flare = min(2.5 * R, 12.0)
+    rel = T - p_end
+    s_all = np.einsum("ijk,k->ij", rel, d)
+    t_all = np.einsum("ijk,k->ij", T - p0, a)
+    radial_vec = (T - p0) - t_all[:, :, None] * a[None, None, :]
+    r_all = np.linalg.norm(radial_vec, axis=2)
+
+    near = ((np.max(s_all, axis=1) > -0.2) & (np.min(s_all, axis=1) < max_flare + 0.2) &
+            (np.min(r_all, axis=1) >= R - 0.15) & (np.max(r_all, axis=1) <= R + max_flare + 0.2))
+    local_idx = np.flatnonzero(near)
+    if len(local_idx) < 8:
+        return None
+
+    hole_global = set(int(f) for f in pt.get("face_ids", ()))
+    if comp_fids is None or not hole_global:
+        return None
+    comp_arr = np.asarray(comp_fids, dtype=np.int64)
+    v_to_f = defaultdict(list)
+    local_keys = []
+    seed_keys = set()
+    visited = set()
+    for pos, ti in enumerate(local_idx):
+        tri = T[ti]
+        keys = [tuple(np.round(tri[j], 4).tolist()) for j in range(3)]
+        local_keys.append(keys)
+        is_hole = int(comp_arr[ti]) in hole_global
+        if is_hole:
+            visited.add(pos)
+            for j, k in enumerate(keys):
+                if abs(float(s_all[ti, j])) < max(0.15, 0.05 * R):
+                    seed_keys.add(k)
+        else:
+            for k in keys:
+                v_to_f[k].append(pos)
+    if not seed_keys:
+        return None
+
+    flare_pos = set()
+    frontier = set(seed_keys)
+    for _ in range(30):
+        next_frontier = set()
+        for k in frontier:
+            for pos in v_to_f.get(k, ()):
+                if pos in visited:
+                    continue
+                ti = local_idx[pos]
+                if float(s_all[ti].max()) <= 0.01 or float(s_all[ti].min()) < -0.1:
+                    continue
+                if float(r_all[ti].min()) < R - 0.05 or float(r_all[ti].max()) > R + max_flare:
+                    continue
+                cm = T[ti].mean(axis=0) - p0
+                rad = cm - float(np.dot(cm, a)) * a
+                rn = float(np.linalg.norm(rad))
+                if rn < 1e-6:
+                    continue
+                rad /= rn
+                n = N[ti]
+                if float(np.dot(n, rad)) < -0.15 and float(np.dot(n, d)) > 0.05:
+                    visited.add(pos)
+                    flare_pos.add(pos)
+                    for kk in local_keys[pos]:
+                        next_frontier.add(kk)
+        if not next_frontier:
+            break
+        frontier = next_frontier
+
+    if len(flare_pos) < 8:
+        return None
+
+    pts = np.vstack([T[local_idx[pos]] for pos in flare_pos])
+    pts = np.unique(np.round(pts, 5), axis=0)
+    s_v = (pts - p_end) @ d
+    rel_p = pts - p0
+    t_v = rel_p @ a
+    rad_v = rel_p - np.outer(t_v, a)
+    r_v = np.linalg.norm(rad_v, axis=1)
+    m = (s_v > 0.05) & (r_v > R + 0.02)
+    if int(np.sum(m)) < 12:
+        return None
+    sv = s_v[m]
+    rv = r_v[m]
+    s_max = float(sv.max())
+    dr_max = float(rv.max() - R)
+    if s_max < 0.15 or dr_max < 0.10:
+        return None
+
+    e1, e2 = perp_basis(a)
+    th = np.arctan2(rad_v[m] @ e2, rad_v[m] @ e1)
+    th_sorted = np.sort(th)
+    gaps = np.diff(np.concatenate([th_sorted, [th_sorted[0] + 2.0 * np.pi]]))
+    if float(2.0 * np.pi - gaps.max()) < np.pi:
+        return None
+
+    n_bins = min(12, max(4, int(np.sum(m)) // 8))
+    edges = np.linspace(float(rv.min()), float(rv.max()), n_bins + 1)
+    env_r, env_s = [], []
+    for b0, b1 in zip(edges[:-1], edges[1:]):
+        bm = (rv >= b0) & (rv <= b1)
+        if int(np.sum(bm)) >= 3:
+            env_r.append(float(np.median(rv[bm])))
+            env_s.append(float(np.percentile(sv[bm], 95)))
+    if len(env_r) < 3:
+        return None
+    env_r = np.asarray(env_r, float)
+    env_s = np.asarray(env_s, float)
+    dr = env_r - R
+
+    rf_est = float(np.median((dr * dr + env_s * env_s) / (2.0 * dr)))
+    err_f = float(np.median(np.abs(np.hypot(env_r - (R + rf_est), env_s) - rf_est)))
+    k_est = float(np.median(dr / env_s))
+    err_c = float(np.median(np.abs(dr - k_est * env_s) / np.hypot(1.0, k_est)))
+
+    tol_f = 0.05 * max(rf_est, 1.0)
+    tol_c = 0.05 * max(s_max, 1.0)
+    if 0.1 <= rf_est <= 3.0 * R and err_f <= tol_f and err_f < err_c:
+        return ("fillet", rf_est, s_max)
+    if 0.1 <= k_est <= 5.0 and err_c <= tol_c:
+        return ("chamfer", k_est, s_max)
+    return None
+
+
+def _build_open_hole_tool(pt, base, T, N, comp_fids, bbox, cones=None, faces=None):
+    """If a hole patch ends inside base at an open mesh mouth, build a unified
+    revolved cut tool extending cleanly through the outer surface (including any
+    analytic fillet or chamfer mouth flare).
+
+    Returns (revolved_tool, plain_extended_tool) or None if no extension is needed.
+    """
+    import cadquery as cq
+
+    a = unit(pt["axis"])
+    p0 = np.asarray(pt["point"], float)
+    R = float(pt["radius"])
+    t_lo, t_hi = sorted(float(x) for x in pt["axial_span"])
+    t_mid = 0.5 * (t_lo + t_hi)
+
+    def end_blocked(t_end, d):
+        for eps in (0.05, 0.25):
+            q = p0 + a * t_end + d * eps
+            if base.isInside(cq.Vector(*q), 1e-4):
+                return True
+        return False
+
+    lo_need = end_blocked(t_lo, -a) and _hole_end_is_open(p0, a, R, t_mid, -a, T)
+    hi_need = end_blocked(t_hi, +a) and _hole_end_is_open(p0, a, R, t_mid, +a, T)
+    if not (lo_need or hi_need):
+        return None
+
+    if bbox is not None:
+        xmin, ymin, zmin, xmax, ymax, zmax = bbox
+        corners = np.array([
+            [x, y, z] for x in (xmin, xmax) for y in (ymin, ymax) for z in (zmin, zmax)
+        ], float)
+        proj = (corners - p0) @ a
+        t_bbox_lo = float(proj.min()) - PRIM_EPS
+        t_bbox_hi = float(proj.max()) + PRIM_EPS
+    else:
+        t_bbox_lo = t_lo - max(2.0 * R, 5.0)
+        t_bbox_hi = t_hi + max(2.0 * R, 5.0)
+
+    t_plain_lo = min(t_lo, t_bbox_lo) if lo_need else t_lo
+    t_plain_hi = max(t_hi, t_bbox_hi) if hi_need else t_hi
+    plain_tool = cq.Solid.makeCylinder(
+        R, t_plain_hi - t_plain_lo,
+        cq.Vector(*(p0 + a * t_plain_lo)), cq.Vector(*a), 360.0)
+
+    lo_flare = None
+    if lo_need and not _has_coaxial_cone_at_end(p0, a, R, t_lo, -a, cones, faces):
+        lo_flare = _fit_hole_mouth_flare(pt, p0, a, R, t_lo, -a, T, N, comp_fids)
+    hi_flare = None
+    if hi_need and not _has_coaxial_cone_at_end(p0, a, R, t_hi, +a, cones, faces):
+        hi_flare = _fit_hole_mouth_flare(pt, p0, a, R, t_hi, +a, T, N, comp_fids)
+
+    if lo_flare is None and hi_flare is None:
+        return plain_tool, plain_tool
+
+    e1, e2 = perp_basis(a)
+    wp = cq.Workplane(cq.Plane(origin=tuple(p0), xDir=tuple(e1), normal=tuple(np.cross(e1, a))))
+    over = max(0.5, 0.1 * R)
+
+    if lo_flare is not None:
+        kind, val, s_max = lo_flare
+        if kind == "fillet":
+            rf = val
+            t_cap_lo = t_lo - max(rf, s_max) - over
+            wp = wp.moveTo(0.0, t_cap_lo).lineTo(R + rf, t_cap_lo).lineTo(R + rf, t_lo - rf)
+            mid_r = R + rf - rf * np.cos(np.pi / 4.0)
+            mid_t = t_lo - rf * np.sin(np.pi / 4.0)
+            wp = wp.threePointArc((float(mid_r), float(mid_t)), (float(R), float(t_lo)))
+        else:
+            k = val
+            s_cap = s_max + over
+            t_cap_lo = t_lo - s_cap
+            wp = wp.moveTo(0.0, t_cap_lo).lineTo(float(R + k * s_cap), float(t_cap_lo))
+            wp = wp.lineTo(float(R), float(t_lo))
+    else:
+        wp = wp.moveTo(0.0, float(t_plain_lo)).lineTo(float(R), float(t_plain_lo))
+
+    if hi_flare is not None:
+        kind, val, s_max = hi_flare
+        wp = wp.lineTo(float(R), float(t_hi))
+        if kind == "fillet":
+            rf = val
+            t_cap_hi = t_hi + max(rf, s_max) + over
+            mid_r = R + rf - rf * np.cos(np.pi / 4.0)
+            mid_t = t_hi + rf * np.sin(np.pi / 4.0)
+            wp = wp.threePointArc((float(mid_r), float(mid_t)), (float(R + rf), float(t_hi + rf)))
+            wp = wp.lineTo(float(R + rf), float(t_cap_hi)).lineTo(0.0, float(t_cap_hi))
+        else:
+            k = val
+            s_cap = s_max + over
+            t_cap_hi = t_hi + s_cap
+            wp = wp.lineTo(float(R + k * s_cap), float(t_cap_hi)).lineTo(0.0, float(t_cap_hi))
+    else:
+        wp = wp.lineTo(float(R), float(t_plain_hi)).lineTo(0.0, float(t_plain_hi))
+
+    rev_tool = wp.close().revolve(360, (0, 0, 0), (0, 1, 0)).val()
+    return rev_tool, plain_tool
+
+
 def build_fillet_tool(pt):
     """Spandrel prism along a convex edge fillet of arbitrary span (1, 175) deg.
 
@@ -4687,10 +5044,35 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         return revolved.is_coaxial(feature, *_revolved_axis)
 
     n_cut = 0
-    for pt in classes.get("hole", []):
+    _hole_comp = _component_triangles(faces, comp_fids) if comp_fids is not None else None
+    for pt in _dedup_hole_patches(classes.get("hole", [])):
         if included_in_profile(pt):
             continue
-        base = base.cut(build_hole_tool(pt), tol=FUZZ_TOL)
+        cut_done = False
+        if _hole_comp is not None:
+            _T_h, _N_h = _hole_comp
+            try:
+                ext_tools = _build_open_hole_tool(
+                    pt, base, _T_h, _N_h, comp_fids, bbox,
+                    cones=cones, faces=faces)
+            except Exception as exc:
+                print(f"  open hole tool skipped: {exc}")
+                ext_tools = None
+            if ext_tools is not None:
+                for cand_tool in ext_tools:
+                    try:
+                        cand = _clean_fillet_cut_result(
+                            base.copy().cut(cand_tool, tol=FUZZ_TOL))
+                        if (len(cand.Solids()) == 1 and cand.isValid()
+                                and check_manifold(cand) == 0
+                                and cand.Volume() < base.Volume()):
+                            base = cand
+                            cut_done = True
+                            break
+                    except Exception:
+                        continue
+        if not cut_done:
+            base = base.cut(build_hole_tool(pt), tol=FUZZ_TOL)
         n_cut += 1
     n_planar_holes = 0
     for axis, lo_val, hi_val, pts_2d in _planar_through_hole_loops(
