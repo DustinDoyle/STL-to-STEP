@@ -3260,6 +3260,275 @@ def _equalize_blend_sizes(items, rel_tol=0.03, abs_tol=0.05):
     return [(new_vals[i],) + items[i][1:] for i in range(len(items))]
 
 
+def _cluster_vertical_planes(Tc, Nc, Ac, axis, axes):
+    """Cluster triangles with normals nearly perpendicular to `axis` into
+    planar groups sorted by descending area."""
+    vm = np.abs(Nc[:, axis]) < 0.05
+    if not np.any(vm):
+        return vm, []
+    v_ids = np.flatnonzero(vm)
+    v_clusters = []
+    for idx in v_ids:
+        n2 = Nc[idx, axes]
+        nn = float(np.linalg.norm(n2))
+        if nn < 0.9:
+            continue
+        n2 = n2 / nn
+        d = float(np.dot(Tc[idx][:, axes].mean(axis=0), n2))
+        placed = False
+        for cl in v_clusters:
+            if float(np.dot(cl["n"], n2)) > 0.999 and abs(cl["d"] - d) <= 0.05:
+                cl["area"] += float(Ac[idx])
+                cl["ids"].append(idx)
+                placed = True
+                break
+        if not placed:
+            v_clusters.append({"n": n2, "d": d, "area": float(Ac[idx]), "ids": [idx]})
+    v_clusters.sort(key=lambda cl: -cl["area"])
+    return vm, v_clusters
+
+
+def _build_rib_prism_poly(Tc, axes, cap_poly, tol_2d, front_planes):
+    """Build a 2D convex polygon for a protruding rib/boss extending into
+    `cap_poly` and clipped by `front_planes`."""
+    Vc_2d = np.unique(np.round(Tc.reshape(-1, 3)[:, axes], 5), axis=0)
+    n_avg = np.sum([fp[0] for fp in front_planes], axis=0)
+    if float(np.linalg.norm(n_avg)) < 1e-6:
+        # Opposite parallel planes cancel; fall back to centroid -> cap_poly direction
+        n_avg = np.array([-front_planes[0][0][1], front_planes[0][0][0]])
+    n_avg = n_avg / max(float(np.linalg.norm(n_avg)), 1e-9)
+    t_avg = np.array([-n_avg[1], n_avg[0]])
+    extra = []
+    for step in (2.0, 1.0, 0.5):
+        for dv in (-step * n_avg, step * n_avg, step * t_avg, -step * t_avg,
+                   -step * n_avg + step * t_avg, -step * n_avg - step * t_avg):
+            cand_pts = Vc_2d + dv
+            c_in, c_bd = _polygon_relation_2d(cand_pts, cap_poly, tol_2d)
+            ok_pts = cand_pts[c_in & (~c_bd)]
+            if len(ok_pts):
+                extra.append(ok_pts)
+    all_pts = np.vstack([Vc_2d] + extra) if extra else Vc_2d
+    poly = _convex_hull_2d(all_pts)
+    for n2, d in front_planes:
+        poly = _clip_poly_halfspace_2d(poly, n2, d)
+    return poly
+
+
+def _build_full_round_rib_solid(Tc, Nc, Ac, axis, axes, cap_poly, tol_2d,
+                                z_flat, flat_is_bottom, v_clusters):
+    """Build an analytic solid for a rib with one flat axial face and a
+    180-deg semicircular cylindrical top (or bottom) cap."""
+    import cadquery as cq
+
+    if len(v_clusters) < 2:
+        return None
+    # Find dominant pair of opposite parallel vertical side planes
+    side_pair = None
+    for i in range(len(v_clusters)):
+        for j in range(i + 1, len(v_clusters)):
+            if float(np.dot(v_clusters[i]["n"], v_clusters[j]["n"])) < -0.995:
+                side_pair = (v_clusters[i], v_clusters[j])
+                break
+        if side_pair is not None:
+            break
+    if side_pair is None:
+        return None
+
+    c1, c2 = side_pair
+    n_side = np.average(Nc[c1["ids"]][:, axes], axis=0, weights=Ac[c1["ids"]])
+    n_side = n_side / np.linalg.norm(n_side)
+    d1 = float(np.average(
+        np.einsum("ijk,k->ij", Tc[c1["ids"]][:, :, axes], n_side).mean(axis=1),
+        weights=Ac[c1["ids"]]))
+    d2 = float(np.average(
+        np.einsum("ijk,k->ij", Tc[c2["ids"]][:, :, axes], -n_side).mean(axis=1),
+        weights=Ac[c2["ids"]]))
+    thickness = d1 + d2
+    if thickness < 0.2:
+        return None
+    R = 0.5 * thickness
+    d_mid = 0.5 * (d1 - d2)
+
+    zs_all = Tc[:, :, axis]
+    if flat_is_bottom:
+        z_ext = float(zs_all.max())
+        z_c = z_ext - R
+        if z_c <= z_flat + 0.05:
+            return None
+        cap_mask = (Nc[:, axis] > 0.1) & (zs_all.mean(axis=1) >= z_c - 0.1)
+        z_lo, z_hi = z_flat, z_ext
+        prism_lo, prism_hi = z_flat, z_c
+    else:
+        z_ext = float(zs_all.min())
+        z_c = z_ext + R
+        if z_c >= z_flat - 0.05:
+            return None
+        cap_mask = (Nc[:, axis] < -0.1) & (zs_all.mean(axis=1) <= z_c + 0.1)
+        z_lo, z_hi = z_ext, z_flat
+        prism_lo, prism_hi = z_c, z_flat
+
+    if np.count_nonzero(cap_mask) < 4:
+        return None
+    cap_pts = Tc[cap_mask].reshape(-1, 3)
+    du = cap_pts[:, axes] @ n_side - d_mid
+    dz = cap_pts[:, axis] - z_c
+    rad_err = np.sqrt(np.mean((np.hypot(du, dz) - R) ** 2))
+    if rad_err > max(0.05, 0.02 * R):
+        return None
+
+    # Collect clipping planes: both side planes + any orthogonal front plane(s)
+    clip_planes = [(n_side, d1), (-n_side, d2)]
+    max_va = v_clusters[0]["area"]
+    for cl in v_clusters:
+        if cl is c1 or cl is c2:
+            continue
+        if cl["area"] < 0.08 * max_va:
+            continue
+        if abs(float(np.dot(cl["n"], n_side))) < 0.3:
+            cn = np.average(Nc[cl["ids"]][:, axes], axis=0, weights=Ac[cl["ids"]])
+            cn = cn / np.linalg.norm(cn)
+            cd = float(np.average(
+                np.einsum("ijk,k->ij", Tc[cl["ids"]][:, :, axes], cn).mean(axis=1),
+                weights=Ac[cl["ids"]]))
+            clip_planes.append((cn, cd))
+
+    poly = _build_rib_prism_poly(Tc, axes, cap_poly, tol_2d, clip_planes)
+    if len(poly) < 3:
+        return None
+
+    dir_2d = np.array([-n_side[1], n_side[0]], float)
+    s_vals = poly @ dir_2d
+    s_min, s_max = float(s_vals.min()), float(s_vals.max())
+    if s_max - s_min < 0.1:
+        return None
+
+    prism_tool = build_planar_hole_tool(axis, prism_lo, prism_hi, poly, eps=0.0)
+    prism_solids = prism_tool.Solids()
+    if len(prism_solids) != 1:
+        return None
+
+    p0 = np.zeros(3, float)
+    p0[axes[0]] = d_mid * n_side[0] + s_min * dir_2d[0]
+    p0[axes[1]] = d_mid * n_side[1] + s_min * dir_2d[1]
+    p0[axis] = z_c
+    d3 = np.zeros(3, float)
+    d3[axes[0]] = dir_2d[0]
+    d3[axes[1]] = dir_2d[1]
+    cyl = cq.Solid.makeCylinder(
+        float(R), float(s_max - s_min),
+        cq.Vector(float(p0[0]), float(p0[1]), float(p0[2])),
+        cq.Vector(float(d3[0]), float(d3[1]), float(d3[2])),
+    )
+    rib_sol = _clean_fillet_cut_result(prism_solids[0].fuse(cyl, tol=FUZZ_TOL))
+    sols = rib_sol.Solids()
+    if len(sols) != 1:
+        return None
+    return sols[0], z_lo, z_hi
+
+
+def _build_vertical_cyl_boss_solid(Tc, Nc, Ac, axis, axes, z_bot, z_top, vm,
+                                   v_clusters):
+    """Build an analytic vertical cylindrical boss when vertical faces fit a
+    2D circle rather than planar front walls."""
+    import cadquery as cq
+    from hinge import angular_extent, circle_fit
+
+    if not np.any(vm):
+        return None
+    total_va = float(Ac[vm].sum())
+    if v_clusters and v_clusters[0]["area"] > 0.35 * total_va:
+        # Dominant flat vertical wall -> planar rib/boss, not a circular boss
+        return None
+    pts_2d = np.unique(np.round(Tc[vm].reshape(-1, 3)[:, axes], 5), axis=0)
+    if len(pts_2d) < 8:
+        return None
+    cu, cv, R, res = circle_fit(pts_2d)
+    if not np.isfinite(R) or R < 0.2 or res / R > 2e-3:
+        return None
+    _, span_deg, _ = angular_extent(
+        np.arctan2(pts_2d[:, 1] - cv, pts_2d[:, 0] - cu))
+    if span_deg < 90.0:
+        return None
+    p0 = np.zeros(3, float)
+    p0[axes[0]] = cu
+    p0[axes[1]] = cv
+    p0[axis] = z_bot
+    d3 = np.zeros(3, float)
+    d3[axis] = 1.0
+    return cq.Solid.makeCylinder(
+        float(R), float(z_top - z_bot),
+        cq.Vector(float(p0[0]), float(p0[1]), float(p0[2])),
+        cq.Vector(float(d3[0]), float(d3[1]), float(d3[2])),
+    )
+
+
+def _build_horizontal_cyl_boss_solid(Tc, Nc, Ac, axis, axes, cap_poly, tol_2d,
+                                     v_clusters):
+    """Build an analytic horizontal cylindrical boss (axis perpendicular to
+    `axis`) protruding from a wall with a flat end-cap face."""
+    import cadquery as cq
+    from hinge import angular_extent, circle_fit, perp_basis
+
+    if not v_clusters:
+        return None
+    cap_cl = v_clusters[0]
+    n_cap_2d = np.average(Nc[cap_cl["ids"]][:, axes], axis=0,
+                          weights=Ac[cap_cl["ids"]])
+    n_cap_2d = n_cap_2d / np.linalg.norm(n_cap_2d)
+    n_cap = np.zeros(3, float)
+    n_cap[axes[0]] = n_cap_2d[0]
+    n_cap[axes[1]] = n_cap_2d[1]
+
+    cap_mask = np.zeros(len(Tc), dtype=bool)
+    cap_mask[cap_cl["ids"]] = True
+    side_mask = (~cap_mask) & (np.abs(Nc @ n_cap) < 0.05)
+    if np.count_nonzero(side_mask) < 8:
+        return None
+    side_pts = np.unique(np.round(Tc[side_mask].reshape(-1, 3), 5), axis=0)
+    if len(side_pts) < 8:
+        return None
+    e1, e2 = perp_basis(n_cap)
+    mu = side_pts.mean(axis=0)
+    u = (side_pts - mu) @ e1
+    v = (side_pts - mu) @ e2
+    cu, cv, R, res = circle_fit(np.column_stack([u, v]))
+    if not np.isfinite(R) or R < 0.2 or res / R > 2e-3:
+        return None
+    _, span_deg, _ = angular_extent(np.arctan2(v - cv, u - cu))
+    if span_deg < 180.0:
+        return None
+
+    center = mu + cu * e1 + cv * e2
+    d_cap = float(np.average(
+        (Tc[cap_cl["ids"]] @ n_cap).mean(axis=1), weights=Ac[cap_cl["ids"]]))
+    t_vals = side_pts @ n_cap
+    t_min = float(t_vals.min())
+    if d_cap <= t_min + 0.1:
+        return None
+    # Extend cylinder start into cap_poly so the boolean fuse is clean
+    c_2d = center[axes]
+    c_t = float(center @ n_cap)
+    t_start = t_min
+    for step in (2.0, 1.0, 0.5):
+        cand_2d = c_2d + (t_min - step - c_t) * n_cap_2d
+        c_in, c_bd = _polygon_relation_2d(cand_2d.reshape(1, 2), cap_poly, tol_2d)
+        if bool(c_in[0]) and not bool(c_bd[0]):
+            t_start = t_min - step
+            break
+    p0 = center + (t_start - c_t) * n_cap
+    length = d_cap - t_start
+    if length < 0.1:
+        return None
+    cyl = cq.Solid.makeCylinder(
+        float(R), float(length),
+        cq.Vector(float(p0[0]), float(p0[1]), float(p0[2])),
+        cq.Vector(float(n_cap[0]), float(n_cap[1]), float(n_cap[2])),
+    )
+    z_lo = float(Tc[:, :, axis].min())
+    z_hi = float(Tc[:, :, axis].max())
+    return cyl, z_lo, z_hi
+
+
 def _fuse_interior_ribs(base, faces, comp_fids, bbox, axis, cap_poly):
     """Reconstruct additive interior stiffening ribs protruding from an
     extruded contour base, including analytic chamfers and concave/convex
@@ -3348,78 +3617,95 @@ def _fuse_interior_ribs(base, faces, comp_fids, bbox, axis, cap_poly):
                     best_a = ga
                     best_z = float(np.average(zs[grp], weights=as_[grp]))
                 i0 = i1
+            if best_a < 0.04 * float(Ac.sum()):
+                return None
             return best_z
 
         z_bot = _dom_axial(-1.0)
         z_top = _dom_axial(+1.0)
-        if z_bot is None or z_top is None or z_top <= z_bot + 0.1:
-            continue
+        vm, v_clusters = _cluster_vertical_planes(Tc, Nc, Ac, axis, axes)
 
-        vm = np.abs(Nc[:, axis]) < 0.05
-        if not np.any(vm):
-            continue
-        v_ids = np.flatnonzero(vm)
-        v_clusters = []
-        for idx in v_ids:
-            n2 = Nc[idx, axes]
-            nn = float(np.linalg.norm(n2))
-            if nn < 0.9:
-                continue
-            n2 = n2 / nn
-            d = float(np.dot(Tc[idx][:, axes].mean(axis=0), n2))
-            placed = False
-            for cl in v_clusters:
-                if float(np.dot(cl["n"], n2)) > 0.999 and abs(cl["d"] - d) <= 0.05:
-                    cl["area"] += float(Ac[idx])
-                    cl["ids"].append(idx)
-                    placed = True
-                    break
-            if not placed:
-                v_clusters.append({"n": n2, "d": d, "area": float(Ac[idx]), "ids": [idx]})
-        if not v_clusters:
-            continue
-        v_clusters.sort(key=lambda cl: -cl["area"])
-        max_va = v_clusters[0]["area"]
-        front_planes = []
-        for cl in v_clusters:
-            if cl["area"] < 0.25 * max_va:
-                continue
-            c_n = np.average(Nc[cl["ids"]][:, axes], axis=0, weights=Ac[cl["ids"]])
-            c_n = c_n / np.linalg.norm(c_n)
-            c_d = float(np.average(
-                np.einsum("ijk,k->ij", Tc[cl["ids"]][:, :, axes], c_n).mean(axis=1),
-                weights=Ac[cl["ids"]]))
-            front_planes.append((c_n, c_d))
-        if not front_planes:
-            continue
+        rib_solid = None
+        # Check for a horizontal cylindrical boss first when the top/bottom
+        # axial face area is tiny (cylinder poles can have a narrow strip
+        # with |N[axis]| > 0.99).
+        top_a = float(Ac[Nc[:, axis] > 0.99].sum())
+        bot_a = float(Ac[Nc[:, axis] < -0.99].sum())
+        tot_a = max(float(Ac.sum()), 1e-9)
+        if max(top_a, bot_a) < 0.10 * tot_a and v_clusters:
+            try:
+                hb = _build_horizontal_cyl_boss_solid(
+                    Tc, Nc, Ac, axis, axes, cap_poly, tol_2d, v_clusters)
+                if hb is not None:
+                    rib_solid, z_bot, z_top = hb
+            except Exception:
+                rib_solid = None
 
-        # Build 2D rib prism polygon extending cleanly into cap_poly walls
-        Vc_2d = np.unique(np.round(Tc.reshape(-1, 3)[:, axes], 5), axis=0)
-        n_avg = np.sum([fp[0] for fp in front_planes], axis=0)
-        n_avg = n_avg / max(float(np.linalg.norm(n_avg)), 1e-9)
-        t_avg = np.array([-n_avg[1], n_avg[0]])
-        extra = []
-        for step in (2.0, 1.0, 0.5):
-            for dv in (-step * n_avg, step * t_avg, -step * t_avg,
-                       -step * n_avg + step * t_avg, -step * n_avg - step * t_avg):
-                cand_pts = Vc_2d + dv
-                c_in, c_bd = _polygon_relation_2d(cand_pts, cap_poly, tol_2d)
-                ok_pts = cand_pts[c_in & (~c_bd)]
-                if len(ok_pts):
-                    extra.append(ok_pts)
-        all_pts = np.vstack([Vc_2d] + extra) if extra else Vc_2d
-        poly = _convex_hull_2d(all_pts)
-        for n2, d in front_planes:
-            poly = _clip_poly_halfspace_2d(poly, n2, d)
-        if len(poly) < 3:
+        if rib_solid is not None:
+            pass
+        elif z_bot is not None and z_top is not None and z_top > z_bot + 0.1:
+            # 1) Partial-height vertical cylindrical boss (curved wall, flat caps)
+            cyl_boss = _build_vertical_cyl_boss_solid(
+                Tc, Nc, Ac, axis, axes, z_bot, z_top, vm, v_clusters)
+            if cyl_boss is not None:
+                rib_solid = cyl_boss
+            elif v_clusters:
+                # 2) Standard planar rib or prismatic boss
+                max_va = v_clusters[0]["area"]
+                n_dom = v_clusters[0]["n"]
+                front_planes = []
+                for cl in v_clusters:
+                    is_orth = abs(float(np.dot(cl["n"], n_dom))) < 0.3
+                    min_frac = 0.08 if is_orth else 0.25
+                    if cl["area"] < min_frac * max_va:
+                        continue
+                    c_n = np.average(Nc[cl["ids"]][:, axes], axis=0,
+                                     weights=Ac[cl["ids"]])
+                    c_n = c_n / np.linalg.norm(c_n)
+                    c_d = float(np.average(
+                        np.einsum("ijk,k->ij", Tc[cl["ids"]][:, :, axes],
+                                  c_n).mean(axis=1),
+                        weights=Ac[cl["ids"]]))
+                    front_planes.append((c_n, c_d))
+                if front_planes:
+                    poly = _build_rib_prism_poly(
+                        Tc, axes, cap_poly, tol_2d, front_planes)
+                    if len(poly) >= 3:
+                        try:
+                            rib_tool = build_planar_hole_tool(
+                                axis, z_bot, z_top, poly, eps=0.0)
+                            rib_solids = rib_tool.Solids()
+                            if len(rib_solids) == 1:
+                                rib_solid = rib_solids[0]
+                        except Exception:
+                            rib_solid = None
+        elif (z_bot is not None) != (z_top is not None):
+            # 3) Full-round-top (or full-round-bottom) rib
+            flat_is_bottom = z_bot is not None
+            z_flat = z_bot if flat_is_bottom else z_top
+            try:
+                fr = _build_full_round_rib_solid(
+                    Tc, Nc, Ac, axis, axes, cap_poly, tol_2d,
+                    z_flat, flat_is_bottom, v_clusters)
+                if fr is not None:
+                    rib_solid, z_bot, z_top = fr
+            except Exception:
+                rib_solid = None
+        else:
+            # 4) Horizontal cylindrical boss protruding from a wall
+            try:
+                hb = _build_horizontal_cyl_boss_solid(
+                    Tc, Nc, Ac, axis, axes, cap_poly, tol_2d, v_clusters)
+                if hb is not None:
+                    rib_solid, z_bot, z_top = hb
+            except Exception:
+                rib_solid = None
+
+        if rib_solid is None or z_bot is None or z_top is None or z_top <= z_bot + 0.1:
             continue
 
         try:
-            rib_tool = build_planar_hole_tool(axis, z_bot, z_top, poly, eps=0.0)
-            rib_solids = rib_tool.Solids()
-            if len(rib_solids) != 1:
-                continue
-            fused = _clean_fillet_cut_result(cur_solid.fuse(rib_solids[0], tol=FUZZ_TOL))
+            fused = _clean_fillet_cut_result(cur_solid.fuse(rib_solid, tol=FUZZ_TOL))
             if (len(fused.Solids()) != 1 or not fused.isValid()
                     or check_manifold(fused) != 0):
                 continue
@@ -4330,6 +4616,40 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         if _revolved_base is not None:
             base = _revolved_base
             report["base"] = "revolved profile (%d coaxial tiers)" % len(fams[0])
+        elif (len(bosses) == 1 and bbox is not None
+              and comp_fids is not None and len(comp_fids)):
+            # A small cylindrical boss protruding from an extruded contour
+            # (e.g. a side pin on a bracket) should not hijack the base body.
+            try:
+                _comp_data = _component_triangles(faces, comp_fids)
+                if _comp_data is not None:
+                    _Tc = _comp_data[0]
+                    _lo = np.asarray(bbox[:3], float)
+                    _cvol = abs(float(np.einsum(
+                        "ij,ij->i", _Tc[:, 0] - _lo,
+                        np.cross(_Tc[:, 1] - _lo, _Tc[:, 2] - _lo)).sum()) / 6.0)
+                    if _cvol > 0 and base.Volume() < 0.5 * _cvol:
+                        x0, y0, z0, x1, y1, z1 = bbox
+                        _box = cq.Solid.makeBox(
+                            x1 - x0, y1 - y0, z1 - z0, cq.Vector(x0, y0, z0))
+                        _cb, _ca, _cbf, _ccp = _outer_contour_base(
+                            _box, faces, comp_fids, bbox,
+                            classes.get("fillet", []),
+                            classes.get("concave_fillet", []),
+                            return_cap=True)
+                        if (_ca is not None and _ccp is not None
+                                and abs(_cb.Volume() - _cvol) < abs(base.Volume() - _cvol)):
+                            base = _cb
+                            contour_axis = _ca
+                            contour_baked_fillets = _cbf
+                            contour_cap_poly = _ccp
+                            bosses = []
+                            report["base"] = "outer contour"
+                            report["outer_contour_axis"] = contour_axis
+                            if contour_baked_fillets:
+                                report["contour_baked_fillets"] = len(contour_baked_fillets)
+            except Exception as exc:
+                print(f"  outer contour boss-override skipped: {exc}")
     elif bbox is not None:
         x0, y0, z0, x1, y1, z1 = bbox
         base = cq.Solid.makeBox(x1 - x0, y1 - y0, z1 - z0, cq.Vector(x0, y0, z0))
@@ -4438,9 +4758,25 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             report["volume"] = base.Volume()
             report["manifold_bad_edges"] = check_manifold(base)
             return base, report
+    def _is_protruding_rib_patch(pt):
+        if contour_axis is None or contour_cap_poly is None:
+            return False
+        fids = pt.get("face_ids") or []
+        if not fids:
+            return False
+        _axes = [j for j in range(3) if j != contour_axis]
+        _pdata = _component_triangles(faces, fids)
+        if _pdata is None:
+            return False
+        _cents = _pdata[0].mean(axis=1)
+        if len(_cents) == 0:
+            return False
+        _in, _bd = _polygon_relation_2d(_cents[:, _axes], contour_cap_poly, 0.02)
+        return float(np.mean((~_in) & (~_bd))) > 0.5
+
     remaining_fillets = [
         pt for pt in classes.get("fillet", [])
-        if id(pt) not in contour_baked_fillets
+        if id(pt) not in contour_baked_fillets and not _is_protruding_rib_patch(pt)
     ]
     for pt in remaining_fillets:
         base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)

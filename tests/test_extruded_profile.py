@@ -1,6 +1,7 @@
 """Tests for generalized 2D extruded profiles with arbitrary-span convex and
 concave fillets, plus generalized build_fillet_tool() spans."""
 
+import json
 import math
 import os
 import sys
@@ -275,3 +276,105 @@ def test_synthetic_ribbed_bracket_and_non_extruded_guards(tmp_path):
     bbox_box_f = cq.Solid.makeBox(40.0, 40.0, 30.0, cq.Vector(-5, -5, 0))
     _, axis_f, _ = assemble._outer_contour_base(bbox_box_f, faces_f, fids_f, bb_f)
     assert axis_f is None
+def test_hinge_corner_sphere_exclusion_fba_fine(tmp_path):
+    """Corner-sphere-aware band exclusion in hinge.py recovers all 12 exact
+    90-deg fillets (4 X h=50, 4 Y h=30, 4 Z h=10) on filleted_box_all__fine.stl
+    without partial-span fragments or axial span inflation."""
+    stl_path = os.path.join(REPO, "fixtures", "stl", "filleted_box_all__fine.stl")
+    assert os.path.isfile(stl_path)
+
+    import hinge
+
+    hj = str(tmp_path / "fba_fine_hinge.json")
+    hinge.main(stl_path, json_out=hj, min_fam=50)
+    with open(hj) as fh:
+        data = json.load(fh)
+    patches = data["patches"]
+    assert len(patches) == 12
+    for pt in patches:
+        assert math.isclose(pt["radius"], 5.0, abs_tol=1e-3)
+        assert math.isclose(pt["angle_span_deg"], 90.0, abs_tol=0.1)
+    heights = sorted(round(pt["axial_span"][1] - pt["axial_span"][0], 2) for pt in patches)
+    assert heights == [10.0] * 4 + [30.0] * 4 + [50.0] * 4
+
+
+def _make_l_bracket_base():
+    wp = (
+        cq.Workplane("XY")
+        .moveTo(0, 0).lineTo(50, 0).lineTo(50, 10).lineTo(10, 10)
+        .lineTo(10, 50).lineTo(0, 50).close()
+        .extrude(60)
+    )
+    sol = wp.edges("|Z").edges(cq.selectors.NearestToPointSelector((0, 0, 30))).fillet(8)
+    sol = sol.edges("|Z").edges(cq.selectors.NearestToPointSelector((10, 10, 30))).fillet(4)
+    return sol
+
+
+def test_full_round_top_rib_e2e(tmp_path):
+    """A rib with a 180-deg full-round top (no flat axial top face) reconstructs
+    through full main.py E2E with exact analytic faces and zero BSplines."""
+    base = _make_l_bracket_base()
+    rib_prism = (
+        cq.Workplane("XY")
+        .transformed(offset=(18, 28, 15))
+        .box(16, 8, 16, centered=(True, True, False))
+    )
+    rib_cyl = cq.Solid.makeCylinder(
+        4.0, 16.0, cq.Vector(10, 28, 31), cq.Vector(1, 0, 0)
+    )
+    part = base.union(rib_prism).union(cq.Workplane(obj=rib_cyl))
+
+    stl_path = str(tmp_path / "full_round_top_rib.stl")
+    out_step = str(tmp_path / "full_round_top_rib.step")
+    cq.exporters.export(part, stl_path, tolerance=0.01, angularTolerance=0.1)
+
+    rc = main_mod.run(stl_path, out_step)
+    assert rc == main_mod.EXIT_OK
+    solids = cq.importers.importStep(out_step).solids().vals()
+    assert len(solids) == 1
+    solid = solids[0]
+    assert solid.isValid()
+    assert math.isclose(solid.Volume(), part.val().Volume(), rel_tol=1e-3)
+    gtypes = Counter(f.geomType() for f in solid.Faces())
+    assert gtypes.get("BSPLINE", 0) == 0
+    assert gtypes["CYLINDER"] >= 3
+
+
+@pytest.mark.parametrize("kind", ["prismatic", "vertical_cyl", "horizontal_cyl"])
+def test_additive_wall_bosses_e2e(tmp_path, kind):
+    """Simple partial-height additive bosses (prismatic, vertical cylindrical,
+    horizontal cylindrical) protruding from an extruded contour wall reconstruct
+    cleanly through full main.py E2E with zero BSplines."""
+    base = _make_l_bracket_base()
+    if kind == "prismatic":
+        boss = (
+            cq.Workplane("XY")
+            .transformed(offset=(12.5, 30, 20))
+            .box(5, 24, 20, centered=(True, True, False))
+        )
+        part = base.union(boss)
+    elif kind == "vertical_cyl":
+        cyl = cq.Solid.makeCylinder(
+            6.0, 20.0, cq.Vector(10, 30, 20), cq.Vector(0, 0, 1)
+        )
+        part = base.union(cq.Workplane(obj=cyl))
+    else:
+        cyl = cq.Solid.makeCylinder(
+            6.0, 14.0, cq.Vector(10, 30, 30), cq.Vector(1, 0, 0)
+        )
+        part = base.union(cq.Workplane(obj=cyl))
+
+    stl_path = str(tmp_path / f"boss_{kind}.stl")
+    out_step = str(tmp_path / f"boss_{kind}.step")
+    cq.exporters.export(part, stl_path, tolerance=0.01, angularTolerance=0.1)
+
+    rc = main_mod.run(stl_path, out_step)
+    assert rc == main_mod.EXIT_OK
+    solids = cq.importers.importStep(out_step).solids().vals()
+    assert len(solids) == 1
+    solid = solids[0]
+    assert solid.isValid()
+    assert math.isclose(solid.Volume(), part.val().Volume(), rel_tol=1e-3)
+    gtypes = Counter(f.geomType() for f in solid.Faces())
+    assert gtypes.get("BSPLINE", 0) == 0
+    assert gtypes["CYLINDER"] >= 2
