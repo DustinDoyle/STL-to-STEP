@@ -194,6 +194,30 @@ full harness 79 OK / 0 FAIL. Manifest `user_stl` updated (per-file
 derived export, md5 9c54877f548083892c37b30f0c592d42) — tree now fully
 clean; the "untracked forever" gotcha is retired._
 
+_2026-12-28 (fixture-audit session): full fixtures/ audit through main.py
+E2E — 137 inputs @ `26b3f0d`, 8 workers, zero crashes/timeouts: **79 OK
+(volume-verified ≤1% vs manifest GT) + 6 OK-no-GT, 33 FIDELITY-REJECT
+(exit 4), 19 DECLINED (exit 2)**; report: `work/REPORT_fixtures_audit_
+20261227.md` (raw: /tmp/opencode/audit_results_run2_fixed.json). Harness
+@ `26b3f0d`: 79 OK / 0 FAIL; pytest 95/95. fba-fine RESOLVED confirmed
+(Dustin's `e2942ae`: exit 0, vol 45592.1821, 0.000% err, max dev 0.0129
+mm). Dustin's Funnel Cake GT registered in manifest `user_stl.Funnel_Cake`:
+Medium (GT 3.644e5; mesh 364317.1949; pin rel 2.3e-4) + Hard (GT 3.602e5;
+mesh 360120.1082; pin rel 2.2e-4; inbox copy md5-identical
+0e03b6f6f4c4663d212da0da6e4217b9) — both harness-pinned, suite green.
+**Funnel_Cake Hard E2E = exit 4 (FIDELITY_REJECT)**: in 360120.11 → out
+285975.28 (err 20.589%), Euler −10 → 2 (genus 6 → 0), max dev 21.09 mm —
+first FC E2E failure; gate working as designed (Hard: 20475 hinge rows /
+7668 merged directions, far denser than siblings). Dustin confirmed his
+Fusion-360 Easiest reading (3.661e8 mm^3) = exactly 1000x true volume —
+unitless-STL import scale issue, file correct at mm scale. Spelling audit:
+"Easiest" correct/consistent everywhere; nothing to fix. **Open for
+Dustin:** (1) Very_Easy/Easiest GT mapping — his 3.662e5 "Very_Easy"
+matches the Easiest file (+0.03%) far better than the Very_Easy file
+(+0.23%); (2) `fixtures/stl/5-10_arc_with_flats_extruded.step` tracked but
+deleted on disk (moved to inbox/) — commit deletion or restore? (3) promote
+Easiest/Very_Easy/Easy from inbox/ to fixtures/stl/ for pinning?_
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,
