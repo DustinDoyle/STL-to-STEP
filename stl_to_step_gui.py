@@ -394,7 +394,6 @@ class STLToSTEPGui:
         # --- Queue Controls ---
         btn_bar = ttk.Frame(self.root)
         btn_bar.pack(fill="x", padx=8, pady=2)
-        ttk.Button(btn_bar, text="Help", command=self._show_help).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Add Files…", command=self._add_files).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Paste Paths…", command=self._paste_paths_dialog).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Remove Selected", command=self._remove_selected).pack(side="left", padx=(0, 6))
