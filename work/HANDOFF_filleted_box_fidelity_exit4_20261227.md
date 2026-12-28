@@ -1,9 +1,11 @@
 # HANDOFF: filleted_box families fail E2E with exit 4 — routing gap in main.py (fix recipe)
 
 - **Date:** 2026-12-27
-- **Status:** DIAGNOSED — fix recipe ready (§4); one gating-policy call is
-  Dustin's (§4, options a/b). fba-fine needs a separate hinge-level
-  decision (§6). **ADDENDUM §9 (2026-12-27 night): real user shapes
+- **Status:** ROUTING IMPLEMENTED (`20415ac`) & POLICY DECIDED (2026-12-27):
+  §4 gating = keep fillet-specific fallback (do not expand to catch-all);
+  §6 `fba-fine` = prefer option 1 (corner-sphere-aware exclusion in
+  `hinge.py`; implementation deferred, options 2/3 lower priority). §9
+  `Angle_Bracket_Fillet` ×4 now all exit 0 (`d07af2f`). **ADDENDUM §9 (2026-12-27 night): real user shapes
   (Angle_Bracket_Fillet family) received — GENUINE 135°-span fillet
   patches + real tori; a general-span fillet tool is now real-shape
   requirement, and the §4 routing fix alone will NOT make that family
@@ -152,7 +154,7 @@ def _fillet_signature(route_jsons):
   these two families' E2E, so the routing change is suite-neutral (verify:
   pytest stays 79/79).
 
-**Gating policy — DUSTIN'S CALL (§4 of FILLETS.md Q1/Q2 are open):**
+**Gating policy — DECIDED 2026-12-27 (keep fillet-specific fallback; do not expand to catch-all):**
 
 - **(a) Fillet-signature gate (conservative, sketched above; recommended
   default):** fires only for the box-edge-fillet class. Minimal behavior
@@ -219,7 +221,7 @@ recovers 15 patches (X 4 + Y 6 + Z 5) with 3 duplicate clusters; the
 Y-fragment count here matches that memo. fb4 is unaffected (4 clean 90°
 patches at every level).
 
-Options (Dustin's scope call; do not pick unilaterally):
+Options (**DECIDED 2026-12-27:** prefer **Option 1** — corner-sphere-aware exclusion in `hinge.py`; options 2 and 3 are lower priority; implementation deferred):
 
 1. **Corner-sphere-aware exclusion in hinge.py** (the clean fix named in
    FILLETS.md §4 Q5): detect general-curvature (corner blend) verts and
@@ -272,11 +274,13 @@ decision changed scope) and commit. Never stage
 
 ## 9. Addendum (2026-12-27 night): real user shapes hit the same span guard
 
-**STATUS UPDATE (2026-12-28): Dustin's 20415ac implements the
-general-span convex fillet tool + fidelity-gated assemble fallback.
-Very_Easy now E2E exit 0 (verified: 107,897.0106 mm³, +0.003%).
-Easy/Medium/Hard still exit 4 — items 1-4 below remain the open
-requirements for those three (Grok Bot continues per Dustin).**
+**STATUS UPDATE (2026-12-28): `20415ac` implemented the general-span
+convex fillet tool + fidelity-gated fillet fallback (`Very_Easy` exit 0),
+`24c879d` decoupled `_outer_contour_base()` from protruding interior ribs,
+and `d07af2f` added additive interior rib + edge-blend reconstruction.
+All four `Angle_Bracket_Fillet` files (`Very_Easy`, `Easy`, `Medium`,
+`Hard`) now pass full CLI exit 0 (~0.004% volume error, 0.012–0.018 mm
+max deviation).**
 
 Dustin delivered the first REAL user-shape family:
 `fixtures/stl/Angle_Bracket_Fillet_{Very_Easy,Easy,Medium,Hard}.stl`

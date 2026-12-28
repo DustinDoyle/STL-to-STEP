@@ -175,6 +175,15 @@ segmentation fixes pending; Grok Bot's). Verified at HEAD: pytest 90/90
 (incl. Dustin's +4 extruded-profile tests), harness 79 OK / 0 FAIL, ABF
 E2E {Very_Easy: exit 0 @ 107897.0106; Easy/Medium/Hard: exit 4}._
 
+_2026-12-27 (night, policy decisions recorded): Dustin confirmed two open
+decisions from `work/HANDOFF_filleted_box_fidelity_exit4_20261227.md`:
+(1) §4 gating policy — keep the fillet-specific fallback in `main.py` (do
+not expand to a catch-all on any additive fidelity failure); (2) §6
+`filleted_box_all__fine` — prefer Option 1 (corner-sphere-aware exclusion
+in `hinge.py`), with fragment merging and accepting exit 4 as lower
+priority (not yet implemented). Also noted in handoff §9 that `d07af2f`
+brought all four `Angle_Bracket_Fillet` fixtures to full CLI exit 0._
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,
@@ -1126,10 +1135,11 @@ source to run deviation checks — JSONs are not valid across source edits.
    gap (no fallback fires for axis-aligned filleted boxes). Option-B
    routing fix recipe (4th post-fidelity-failure branch in main.py, with
    code sketch + verification checklist) in
-   work/HANDOFF_filleted_box_fidelity_exit4_20261227.md. Dustin's calls
-   pending: gating policy (fillet-signature vs catch-all — the latter also
-   covers plate_holes/twobody_cyl STL) and the fba-fine Q5 leak scope
-   (handoff §6: corner-sphere exclusion / fragment merge / accept exit 4).
+   work/HANDOFF_filleted_box_fidelity_exit4_20261227.md.
+   **POLICY DECIDED 2026-12-27:** (a) keep the fillet-specific fallback in
+   `main.py` (do not expand to a catch-all); (b) for `fba-fine` (handoff §6),
+   prefer Option 1 (corner-sphere-aware exclusion in `hinge.py`, implementation
+   deferred), with fragment merge and accepting exit 4 as lower priority.
    **NIGHT UPDATE 2026-12-27:** first real user shapes arrived
    (Angle_Bracket_Fillet ×4, manifest user_stl + user_stl_section
    mesh-sanity pins, all OK) — they carry GENUINE 135° spans + torus
