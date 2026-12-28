@@ -66,3 +66,16 @@ run_id,input,exit,verdict,gt_volume_mm3,out_volume_mm3,rel_err_pct,max_dev_mm,se
 20261228@9b998b1,fixtures/stl/Funnel_Cake_Very_Easy_Difficulty.stl,0,OK,365500.0000,365460.6499,-0.0108,0.0171,8.4
 20261228@9b998b1,inbox/Funnel_Cake_Hard_Difficulty.stl,0,OK,360200.0000,360282.2009,0.0228,0.4273,24.1
 20261228@9b998b1,inbox/Funnel_Cake_Medium_Difficulty.stl,0,OK,364400.0000,364405.3120,0.0015,0.0200,13.3
+20261228@6fd97ec,fixtures/stl/Angle_Bracket_Fillet_Easy.stl,0,OK,109000.0000,109028.0515,0.0257,48.9610,4.3
+20261228@6fd97ec,fixtures/stl/Angle_Bracket_Fillet_Hard.stl,0,OK,111300.0000,111314.4532,0.0130,48.9610,12.0
+20261228@6fd97ec,fixtures/stl/Angle_Bracket_Fillet_Medium.stl,0,OK,110200.0000,110186.2369,-0.0125,48.9610,5.5
+20261228@6fd97ec,fixtures/stl/Angle_Bracket_Fillet_Very_Easy.stl,0,OK,107900.0000,107897.0106,-0.0028,48.9610,2.8
+20261228@6fd97ec,fixtures/stl/Chair Tray.stl,4,FIDELITY-REJECT,763200.0000,2438012.8881,219.4461,23.4927,47.3
+20261228@6fd97ec,fixtures/stl/Filament_Feeder_Meshbody.stl,4,FIDELITY-REJECT,86650.0000,3048.8326,-96.4814,165.4193,50.7
+20261228@6fd97ec,fixtures/stl/Funnel_Cake_Easiest_Difficulty.stl,0,OK,366200.0000,366193.5253,-0.0018,0.0171,8.2
+20261228@6fd97ec,fixtures/stl/Funnel_Cake_Easy_Difficulty.stl,0,OK,364000.0000,363994.9495,-0.0014,0.0171,9.1
+20261228@6fd97ec,fixtures/stl/Funnel_Cake_Very_Easy_Difficulty.stl,0,OK,365500.0000,365460.6499,-0.0108,0.0171,8.6
+20261228@6fd97ec,fixtures/stl/Part_Holder.stl,4,FIDELITY-REJECT,296200.0000,3517.5076,-98.8125,107.4140,119.1
+20261228@6fd97ec,fixtures/stl/Tent_Frame_2-375_Cuts.stl,4,FIDELITY-REJECT,1874000.0000,35461537.7374,1792.2912,389.2341,30.4
+20261228@6fd97ec,inbox/Funnel_Cake_Hard_Difficulty.stl,0,OK,360200.0000,360282.2009,0.0228,0.4273,26.3
+20261228@6fd97ec,inbox/Funnel_Cake_Medium_Difficulty.stl,0,OK,364400.0000,364405.3120,0.0015,0.0200,14.9
