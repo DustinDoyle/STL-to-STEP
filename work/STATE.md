@@ -5,6 +5,23 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (Cleaner symmetric C1 wrap-around tube-exit fillet in tubular_joint.py — Tent_Frame_2-375_Cuts.stl):_
+(1) Surface-quality diagnosis on `f159575`:
+- While `f159575` cut tube-exit `IN->OUT` to `0.21 mm`, it jumped total face count from `141` to `354` (`288` faces in the 12 tube exits — `24` per exit), with a double-line crack at `w = 0` (`w_lo = 0.1` split), an `8.5 mm²` flat step at `t_start`, a `12.3 mm²` exposed torus end-cap step at the mid-join, and `+0.82 mm` `OUT->IN` gusset-side overhangs.
+- Evaluated candidate pure-analytic wrap-around constructions:
+  - OCCT `BRepFilletAPI_MakeFillet` on the `R = 42` tube-to-rounded-gusset edges returns `IsDone = False` (and would produce BSplines).
+  - A single analytic torus has a hard geometric lower bound of `1.36 mm` max (`0.69 mm` RMS) on the 3D non-planar rolling-ball canal and cannot stay `C1`-tangent at `t_start`.
+  - A **symmetric `C1`-continuous tri-arc analytic torus wrap-around** (`straight R=42 cylinder --C1--> T1 --C1--> T2 --C1--> T3`, exact `R_min = 42.0 mm`, fused into one smooth `C1` cutter `t1.fuse(t2).fuse(t3)` per side and cut from a single symmetric `[-w, +w]` block) eliminates the `w = 0` crack, `t_start` step, and internal join steps with `0` BSplines.
+(2) Implementation in `tubular_joint.py` (`_torus_signed_dist`, `_make_torus_from_start`, `_build_symmetric_c1_wrap_strip`, plus `ShapeUpgrade_UnifySameDomain` in `recover_component`):
+- Implements the requested 3-step sequence in `_build_gusset_fillets`: (1) end straight `R_fil` strips at exact axial divergence `t_start ≈ 197.74 mm`; (2) try the cleaner symmetric `C1` analytic torus wrap-around first; (3) fall back to `_build_rolling_ball_washout_strip` (and then legacy cone-taper) only if the clean wrap-around fails.
+(3) Before (`f159575`) vs After on `fixtures/stl/Tent_Frame_2-375_Cuts.stl` (default CLI):
+- **Total faces (`0` BSplines)**: **`354 -> 234` (`-33.9%`, `-120` faces)** — `PLANE 113 -> 41` (`-63.7%`), `CYLINDER 173 -> 118` (`-31.8%`), `TORUS 63 -> 70`, `SPHERE 5 -> 5`.
+- **12 tube-exit faces (`[195..270]`)**: **`288 -> 174` (`-39.6%`)**, `area > 0.05 mm²`: **`213 -> 120` (`-43.7%`)**, **`0` planes `> 0.05 mm²`**.
+- **All 12 tube exits (`[195..270]`)**: `IN->OUT` max `0.2137 -> 0.3202 mm` (`p99 0.2685`, `>0.5mm: 0`, `>1.0mm: 0`); `OUT->IN` max **`0.8192 -> 0.4602 mm` (`-43.8%`)**, **`>0.5mm: 75 -> 0`**, `>1.0mm: 0`.
+- **Overall**: **exit 0 PASS**, 1 watertight manifold solid (`0` bad edges), exact Euler `-2 -> -2` (genus `2 -> 2`), global max dev unchanged at `1.6543 / 1.7654 mm` (untouched outer hub corners).
+- **Volume**: `1,871,137.42 mm³` (`-0.288%` vs STL `1,876,540.17 mm³`; `-0.153%` vs GT `1,874,000 mm³`); the `-1,459 mm³` (`-0.078%`) shift from `f159575` removes the `+0.82 mm` gusset-side overhang across the 12 exits while the untouched `-2,027 mm³` (`-0.108%`) outer-hub-corner deficit remains in scope.
+(4) Verification: tightened `tests/test_tent_frame_fixes.py` (`OUT->IN < 0.60 mm`, `0` verts `>0.5 mm`, `len(Faces) < 260`, `PLANE < 60`); targeted pytest (`test_tent_frame_fixes.py`, `test_revolved.py`, `test_chair_tray_fixes.py`) passed 37/37 (`exit 0`); CLI E2E `exit 0` on `Tent_Frame_2-375_Cuts.stl`, `cube_20__medium.stl`, `Angle_Bracket_Fillet_Hard.stl`, and `Chair Tray.stl`. Before/after close-up render saved to `/tmp/tf_wrap_after.png`.
+
 _2026-12-28 (verification of `f159575` rolling-ball tube-exit fillet washout):_
 (1) Dustin's `f159575` (pure-analytic rolling-ball tube-exit fillet washout
 in `tubular_joint.py`; 12 washout blocks carved from 2 partial analytic

@@ -729,6 +729,375 @@ def _fit_3d_arc(q_seg):
     return c3, ax, r_maj
 
 
+
+
+def _torus_signed_dist(pts, center, axis, r_maj, r_min):
+    """Signed radial distance from points to an analytic torus."""
+    ax = np.asarray(axis, dtype=float)
+    n_ax = float(np.linalg.norm(ax))
+    if n_ax < 1e-9:
+        return np.full(len(pts), 1e6)
+    ax = ax / n_ax
+    v = pts - np.asarray(center, dtype=float)[None, :]
+    h = v @ ax
+    r_perp = np.linalg.norm(v - h[:, None] * ax[None, :], axis=1)
+    return np.hypot(r_perp - float(r_maj), h) - float(r_min)
+
+
+def _make_torus_from_start(center, axis, r_maj, r_min, q_start, t_dir, sweep, m0=0.0, m1=0.0):
+    """Build a pure-analytic partial torus starting at q_start along tangent t_dir."""
+    import cadquery as cq
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeTorus
+    from OCP.gp import gp_Ax2, gp_Pnt, gp_Dir
+
+    c = np.asarray(center, dtype=float)
+    ax = np.asarray(axis, dtype=float)
+    n_ax = float(np.linalg.norm(ax))
+    if n_ax < 1e-9 or r_maj <= r_min + 0.4:
+        return None
+    ax = ax / n_ax
+    v0 = np.asarray(q_start, dtype=float) - c
+    v0 = v0 - float(np.dot(v0, ax)) * ax
+    n_v0 = float(np.linalg.norm(v0))
+    if n_v0 < 1e-9:
+        return None
+    e1 = v0 / n_v0
+    e2 = np.cross(ax, e1)
+    if float(np.dot(e2, t_dir)) < 0.0:
+        ax = -ax
+        e2 = -e2
+    a0 = -float(m0)
+    sw = min(float(sweep) + float(m0) + float(m1), 1.8 * np.pi)
+    if sw <= 1e-4:
+        return None
+    e1_rot = np.cos(a0) * e1 + np.sin(a0) * e2
+    ax2 = gp_Ax2(
+        gp_Pnt(float(c[0]), float(c[1]), float(c[2])),
+        gp_Dir(float(ax[0]), float(ax[1]), float(ax[2])),
+        gp_Dir(float(e1_rot[0]), float(e1_rot[1]), float(e1_rot[2])),
+    )
+    return cq.Solid(BRepPrimAPI_MakeTorus(ax2, float(r_maj), float(r_min), float(sw)).Shape())
+
+
+def _build_symmetric_c1_wrap_strip(
+    O, arm_ax, arm_sign, gus_u_ax, gus_u_sign, w,
+    r_out, H, r_fil, cx, cy, r_big, L_arm, a1, gus_clip_full,
+    target_shift=-0.05, pos_weight=3.0,
+):
+    """Build pure-analytic straight R_fil strips ending at exact axial divergence t_start
+    plus a single symmetric C1-continuous analytic torus wrap-around solid covering both
+    +w and -w sides together (zero w=0 split gap, zero t_start step, zero join steps).
+
+    The wrap-around cutter is a C1-smooth chain of 3 partial analytic tori of exact minor
+    radius R_fil (straight R_fil cylinder --C1--> T1 --C1--> T2 --C1--> T3), fused into one
+    smooth cutter solid per side so no internal end-cap planes remain.
+    Returns (straight_plus, straight_minus, wrap_solid) or None to trigger fallback.
+    """
+    import cadquery as cq
+    from scipy.optimize import least_squares
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeTorus
+    from OCP.gp import gp_Ax2, gp_Pnt, gp_Dir
+
+    r_round = float(H) - 0.05
+    r_big_f = float(r_big) + float(H)
+    w_c = float(H) + float(r_fil)
+    u_c_sq = (r_out + r_fil) ** 2 - w_c ** 2
+    if u_c_sq <= 1.0 or r_round <= 0.2:
+        return None
+    u_c = float(np.sqrt(u_c_sq))
+    t_tube = np.array([u_c, w_c]) * (r_out / (r_out + r_fil))
+    th0 = float(np.arctan2(w_c, u_c))
+
+    e_u = np.zeros(3); e_u[gus_u_ax] = gus_u_sign
+    e_t = np.zeros(3); e_t[arm_ax] = arm_sign
+    # Always use a right-handed frame (e_u, e_t, e_w) so all symmetric exits have identical handedness
+    e_w = np.cross(e_t, e_u)
+    if float(np.linalg.norm(e_w)) < 0.9:
+        return None
+
+    c_t = cx if arm_ax == a1 else cy
+    c_u = cy if arm_ax == a1 else cx
+
+    ts = np.linspace(0.0, 1.0, 600)
+    thetas = th0 * (1.0 - ts ** 2)
+    u_q = (r_out + r_fil) * np.cos(thetas)
+    w_q = (r_out + r_fil) * np.sin(thetas)
+    r_xy = r_big_f - np.sqrt(np.maximum(0.0, (H + r_fil) ** 2 - w_q ** 2))
+    radicand = r_xy ** 2 - (c_u - u_q) ** 2
+    if float(radicand.min()) <= 1.0:
+        return None
+    t_q = c_t - np.sqrt(radicand)
+    t_start = float(t_q[0])
+    t_end = float(t_q[-1])
+    if not (1.0 < t_start < t_end < float(L_arm) - 1.0):
+        return None
+
+    q_dense = (
+        O[None, :]
+        + u_q[:, None] * e_u[None, :]
+        + t_q[:, None] * e_t[None, :]
+        + w_q[:, None] * e_w[None, :]
+    )
+    ds = np.linalg.norm(np.diff(q_dense, axis=0), axis=1)
+    s_arc = np.r_[0.0, np.cumsum(ds)]
+    if float(s_arc[-1]) < 5.0:
+        return None
+    s_uni = np.linspace(0.0, float(s_arc[-1]), 400)
+    q_uni = np.column_stack([np.interp(s_uni, s_arc, q_dense[:, k]) for k in range(3)])
+    t_uni = np.interp(s_uni, s_arc, t_q)
+    u_q_uni = np.interp(s_uni, s_arc, u_q)
+    w_q_uni = np.interp(s_uni, s_arc, w_q)
+    w_tube_uni = w_q_uni * (r_out / (r_out + r_fil))
+    w_gus_uni = w_q_uni * (H / (H + r_fil))
+
+    d_xy = np.column_stack([u_q_uni - c_u, t_uni - c_t])
+    d_xy_n = np.maximum(np.linalg.norm(d_xy, axis=1, keepdims=True), 1e-9)
+    s_big = np.array([c_u, c_t]) + r_big_f * (d_xy / d_xy_n)
+    p_gus_u = s_big[:, 0] + (H / (H + r_fil)) * (u_q_uni - s_big[:, 0])
+    p_gus_t = s_big[:, 1] + (H / (H + r_fil)) * (t_uni - s_big[:, 1])
+    p_tube_uni = (
+        O[None, :]
+        + (u_q_uni * (r_out / (r_out + r_fil)))[:, None] * e_u[None, :]
+        + t_uni[:, None] * e_t[None, :]
+        + w_tube_uni[:, None] * e_w[None, :]
+    )
+    p_gus_uni = (
+        O[None, :]
+        + p_gus_u[:, None] * e_u[None, :]
+        + p_gus_t[:, None] * e_t[None, :]
+        + w_gus_uni[:, None] * e_w[None, :]
+    )
+
+    # Sample closed-form analytic rolling-ball canal surface between P_tube and P_gus
+    idx_s = np.linspace(0, len(q_uni) - 1, 60, dtype=int)
+    canal_pts = []
+    is_boundary = []
+    for i in idx_s:
+        v1 = p_tube_uni[i] - q_uni[i]
+        v2 = p_gus_uni[i] - q_uni[i]
+        n1v = float(np.linalg.norm(v1))
+        n2v = float(np.linalg.norm(v2))
+        if n1v < 1e-9 or n2v < 1e-9:
+            continue
+        v1 /= n1v
+        v2 /= n2v
+        ang = float(np.arccos(np.clip(np.dot(v1, v2), -1.0, 1.0)))
+        for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
+            d = v1 if ang < 1e-6 else (np.sin((1.0 - frac) * ang) * v1 + np.sin(frac * ang) * v2) / np.sin(ang)
+            pt = q_uni[i] + r_fil * d
+            if np.hypot(float(np.dot(pt - O, e_u)), float(np.dot(pt - O, e_w))) >= r_out - 0.1:
+                canal_pts.append(pt)
+                is_boundary.append(frac in (0.0, 1.0))
+    if len(canal_pts) < 30:
+        return None
+    canal_pts = np.asarray(canal_pts)
+    is_boundary = np.asarray(is_boundary)
+    Q0 = q_uni[0]
+
+    def unpack(x):
+        a1_v, b1_v, phi1_v, a2_v, b2_v, phi2_v, a3_v, b3_v = x
+        R1 = float(np.hypot(a1_v, b1_v))
+        n1 = (a1_v * e_u + b1_v * e_w) / max(R1, 1e-9)
+        C1 = Q0 + a1_v * e_u + b1_v * e_w
+        ax1 = np.cross(e_t, n1)
+        Q1 = C1 - R1 * np.cos(phi1_v) * n1 + R1 * np.sin(phi1_v) * e_t
+        T1 = np.sin(phi1_v) * n1 + np.cos(phi1_v) * e_t
+        n1_e = np.cos(phi1_v) * n1 - np.sin(phi1_v) * e_t
+        R2 = float(np.hypot(a2_v, b2_v))
+        C2 = Q1 + a2_v * n1_e + b2_v * ax1
+        n2 = (C2 - Q1) / max(R2, 1e-9)
+        ax2 = np.cross(T1, n2)
+        Q2 = C2 - R2 * np.cos(phi2_v) * n2 + R2 * np.sin(phi2_v) * T1
+        T2 = np.sin(phi2_v) * n2 + np.cos(phi2_v) * T1
+        n2_e = np.cos(phi2_v) * n2 - np.sin(phi2_v) * T1
+        R3 = float(np.hypot(a3_v, b3_v))
+        C3 = Q2 + a3_v * n2_e + b3_v * ax2
+        n3 = (C3 - Q2) / max(R3, 1e-9)
+        ax3 = np.cross(T2, n3)
+        return (C1, ax1, R1, Q1, T1, C2, ax2, R2, Q2, T2, C3, ax3, R3)
+
+    def res_spine(x):
+        C1, ax1, R1, Q1, T1, C2, ax2, R2, Q2, T2, C3, ax3, R3 = unpack(x)
+        if min(R1, R2, R3) <= r_fil + 2.0 or x[2] <= 0.05 or x[5] <= 0.05 or x[2] >= 1.5 or x[5] >= 1.5:
+            return np.full(len(q_uni), 50.0)
+        s1 = (q_uni - Q1) @ T1
+        s2 = (q_uni - Q2) @ T2
+        err = np.empty(len(q_uni))
+        for m, C, ax, R in ((s1 <= 0, C1, ax1, R1), ((s1 > 0) & (s2 <= 0), C2, ax2, R2), (s2 > 0, C3, ax3, R3)):
+            if m.any():
+                v = q_uni[m] - C
+                h = v @ ax
+                rp = np.linalg.norm(v - h[:, None] * ax, axis=1)
+                err[m] = np.hypot(h, rp - R)
+        return err
+
+    def res_surf(x):
+        C1, ax1, R1, Q1, T1, C2, ax2, R2, Q2, T2, C3, ax3, R3 = unpack(x)
+        if min(R1, R2, R3) <= r_fil + 2.0 or x[2] <= 0.05 or x[5] <= 0.05 or x[2] >= 1.5 or x[5] >= 1.5:
+            return np.full(len(canal_pts), 50.0)
+        s1 = (canal_pts - Q1) @ T1
+        s2 = (canal_pts - Q2) @ T2
+        err = np.empty(len(canal_pts))
+        for m, C, ax, R in ((s1 <= 0, C1, ax1, R1), ((s1 > 0) & (s2 <= 0), C2, ax2, R2), (s2 > 0, C3, ax3, R3)):
+            if m.any():
+                err[m] = _torus_signed_dist(canal_pts[m], C, ax, R, r_fil)
+        e_adj = err.copy()
+        over = is_boundary & (err > target_shift)
+        e_adj[over] = pos_weight * (err[over] - target_shift)
+        return e_adj
+
+    o1 = least_squares(res_spine, [20.0, -90.0, 0.35, 60.0, 10.0, 0.40, 48.0, 10.0], method="lm")
+    o2 = least_squares(res_surf, o1.x, method="lm")
+    C1, ax1, R1, Q1, T1, C2, ax2, R2, Q2, T2, C3, ax3, R3 = unpack(o2.x)
+    phi1 = float(o2.x[2])
+    phi2 = float(o2.x[5])
+    if min(R1, R2, R3) <= r_fil + 1.0 or phi1 <= 0.03 or phi2 <= 0.03:
+        return None
+    v3_0 = Q2 - C3
+    v3_0 -= float(np.dot(v3_0, ax3)) * ax3
+    n_v3_0 = float(np.linalg.norm(v3_0))
+    v3_1 = q_uni[-1] - C3
+    v3_1 -= float(np.dot(v3_1, ax3)) * ax3
+    n_v3_1 = float(np.linalg.norm(v3_1))
+    if n_v3_0 < 1e-9 or n_v3_1 < 1e-9:
+        return None
+    phi3 = float(np.arccos(np.clip(np.dot(v3_0 / n_v3_0, v3_1 / n_v3_1), -1.0, 1.0)))
+    if phi3 <= 0.03:
+        return None
+
+    # 1. Straight R_fil strips (+w and -w) ending at exact axial divergence t_start
+    ang1 = np.arctan2(H - w_c, 0.0)
+    ang2 = np.arctan2(t_tube[1] - w_c, t_tube[0] - u_c)
+    angm = 0.5 * (ang1 + ang2)
+    m_arc = np.array([u_c + r_fil * np.cos(angm), w_c + r_fil * np.sin(angm)])
+    pln_t = cq.Plane(origin=tuple(float(x) for x in O), xDir=tuple(e_u), normal=tuple(e_t))
+    straights = []
+    for ys in (-1.0, 1.0):
+        st = (
+            cq.Workplane(pln_t)
+            .moveTo(0.0, 0.0)
+            .lineTo(float(u_c), float(ys * H))
+            .threePointArc(
+                (float(m_arc[0]), float(ys * m_arc[1])),
+                (float(t_tube[0]), float(ys * t_tube[1])),
+            )
+            .lineTo(0.0, 0.0)
+            .close()
+            .extrude(t_start)
+            .val()
+        )
+        straights.append(st)
+
+    # 2. Single symmetric wrap-around block spanning [-w_tube, +w_tube] (no w=0 split gap)
+    n_u = np.cross(e_t, e_w)
+    ext_sign = 1.0 if float(np.dot(n_u, e_u)) > 0 else -1.0
+    pln_tw = cq.Plane(origin=tuple(float(x) for x in O), xDir=tuple(e_t), normal=tuple(n_u))
+    k_q1 = len(q_uni) // 4
+    k_mid = len(q_uni) // 2
+    k_q3 = (3 * len(q_uni)) // 4
+    wb = (
+        cq.Workplane(pln_tw)
+        .moveTo(float(t_start), -float(w_tube_uni[0]))
+        .threePointArc(
+            (float(t_uni[k_q1]), -float(w_tube_uni[k_q1])),
+            (float(t_uni[k_mid]), -float(w_tube_uni[k_mid])),
+        )
+        .threePointArc(
+            (float(t_uni[k_q3]), -float(w_tube_uni[k_q3])),
+            (float(t_end + 1.0), -0.5),
+        )
+        .lineTo(float(t_end + 1.0), 0.5)
+        .threePointArc(
+            (float(t_uni[k_q3]), float(w_tube_uni[k_q3])),
+            (float(t_uni[k_mid]), float(w_tube_uni[k_mid])),
+        )
+        .threePointArc(
+            (float(t_uni[k_q1]), float(w_tube_uni[k_q1])),
+            (float(t_start), float(w_tube_uni[0])),
+        )
+        .close()
+        .extrude(ext_sign * float(u_c))
+        .val()
+    ).intersect(gus_clip_full)
+
+    # Trim exterior corner below P_gus(s) outside inset gusset big torus (0.15 mm inset
+    # avoids coincident torus seams when fusing with the rounded gusset).
+    c_big_3d = O + c_u * e_u + c_t * e_t
+    cyl_big = cq.Solid.makeCylinder(
+        float(r_big + r_round + 0.15), float(2.0 * r_round + 2.0),
+        cq.Vector(*(c_big_3d - (r_round + 1.0) * e_w)), cq.Vector(*e_w),
+    )
+    ax2_big = gp_Ax2(
+        gp_Pnt(float(c_big_3d[0]), float(c_big_3d[1]), float(c_big_3d[2])),
+        gp_Dir(float(e_w[0]), float(e_w[1]), float(e_w[2])),
+    )
+    t_big = cq.Solid(BRepPrimAPI_MakeTorus(ax2_big, float(r_big + r_round + 0.15), float(r_round - 0.15)).Shape())
+    w_m0 = float(r_round) - 0.05
+    w_mask = (
+        cq.Workplane(pln_tw)
+        .moveTo(float(t_start - 1.0), -w_m0)
+        .threePointArc(
+            (float(p_gus_t[k_q1]), -min(w_m0, float(w_gus_uni[k_q1]) + 0.3)),
+            (float(p_gus_t[k_mid]), -min(w_m0, float(w_gus_uni[k_mid]) + 0.3)),
+        )
+        .threePointArc(
+            (float(p_gus_t[k_q3]), -min(w_m0, float(w_gus_uni[k_q3]) + 0.6)),
+            (float(t_end + 2.0), -3.0),
+        )
+        .lineTo(float(t_end + 2.0), 3.0)
+        .threePointArc(
+            (float(p_gus_t[k_q3]), min(w_m0, float(w_gus_uni[k_q3]) + 0.6)),
+            (float(p_gus_t[k_mid]), min(w_m0, float(w_gus_uni[k_mid]) + 0.3)),
+        )
+        .threePointArc(
+            (float(p_gus_t[k_q1]), min(w_m0, float(w_gus_uni[k_q1]) + 0.3)),
+            (float(t_start - 1.0), w_m0),
+        )
+        .close()
+        .extrude(ext_sign * float(u_c + 10.0))
+        .val()
+    )
+    wb = wb.cut(cyl_big.cut(t_big).intersect(w_mask))
+
+    # Cut fused C1 tri-arc torus cutter (t1.fuse(t2).fuse(t3)) for +w and -w
+    for w_sign in (1.0, -1.0):
+        def _mir(v, is_pt=True):
+            if w_sign > 0:
+                return v
+            base_v = (v - O) if is_pt else v
+            return (O if is_pt else 0.0) + base_v - 2.0 * float(np.dot(base_v, e_w)) * e_w
+
+        t1 = _make_torus_from_start(_mir(C1), _mir(ax1, False), R1, r_fil, _mir(q_uni[0]), _mir(e_t, False), phi1, m0=0.05, m1=0.0)
+        t2 = _make_torus_from_start(_mir(C2), _mir(ax2, False), R2, r_fil, _mir(Q1), _mir(T1, False), phi2, m0=0.0, m1=0.0)
+        t3 = _make_torus_from_start(_mir(C3), _mir(ax3, False), R3, r_fil, _mir(Q2), _mir(T2, False), phi3, m0=0.0, m1=0.20)
+        if t1 is None or t2 is None or t3 is None:
+            return None
+        cutter = t1.fuse(t2).fuse(t3)
+        if not cutter.isValid():
+            return None
+        wb = wb.cut(cutter)
+
+    sols = wb.Solids() if not isinstance(wb, cq.Solid) else [wb]
+    if not sols:
+        return None
+    if len(sols) > 1:
+        sols = sorted(sols, key=lambda s: -s.Volume())
+        wb = sols[0]
+    else:
+        wb = sols[0]
+
+    if (
+        not straights[0].isValid()
+        or not straights[1].isValid()
+        or not wb.isValid()
+        or _count_non_analytic_faces(straights[0]) > 0
+        or _count_non_analytic_faces(straights[1]) > 0
+        or _count_non_analytic_faces(wb) > 0
+    ):
+        return None
+    return straights[0], straights[1], wb
+
+
 def _build_rolling_ball_washout_strip(
     O, arm_ax, arm_sign, gus_u_ax, gus_u_sign, w, gus_w_sign,
     r_out, H, r_fil, cx, cy, r_big_f, L_arm, a1, gus_clip,
@@ -976,37 +1345,69 @@ def _build_gusset_fillets(arms, gussets, O, r_fil):
             if gus_clip is None:
                 continue
 
-        # Try pure-analytic rolling-ball torus-arc washout for full-round gussets
-        # (replaces the truncated vertical end cap at the tube exit with a smooth
-        # 2-torus washout all the way to w = 0 on the tube).
+        # Sequence for full-round gusset tube-exit fillets:
+        # 1. End straight R_fil strips at exact axial divergence t_start and attempt
+        #    the cleaner symmetric C1-continuous analytic torus wrap-around first.
+        # 2. Only if the clean wrap-around fails, fall back to the multi-piece
+        #    2-torus rolling-ball washout (_build_rolling_ball_washout_strip).
         washout_done = False
         if gus["full_round"]:
             gus_clip_full = _make_gusset_solid(gus, O, thickness_half=r_out, inset=0.0)
             if gus_clip_full is not None:
+                # Primary: cleaner symmetric C1 wrap-around (both +w and -w together)
                 cand_st = []
                 cand_wb = []
-                ok_all = True
+                ok_wrap = True
                 for (arm_ax, arm_sign, gus_u_ax, gus_u_sign) in ((a1, s1, a2, s2), (a2, s2, a1, s1)):
                     L_arm = arm_by_axis[arm_ax]["length"]
-                    for gus_w_sign in (-1, 1):
-                        res_w = _build_rolling_ball_washout_strip(
-                            O, arm_ax, arm_sign, gus_u_ax, gus_u_sign, w, gus_w_sign,
-                            r_out, H, r_fil, cx, cy, r_big + H, L_arm, a1, gus_clip_full,
+                    try:
+                        res_wrap = _build_symmetric_c1_wrap_strip(
+                            O, arm_ax, arm_sign, gus_u_ax, gus_u_sign, w,
+                            r_out, H, r_fil, cx, cy, r_big, L_arm, a1, gus_clip_full,
                         )
-                        if res_w is None:
-                            ok_all = False
-                            break
-                        st_s, wb_s = res_w
-                        if st_s.Volume() > 1.0:
-                            cand_st.append(st_s)
-                        if wb_s.Volume() > 1.0:
-                            cand_wb.append(wb_s)
-                    if not ok_all:
+                    except Exception:
+                        res_wrap = None
+                    if res_wrap is None:
+                        ok_wrap = False
                         break
-                if ok_all and cand_st and cand_wb:
+                    st_p, st_m, wb_s = res_wrap
+                    if st_p.Volume() > 1.0:
+                        cand_st.append(st_p)
+                    if st_m.Volume() > 1.0:
+                        cand_st.append(st_m)
+                    if wb_s.Volume() > 1.0:
+                        cand_wb.append(wb_s)
+                if ok_wrap and cand_st and cand_wb:
                     straight_solids.extend(cand_st)
                     washout_solids.extend(cand_wb)
                     washout_done = True
+
+                # Fallback: multi-piece 2-torus washout per side
+                if not washout_done:
+                    cand_st = []
+                    cand_wb = []
+                    ok_all = True
+                    for (arm_ax, arm_sign, gus_u_ax, gus_u_sign) in ((a1, s1, a2, s2), (a2, s2, a1, s1)):
+                        L_arm = arm_by_axis[arm_ax]["length"]
+                        for gus_w_sign in (-1, 1):
+                            res_w = _build_rolling_ball_washout_strip(
+                                O, arm_ax, arm_sign, gus_u_ax, gus_u_sign, w, gus_w_sign,
+                                r_out, H, r_fil, cx, cy, r_big + H, L_arm, a1, gus_clip_full,
+                            )
+                            if res_w is None:
+                                ok_all = False
+                                break
+                            st_s, wb_s = res_w
+                            if st_s.Volume() > 1.0:
+                                cand_st.append(st_s)
+                            if wb_s.Volume() > 1.0:
+                                cand_wb.append(wb_s)
+                        if not ok_all:
+                            break
+                    if ok_all and cand_st and cand_wb:
+                        straight_solids.extend(cand_st)
+                        washout_solids.extend(cand_wb)
+                        washout_done = True
 
         # Fallback: 4 fillet strips per gusset (cone-taper or gus_clip)
         if not washout_done:
@@ -1263,6 +1664,23 @@ def recover_component(T, cyls=None, spheres=None, tori=None):
         if len(sols) != 1:
             return None, None
         part = sols[0]
+
+    # Unify coplanar / co-cylindrical / co-toroidal faces when valid & pure-analytic
+    try:
+        from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+        usd = ShapeUpgrade_UnifySameDomain(part.wrapped, True, True, False)
+        usd.Build()
+        cand_u = cq.Shape(usd.Shape())
+        sols_u = cand_u.Solids() if not isinstance(cand_u, cq.Solid) else [cand_u]
+        if (
+            len(sols_u) == 1
+            and sols_u[0].isValid()
+            and check_manifold(sols_u[0]) == 0
+            and _count_non_analytic_faces(sols_u[0]) == 0
+        ):
+            part = sols_u[0]
+    except Exception:
+        pass
 
     if not part.isValid() or check_manifold(part) != 0:
         return None, None

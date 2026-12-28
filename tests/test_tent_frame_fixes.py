@@ -94,16 +94,18 @@ def test_tent_frame_fixture_pure_analytic_exit_0():
         in_bodies = fidelity._load_input(stl)
         in_b = in_bodies[0]
         vol_err = abs(sol.Volume() - in_b["volume"]) / in_b["volume"]
-        # Removing the +2,359 mm3 blunt-step excess at the 12 tube exits brings
-        # tube-exit volume error to ~+35 mm3 (+0.002%), unmasking the pre-existing
-        # -2,027 mm3 outer-hub-corner deficit (~0.21% total, well under 0.5%).
-        assert vol_err < 0.0025
+        # Removing the blunt-step excess and +0.82 mm gusset-side overhang at the
+        # 12 tube exits unmasks the pre-existing -2,027 mm3 outer-hub-corner deficit
+        # (~0.29% total, well under 0.5%).
+        assert vol_err < 0.0035
 
         geom_types = {f.geomType() for f in sol.Faces()}
         assert geom_types <= {"PLANE", "CYLINDER", "CONE", "TORUS", "SPHERE"}
         assert "TORUS" in geom_types
-        # Rolling-ball tube-exit washout adds 2 analytic tori per strip on top of the 24 gusset tori
+        # Symmetric C1 wrap-around replaces the patchy 354-face washout with a cleaner B-Rep
         assert sum(1 for f in sol.Faces() if f.geomType() == "TORUS") > 24
+        assert len(sol.Faces()) < 260
+        assert sum(1 for f in sol.Faces() if f.geomType() == "PLANE") < 60
 
         # High-aspect fillet quality: overall and per-region max deviation < 2.0 mm
         import numpy as np
@@ -135,5 +137,5 @@ def test_tent_frame_fixture_pure_analytic_exit_0():
         d_te_oi = fidelity._distances(v_out[te_out], in_b)
         assert float(d_te_io.max()) < 0.35
         assert int(np.count_nonzero(d_te_io > 0.5)) == 0
-        assert float(d_te_oi.max()) < 1.0
-        assert int(np.count_nonzero(d_te_oi > 1.0)) == 0
+        assert float(d_te_oi.max()) < 0.60
+        assert int(np.count_nonzero(d_te_oi > 0.5)) == 0
