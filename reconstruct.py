@@ -561,9 +561,12 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
     print(f"loaded {len(patches)} patches: {len(cyl)} cylinder, {len(pln)} plane{extra}")
 
     solids = []
+    n_sector = 0
     for pt in cyl:
         sol, kind = build_cylinder(pt, full_span)
         solids.append(sol)
+        if kind == "sector":
+            n_sector += 1
         print(f"  cylinder R={pt['radius']:.4f} span={pt['angle_span_deg']:.1f}deg "
               f"h={abs(pt['axial_span'][1]-pt['axial_span'][0]):.3f} -> {kind} solid "
               f"(vol={sol.Volume():.4f})")
@@ -654,6 +657,16 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
     src_vol = sum(solid_volumes.values())
     print(f"volume: source={src_vol:.4f}  reconstructed={out_vol:.4f}  "
           f"ratio={out_vol / src_vol if src_vol else float('nan'):.6f}")
+    try:
+        import fidelity
+        gap = fidelity.unfilled_volume_message(
+            abs(src_vol), out_vol, stage="additive reconstruction",
+            sector_count=n_sector, output_solids=len(solids))
+        if gap:
+            print(gap)
+    except Exception:
+        # Optional diagnostics must not change reconstruction behavior.
+        pass
 
     cyl_dev, pln_dev, covered = deviation_report(patches, cache)
     if cyl_dev:

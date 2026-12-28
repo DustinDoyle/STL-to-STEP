@@ -371,3 +371,99 @@ def check(input_path, solids):
     print(f"fidelity: {'PASS' if ok else 'FAIL'} "
           f"({time.perf_counter() - start:.3f} s)")
     return ok
+
+
+def unfilled_volume_message(input_volume, output_volume, stage="final output",
+                            sector_count=0, input_bodies=None,
+                            output_solids=None, topology=None):
+    """Describe a net volume deficit beyond the existing fidelity tolerance.
+
+    This is diagnostic only. The value is the difference between total input
+    and output volumes, not a boolean measurement of individual missing regions.
+    """
+    import math
+
+    a, b = float(input_volume), float(output_volume)
+    if not (math.isfinite(a) and math.isfinite(b)) or a <= 0 or b < 0:
+        return None
+    missing = a - b
+    if missing <= 0 or missing / a <= MAX_VOLUME_ERROR:
+        return None
+    msg = (f"WARNING: unfilled volume ({stage}): {missing:.4f} mm3 "
+           f"({100.0 * missing / a:.3f}% of input); "
+           f"input={a:.4f} mm3 output={b:.4f} mm3")
+    if output_solids is not None:
+        if input_bodies is not None:
+            msg += f"; input bodies={input_bodies} output solids={output_solids}"
+            if input_bodies != output_solids:
+                msg += " (residual topology gap: body-count mismatch)"
+        else:
+            msg += f"; output solids={output_solids}"
+    if topology:
+        msg += f"; {topology}"
+    if sector_count:
+        msg += (f"; {sector_count} sector/arc prism(s): possible missing "
+                "flat-block/concave-fill region bounded by walls and interfaces "
+                "with arc/sector prisms")
+    else:
+        msg += "; output contains less material than the input"
+    return msg + ". No additional fill applied."
+
+
+def count_sector_prisms(solids):
+    """Count standalone partial-cylinder prisms with two radial side faces."""
+    import math
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+    count = 0
+    for solid in solids:
+        faces = solid.Faces()
+        kinds = [f.geomType() for f in faces]
+        if len(faces) != 5 or kinds.count("CYLINDER") != 1 or kinds.count("PLANE") != 4:
+            continue
+        cyl = faces[kinds.index("CYLINDER")]
+        surf = BRepAdaptor_Surface(cyl.wrapped)
+        span = abs(surf.LastUParameter() - surf.FirstUParameter())
+        if not 0.0 < span < 2.0 * math.pi - 1e-3:
+            continue
+        cylinder = surf.Cylinder()
+        loc, axis = cylinder.Location(), cylinder.Axis().Direction()
+        origin = np.array([loc.X(), loc.Y(), loc.Z()])
+        direction = np.array([axis.X(), axis.Y(), axis.Z()])
+        radial = 0
+        for face in faces:
+            if face.geomType() != "PLANE":
+                continue
+            plane = BRepAdaptor_Surface(face.wrapped).Plane()
+            n = plane.Axis().Direction()
+            normal = np.array([n.X(), n.Y(), n.Z()])
+            q = plane.Location()
+            point = np.array([q.X(), q.Y(), q.Z()])
+            if (abs(float(np.dot(normal, direction))) < 1e-5
+                    and abs(float(np.dot(normal, origin - point))) < 1e-4):
+                radial += 1
+        if radial == 2:
+            count += 1
+    return count
+
+
+def final_unfilled_volume_message(input_path, solids):
+    """Build the diagnostic for the retained output of a failed fidelity run."""
+    inputs = _load_input(input_path)
+    if os.path.splitext(input_path)[1].lower() not in (".step", ".stp"):
+        inputs = _group_cavities(inputs)
+    a = sum(body["volume"] for body in inputs)
+    b = sum(solid.Volume() for solid in solids)
+    # Avoid surface inspection when there is no material deficit.
+    if unfilled_volume_message(a, b) is None:
+        return None
+    topology = None
+    if len(inputs) == 1 and len(solids) == 1:
+        out = _solid_body(solids[0])
+        inp = inputs[0]
+        if inp["euler"] != out["euler"] or inp["closed"] != out["closed"]:
+            topology = (f"residual topology gap: Euler {inp['euler']} -> "
+                        f"{out['euler']}, closed {inp['closed']} -> {out['closed']}")
+    return unfilled_volume_message(
+        a, b, stage="final output", sector_count=count_sector_prisms(solids),
+        input_bodies=len(inputs), output_solids=len(solids), topology=topology)

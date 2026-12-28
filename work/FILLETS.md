@@ -141,6 +141,32 @@ EXPECT_ASSEMBLE_VOL (true CAD volume, 1e-6 relative; fba is coarse-only --
 medium/fine hit the Q5 tessellation leak) and requires the
 "NOTHING TO ASSEMBLE" sentinel + no output file for zero-patch families.
 
+### 3-C Flat-block / concave-fill gap (2026-12-28)
+
+The additive reconstruction of the 5-10 fixture emits only two sector prisms
+(R=10 and R=5, total 1963.4137 mm3), leaving out the 5 x 5 x 20 mm flat block
+(500 mm3). That block is bounded by two real walls (y=0, x=5) and two internal
+interfaces with the arc/sector prisms (x=0, y=5). The interfaces are not
+boundary faces of the union, so the box rule sees only one plane level along
+X and Y and no pure plane-based rule can emit the block.
+
+- **(a) Implemented now:** keep the honest sector-only additive output and
+  explicitly report unfilled volume in mm3 and percent when the total output
+  volume is more than the existing 2% fidelity tolerance below the input.
+  reconstruct.py labels the additive-stage diagnostic; main.py reports the
+  final retained output after all fallbacks. Over-filled outputs and normal
+  passing solids do not get a final unfilled-volume warning. Geometry, exit
+  codes, and fidelity thresholds are unchanged.
+- **(c) Preferred follow-on if this pattern becomes common:** boolean-union
+  sector prisms when their radial faces are coplanar with already-detected
+  walls, filling the exact rectangular region analytically.
+- **(b) Avoided for now:** convex-hull / tangent-plane fills risk over-filling
+  and producing non-analytic results.
+
+The existing main-pipeline subtractive fallback already recovers the complete
+5-10 solid at all three detail levels (exit 0); that fallback is preserved.
+In that case only the additive-stage diagnostic describes the intermediate gap.
+
 ## 4. Open questions for Dustin
 
 1. Which option(s)? (A/B/C above; B is the only one that produces correct

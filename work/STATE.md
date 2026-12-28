@@ -4,6 +4,39 @@ _**NEW AGENT: start with `work/HANDOFF_20261227_evening.md`** — concise,
 current session handoff (verified baseline, ground rules, open items,
 gotchas). This file remains the full historical ledger._
 
+_2026-12-28 (flat-block / concave-fill unfilled-volume reporting):_
+The additive reconstruction of the 5-10 fixture emits only two sector prisms
+(R=10 and R=5, total 1963.4137 mm3), leaving out the 5 x 5 x 20 mm flat block
+(500 mm3). That block is bounded by two real walls (y=0, x=5) and two internal
+interfaces with the arc/sector prisms (x=0, y=5). The interfaces are not
+boundary faces of the union, so the box rule sees only one plane level along
+X and Y and no pure plane-based rule can emit the block.
+
+- **(a) Implemented now:** keep the honest sector-only additive output and
+  explicitly report unfilled volume in mm3 and percent when the total output
+  volume is more than the existing 2% fidelity tolerance below the input.
+  reconstruct.py labels the additive-stage diagnostic; main.py reports the
+  final retained output after all fallbacks. Over-filled outputs and normal
+  passing solids do not get a final unfilled-volume warning. Geometry, exit
+  codes, and fidelity thresholds are unchanged.
+- **(c) Preferred follow-on if this pattern becomes common:** boolean-union
+  sector prisms when their radial faces are coplanar with already-detected
+  walls, filling the exact rectangular region analytically.
+- **(b) Avoided for now:** convex-hull / tangent-plane fills risk over-filling
+  and producing non-analytic results.
+
+The existing main-pipeline subtractive fallback already recovers the complete
+5-10 solid at all three detail levels (exit 0); that fallback is preserved.
+In that case only the additive-stage diagnostic describes the intermediate gap.
+
+Verified handoff: pytest -q: 143 passed, 8 skipped (20 new tests in
+tests/test_unfilled_volume.py). CLI exit 0 with valid STEP output for all three
+5-10 detail levels, Funnel_Cake_Hard_Difficulty.stl, Angle_Bracket_Fillet_Medium.stl,
+4_Squares_Medium_Difficulty.3mf, and cube_20__medium.stl. Chair Tray.stl remains
+exit 4 (over-filled, +221.294%) with no unfilled-volume warning. The 5-10 and
+Angle Bracket runs print only the additive-stage diagnostic; their existing
+fallbacks still produce complete final solids.
+
 _2026-12-28 (Funnel_Cake_Hard variable-radius circumferential rim fillet recovery):
 Added general variable-radius circumferential rim fillet detection and per-sector revolved wedge cutting in `revolved.py` (`_find_convex_rims()`, `_classify_rim_angle()`, `_sample_rim_sectors()`, `_apply_variable_rims()`). For convex ~90° rims on a revolved consensus profile, a fast 36-angle pre-check skips uniform rims immediately; when angular disagreement or cutouts appear, a dense 1° scan classifies each angle as constant-radius fillet, sharp 90° corner, or cutout, clusters contiguous sectors, refines each filleted sector's radius from mesh vertices via `f = dr + dz + sqrt(2*dr*dz)`, sharpens the rim in the 2D profile, and cuts each filleted sector with a wedge-clipped 360° revolved tool bounded at cutout midpoints (leaving sharp sectors uncut). Uniform rims stay 100% unchanged.
 Result on `Funnel_Cake_Hard_Difficulty.stl` (default CLI): **exit 0 (PASS)** in 43.04 s, volume `360,120.11 -> 360,211.17 mm³` (+0.025%, down from +0.045%), global max deviation `0.3759 mm` (down from `0.4273 mm`, limit `0.8660 mm`), rim-region max deviation `0.0684 mm` (R=1 sector `0.0684 mm`, R=2 sector `0.0502 mm`, sharp sector `273.8°..278.7°` `0.0000 mm`), Euler `-10 -> -10` (genus `6 -> 6`), 36 pure-analytic faces (`7 PLANE, 17 CYLINDER, 6 TORUS, 6 CONE`, 0 BSplines) with exact `R_min = 1.0000` and `R_min = 2.0000` rim tori and exact sharp `r=37.5, z=50` circular edge.
@@ -1264,7 +1297,7 @@ source to run deviation checks — JSONs are not valid across source edits.
    accept sector-only output + report the unfilled volume (current, honest);
    (b) fuse reconstructed primitives with a convex-hull / tangent-plane fill
    pass; (c) boolean-union sector prisms when their radial faces are coplanar
-   with detected walls. Needs a design decision — related to FILLETS.md
+   with detected walls. Decision recorded 2026-12-28 (see latest entry and FILLETS.md §3-C): (a) now, (c) later, avoid (b). Related to FILLETS.md
    option B (subtractive reconstruction).
 8. **Analytic STEP cylinder path:** hinge.py sees 0 cylinder patches in the
    fixture STEP by design (tessellated-family method). Cheap unblock:

@@ -44,6 +44,7 @@ puts its own directory on sys.path so imports work from anywhere.
 """
 
 import argparse
+from contextvars import ContextVar
 import json
 import os
 import sys
@@ -118,7 +119,23 @@ def _count_patches(json_path):
         return 0
 
 
+_gap_diagnostics = ContextVar("gap_diagnostics", default=None)
+
+
 def run(in_path, out_path, min_fam=None, fidelity_check=True):
+    diagnostics = {}
+    token = _gap_diagnostics.set(diagnostics)
+    try:
+        code = _run_with_fallbacks(in_path, out_path, min_fam, fidelity_check)
+    finally:
+        _gap_diagnostics.reset(token)
+    # Report only the final retained output, after every recovery attempt.
+    if code == EXIT_FIDELITY and fidelity_check and diagnostics.get("message"):
+        print(diagnostics["message"])
+    return code
+
+
+def _run_with_fallbacks(in_path, out_path, min_fam=None, fidelity_check=True):
     try:
         code = _run(in_path, out_path, min_fam, fidelity_check)
     except SystemExit:
@@ -388,6 +405,16 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True):
                 except Exception as exc:
                     print(f"main: filleted assembly fallback skipped: {exc}")
             if not faithful:
+                diagnostics = _gap_diagnostics.get()
+                if diagnostics is not None and "message" not in diagnostics:
+                    # The first failed candidate is the outer pipeline result;
+                    # nested cavity-recovery calls must not replace it.
+                    diagnostics["message"] = None
+                    try:
+                        diagnostics["message"] = fidelity.final_unfilled_volume_message(
+                            work, solids)
+                    except Exception:
+                        pass
                 print(f"RESULT: FIDELITY_FAILED exit={EXIT_FIDELITY} in={in_path} "
                       f"out={out_path} solids={len(solids)} volume={vol:.4f} "
                       "(output retained for inspection)")
