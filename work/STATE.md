@@ -184,6 +184,16 @@ in `hinge.py`), with fragment merging and accepting exit 4 as lower
 priority (not yet implemented). Also noted in handoff §9 that `d07af2f`
 brought all four `Angle_Bracket_Fillet` fixtures to full CLI exit 0._
 
+_2026-12-27 (night, final verification): independently confirmed Dustin's
+`d07af2f` result at HEAD `9d1d5a9`: all four Angle_Bracket_Fillet E2E
+**exit 0** (volumes 107,897.0106 / 109,028.0515 / 110,186.2369 /
+111,314.4532 — each within 0.03% of Dustin's ground truth); pytest 90/90;
+full harness 79 OK / 0 FAIL. Manifest `user_stl` updated (per-file
+`e2e_volume_20261228` fields; status note → RESOLVED). Also added
+`fixtures/3mf/tetris_T__fine.3mf` to `.gitignore` (Dustin's call 2026-12-27;
+derived export, md5 9c54877f548083892c37b30f0c592d42) — tree now fully
+clean; the "untracked forever" gotcha is retired._
+
 _Last updated: 2026-12-27 evening→night (this session: matrix RE-BASELINE
 + drift resolution + 5 pulled GUI commits. §7 #19 RESOLVED by re-baselining
 the filleted_box_all expectations on Dustin's call ("pin current behavior,
@@ -197,9 +207,10 @@ header FILE_NAME write-timestamp only, geometry byte-identical (§7 #19).
 Pulled Dustin's GUI commits 4af2c58 (DnD removed "for now"), 7aee3c8,
 7712136, 256cd0a, ed294f8 (window visibility/placement/persistence —
 his active iteration, pull before GUI work). All pushed; local == origin.
-**FINAL (night): pulled Dustin's 20415ac — Very_Easy E2E exit 0, volume
-107,897.0106 (+0.003% vs ground truth); Easy/Medium/Hard exit 4 (Grok
-Bot continues); pytest 86/86; harness 79 OK / 0 FAIL.**_
+**FINAL (night): pulled Dustin's 20415ac → 24c879d → d07af2f → 8dcf430 —
+all four Angle_Bracket_Fillet E2E exit 0 (vols 107,897.0106 / 109,028.0515 /
+110,186.2369 / 111,314.4532, each within 0.03% of ground truth); pytest 90/90;
+harness 79 OK / 0 FAIL; tetris_T__fine.3mf gitignored (tree fully clean).**_
 
 **Session protocol:** the agent working on this project should read this file at
 session start, and update it (then `git commit`) at the end of any substantial
