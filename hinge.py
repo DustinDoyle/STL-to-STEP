@@ -519,6 +519,85 @@ def angular_extent(th):
     return start_deg, span_deg, full_circle
 
 
+def _fit_cylinder_from_interior(P, vun, fids, vids, a, e1, e2, mu,
+                                cu, cv, R, res, max_rel_resid,
+                                min_circle_verts=12, min_axial_frac=0.5):
+    """Recover a nearly full cylinder whose only deviations are small errors
+    on boundary vertices (rounded openings, intersecting surfaces).
+
+    The interior vertices must themselves define a full, tightly fitted
+    cylinder. All boundary vertices must remain close to that same cylinder.
+    Returns (cu, cv, R, residual, interior rows) or None.
+    """
+    if (max_rel_resid is None or not np.all(np.isfinite([cu, cv, R, res]))
+            or R <= 0 or res >= 3.0 * max_rel_resid * R):
+        return None
+    u = (P - mu) @ e1
+    v = (P - mu) @ e2
+    _, span, full = angular_extent(np.arctan2(v - cv, u - cu))
+    if not full and span < 330.0:
+        return None
+    t = (P - mu) @ a
+    height = float(np.ptp(t))
+    if height < min_axial_frac * R:
+        return None
+
+    faces = [vids[int(i)] for i in fids]
+    if all(len(f) == 3 for f in faces):
+        F = np.asarray(faces, dtype=np.int64)
+        edges = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    else:
+        pairs = []
+        for f in faces:
+            ids = [int(i) for i in f]
+            for j in range(len(ids)):
+                for k in range(j + 1, len(ids)):
+                    pairs.append((ids[j], ids[k]))
+        if not pairs:
+            return None
+        edges = np.asarray(pairs, dtype=np.int64)
+    edges = np.sort(np.searchsorted(vun, edges), axis=1)
+    edges = edges[edges[:, 0] != edges[:, 1]]
+    if len(edges) == 0:
+        return None
+    keys = edges[:, 0] * len(vun) + edges[:, 1]
+    uniq, counts = np.unique(keys, return_counts=True)
+    bnd_keys = uniq[counts != 2]
+    boundary = np.zeros(len(vun), dtype=bool)
+    boundary[bnd_keys // len(vun)] = True
+    boundary[bnd_keys % len(vun)] = True
+    interior = np.flatnonzero(~boundary)
+    if len(interior) < max(min_circle_verts, int(np.ceil(0.3 * len(P)))):
+        return None
+    if float(np.ptp(t[interior])) < 0.5 * height:
+        return None
+
+    cu2, cv2, R2, res2 = circle_fit(np.column_stack([u[interior], v[interior]]))
+    if not (np.all(np.isfinite([cu2, cv2, R2, res2])) and R2 > 0):
+        return None
+    strict = min(max_rel_resid, 1e-5)
+    if res2 > strict * R2:
+        return None
+
+    if abs(R2 - R) > 0.01 * R or np.hypot(cu2 - cu, cv2 - cv) > 0.01 * R:
+        return None
+    _, span2, full2 = angular_extent(
+        np.arctan2(v[interior] - cv2, u[interior] - cu2))
+    if not full2 and span2 < 330.0:
+        return None
+    err = np.abs(np.hypot(u - cu2, v - cv2) - R2)
+    if float(err[interior].max()) > max(5.0 * strict * R2, 1e-6):
+        return None
+    # Boundary perturbations must be small relative to the radius.
+    if float(err.max()) > 0.002 * R2:
+        return None
+    # The majority of vertices should agree tightly with the recovered cylinder.
+    tight = err <= max(5.0 * strict * R2, 1e-6)
+    if float(tight.mean()) < 0.5:
+        return None
+    return float(cu2), float(cv2), float(R2), float(res2), interior
+
+
 def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
                 min_axial_frac=0.5, min_circle_verts=12, split_seed=0):
     """Circle-fit each connected patch whose hinges run parallel to a.
@@ -647,6 +726,17 @@ def fit_patches(a, lab, vids, vxyz, min_faces=40, max_rel_resid=None,
                       or res < max_rel_resid * max(R, 1e-12)):
             emit(cu, cv, R, res, np.arange(len(P)), fids)
             continue
+        # Failure-only fallback: fit the interior of a near-threshold full
+        # cylinder, retaining the complete component and its axial extent.
+        interior_fit = _fit_cylinder_from_interior(
+            P, vun, fids, vids, a, e1, e2, mu, cu, cv, R, res,
+            max_rel_resid, min_circle_verts=min_circle_verts,
+            min_axial_frac=min_axial_frac)
+        if interior_fit is not None:
+            ci_u, ci_v, ci_R, ci_res, ci_rows = interior_fit
+            if emit(ci_u, ci_v, ci_R, ci_res, np.arange(len(P)), fids,
+                    rows_extent=ci_rows):
+                continue
         # Single circle fit failed the residual gate: the component may hold
         # SEVERAL cylindrical surfaces (e.g. two quarter-circle extrusions of
         # different radii, or a bore plus its fillet) fused into one connected

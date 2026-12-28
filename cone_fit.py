@@ -573,6 +573,111 @@ def _detect_mesh_cones_one(N, vids, vxyz, E, global_fids=None,
     return found
 
 
+def _expand_partial_cones(found, N, vids, vxyz, E, global_fids=None,
+                          max_rel_resid=1e-4, min_slope=0.02):
+    """Grow partial cones across adjacent faces on the same analytic surface.
+
+    Irregular tessellation can make adjacent facets of one cone differ by
+    slightly more than the local axial-normal tolerance, splitting the cone
+    into fragments. Growth uses the fitted surface itself and stays within
+    the seed's axial extent. Only expansions that complete a nearly full
+    cone replace the original detection.
+    """
+    from collections import deque
+
+    if len(E) == 0:
+        return found
+    adj = None
+    inv = None
+    if global_fids is not None:
+        inv = {int(g): i for i, g in enumerate(global_fids)}
+
+    result = []
+    for c in found:
+        result.append(c)
+        if (c.get("source") != "mesh" or c.get("full_circle", False)
+                or float(c.get("angle_span_deg", 360.0)) >= 300.0):
+            continue
+        ids = c.get("face_ids", [])
+        seed = [int(f) if inv is None else inv[int(f)] for f in ids]
+        if not seed:
+            continue
+        a = np.asarray(c["axis"], float)
+        p = np.asarray(c["point"], float)
+        k = float(c["slope"])
+        t0, t1 = (float(x) for x in c["axial_span"])
+        r0 = float(c["radius_start"]) - k * t0
+        scale = max(abs(float(c["radius_start"])),
+                    abs(float(c["radius_end"])), 1e-6)
+        tol = max(2e-5, 2.0 * max_rel_resid * scale)
+        axial_tol = max(1e-4, 1e-4 * max(t1 - t0, 1.0))
+        q_seed = float(np.median(N[seed] @ a))
+
+        def face_radial(fi):
+            d = vxyz[vids[fi]].mean(axis=0) - p
+            d = d - a * float(d @ a)
+            n = N[fi] - a * float(N[fi] @ a)
+            den = float(np.linalg.norm(d) * np.linalg.norm(n))
+            return 0.0 if den < 1e-12 else float(d @ n) / den
+
+        orientation = float(np.sign(np.median([face_radial(f) for f in seed])))
+        if orientation == 0.0:
+            continue
+
+        def matches(fi):
+            if abs(float(N[fi] @ a) - q_seed) > 0.02:
+                return False
+            P = vxyz[vids[fi]] - p
+            t = P @ a
+            if float(t.min()) < t0 - axial_tol or float(t.max()) > t1 + axial_tol:
+                return False
+            rr = np.linalg.norm(P - np.outer(t, a), axis=1)
+            if float(np.max(np.abs(rr - (r0 + k * t)))) > tol:
+                return False
+            return orientation * face_radial(fi) >= float(np.cos(np.radians(20.0)))
+
+        if adj is None:
+            adj = [[] for _ in range(len(N))]
+            for x, y in np.asarray(E, dtype=np.int64).tolist():
+                adj[x].append(y)
+                adj[y].append(x)
+
+        grown = set(seed)
+        rejected = set()
+        dq = deque(seed)
+        cos35 = float(np.cos(np.radians(35.0)))
+        while dq:
+            fi = dq.popleft()
+            for nb in adj[fi]:
+                if nb in grown or nb in rejected:
+                    continue
+                if float(N[fi] @ N[nb]) < cos35:
+                    continue
+                if matches(nb):
+                    grown.add(nb)
+                    dq.append(nb)
+                else:
+                    rejected.add(nb)
+        if len(grown) <= len(seed):
+            continue
+        fs = np.asarray(sorted(grown), dtype=np.int64)
+        vun = np.unique(np.concatenate([vids[int(i)] for i in fs]))
+        fit = fit_cone_component(vxyz[vun], N[fs], a,
+                                 max_rel_resid=max_rel_resid,
+                                 min_slope=min_slope)
+        if fit is None:
+            continue
+        if not (fit["full_circle"] or fit["angle_span_deg"] >= 300.0):
+            continue
+        fit["n_faces"] = int(len(fs))
+        fit["n_verts"] = int(len(vun))
+        fit["face_ids"] = ([int(i) for i in fs] if global_fids is None
+                           else [int(global_fids[int(i)]) for i in fs])
+        fit["axis_source"] = c.get("axis_source", "principal")
+        result[-1] = fit
+    return result
+
+
 def detect_mesh_cones(N, vids, vxyz, max_rel_resid=1e-4, min_faces=12,
                       min_slope=0.02):
     E = hinge.adjacency(vids)
@@ -583,7 +688,10 @@ def detect_mesh_cones(N, vids, vxyz, max_rel_resid=1e-4, min_faces=12,
             N, vids, vxyz, E, global_fids=None,
             max_rel_resid=max_rel_resid, min_faces=min_faces,
             min_slope=min_slope)
-        return _dedup_cones(found)
+        kept = _dedup_cones(found)
+        return _expand_partial_cones(
+            kept, N, vids, vxyz, E, max_rel_resid=max_rel_resid,
+            min_slope=min_slope)
     found = []
     for comp_id in uniq_comps:
         gfids = np.flatnonzero(comp_lab == comp_id)
@@ -596,7 +704,9 @@ def detect_mesh_cones(N, vids, vxyz, max_rel_resid=1e-4, min_faces=12,
             sub_N, sub_vids, vxyz, sub_E, global_fids=gfids,
             max_rel_resid=max_rel_resid, min_faces=min_faces,
             min_slope=min_slope))
-    return _dedup_cones(found)
+    return _expand_partial_cones(
+        _dedup_cones(found), N, vids, vxyz, E,
+        max_rel_resid=max_rel_resid, min_slope=min_slope)
 
 
 def _dedup_cones(found):
