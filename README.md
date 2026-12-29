@@ -57,10 +57,13 @@ Requires Python 3.12 and: `cadquery==2.8.0`, `OCP==7.9.3.1`, `trimesh`,
 # parts, leaving sharp edges/rims for easier editing.
 # Levels: --skip-fillets[=off|low|med|high]; bare --skip-fillets = low.
 # med also sharpens contour-baked outer corner rounds and mesh-axis
-# revolved profile fillet arcs; high is not yet implemented and uses med.
-# A rejected med result falls back to low.
-# Default (flag absent) is unchanged. Holes, pockets, chamfers and deeply
-# integrated blends are kept. When simplification is applied, fidelity is
+# revolved profile fillet arcs.
+# high additionally suppresses deeply integrated blends (tubular-joint
+# gusset-to-tube fillets/washouts and gusset edge rounds, parallel-edge
+# 90 deg shoulder rounds, and line-to-arc revolved fillet blends), falling
+# back to med if invalid or topology changes; a rejected med falls back to low.
+# Default (flag absent) is unchanged. Holes, pockets, steps and chamfers
+# are kept. When simplification is applied, fidelity is
 # still reported against the filleted input, but a faithful pass keeps exit 0
 # because the extra deviation is intentional.
 .venv/bin/python main.py --skip-fillets <input> <output.step>

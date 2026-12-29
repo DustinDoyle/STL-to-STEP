@@ -1792,11 +1792,94 @@ def _arc_span_deg(seg):
     return abs(float(np.degrees(sweep))), r
 
 
-def sharpen_profile_fillets(profile):
+def _line_circle_intersections_2d(a1, a2, center, radius):
+    """Intersections of the infinite line through (a1, a2) with a 2D circle."""
+    p = np.asarray(a1, float)
+    d = np.asarray(a2, float) - p
+    dn = float(np.linalg.norm(d))
+    if dn < 1e-12:
+        return []
+    u = d / dn
+    f = p - np.asarray(center, float)
+    b = float(np.dot(f, u))
+    c = float(np.dot(f, f)) - float(radius) ** 2
+    disc = b * b - c
+    if disc < -1e-6 * max(1.0, radius * radius):
+        return []
+    sd = float(np.sqrt(max(0.0, disc)))
+    return [p + (-b - sd) * u, p + (-b + sd) * u]
+
+
+def _arc_midpoint_on_circle(p1, p2, old_mid, center, radius):
+    """Midpoint of the arc from p1 to p2 on (center, radius) closest to old_mid."""
+    c = np.asarray(center, float)
+    a1 = float(np.arctan2(p1[1] - c[1], p1[0] - c[0]))
+    a2 = float(np.arctan2(p2[1] - c[1], p2[0] - c[0]))
+    am = float(np.arctan2(old_mid[1] - c[1], old_mid[0] - c[0]))
+    d12 = (a2 - a1) % (2.0 * np.pi)
+    d1m = (am - a1) % (2.0 * np.pi)
+    sweep = d12 if d1m <= d12 else d12 - 2.0 * np.pi
+    mid_a = a1 + 0.5 * sweep
+    return c + float(radius) * np.array([np.cos(mid_a), np.sin(mid_a)])
+
+
+def _parallel_shoulder_corner(prev, seg, nxt, span, radius):
+    """For a ~90 deg fillet arc between two parallel lines, return
+    ('prev', hit) or ('next', hit) when the arc is tangent to one line and
+    perpendicular to the other, else None."""
+    if span < 75.0 or span > 105.0:
+        return None
+    d1 = np.asarray(prev[2], float) - np.asarray(prev[1], float)
+    d2 = np.asarray(nxt[2], float) - np.asarray(nxt[1], float)
+    n1, n2 = float(np.linalg.norm(d1)), float(np.linalg.norm(d2))
+    if n1 < 1e-12 or n2 < 1e-12:
+        return None
+    u1, u2 = d1 / n1, d2 / n2
+    if abs(_cross(u1, u2)) > 1e-3:
+        return None
+    start = np.asarray(seg[1], float)
+    mid = np.asarray(seg[2], float)
+    end = np.asarray(seg[3], float)
+    fit, _ = _circle(np.array([start, mid, end]))
+    if fit is None:
+        return None
+    c = np.asarray(fit["center"], float)
+    vs = (start - c) / max(float(np.linalg.norm(start - c)), 1e-12)
+    ve = (end - c) / max(float(np.linalg.norm(end - c)), 1e-12)
+    # Radius perp to line => arc tangent to line.
+    if abs(float(np.dot(vs, u1))) < 0.15 and abs(float(np.dot(ve, u2))) > 0.85:
+        hit = start + float(np.dot(end - start, u1)) * u1
+        side = "prev"
+    elif abs(float(np.dot(vs, u1))) > 0.85 and abs(float(np.dot(ve, u2))) < 0.15:
+        hit = end + float(np.dot(start - end, u2)) * u2
+        side = "next"
+    else:
+        return None
+    if hit[0] < -1e-6:
+        return None
+    limit = max(4.0 * radius, 1e-3)
+    if (np.linalg.norm(hit - start) > limit
+            or np.linalg.norm(hit - end) > limit
+            or np.linalg.norm(hit - mid) > limit):
+        return None
+    chord = end - start
+    side_mid = _cross(chord, mid - start)
+    side_hit = _cross(chord, hit - start)
+    if side_mid * side_hit < 0 and abs(side_hit) > 1e-8:
+        return None
+    return side, np.asarray(hit, float)
+
+
+def sharpen_profile_fillets(profile, aggressive=False):
     """Replace simple circular fillet arcs by the sharp intersection of
     their two adjacent non-parallel line segments.
 
-    Chamfers (straight lines), shelves, tiers and large profile arcs whose
+    When aggressive=True (High level), also sharpens:
+    - ~90 deg tangent shoulder fillet arcs between two parallel line segments
+      (replacing the arc with a sharp 90 deg step); and
+    - line-to-arc fillet arcs blending a straight segment into a larger arc.
+
+    Chamfers (straight lines), domes, caps and large profile arcs whose
     neighbours do not meet at a reasonable corner are left unchanged.
     Returns (profile, number_of_arcs_replaced).
     """
@@ -1807,63 +1890,127 @@ def sharpen_profile_fillets(profile):
         np.asarray(profile[-1][-1], float) - np.asarray(profile[0][1], float)
     ) <= 1e-4
     corners = {}
+    shoulders = {}
+    arc_updates = {}
     for i, seg in enumerate(profile):
         if seg[0] != "arc":
             continue
         if not closed and (i == 0 or i == n - 1):
             continue
-        prev = profile[(i - 1) % n]
-        nxt = profile[(i + 1) % n]
-        if prev[0] != "line" or nxt[0] != "line":
-            continue
+        prev_i = (i - 1) % n
+        next_i = (i + 1) % n
+        prev = profile[prev_i]
+        nxt = profile[next_i]
         span, radius = _arc_span_deg(seg)
         if span is None or radius is None or radius <= 1e-6:
             continue
         # Edge fillets are short corner blends, not large profile arcs.
         if span < 15.0 or span > 135.0:
             continue
-        hit = _line_intersection_2d(prev[1], prev[2], nxt[1], nxt[2])
-        if hit is None or hit[0] < -1e-6:
-            continue
         start = np.asarray(seg[1], float)
         end = np.asarray(seg[3], float)
         mid = np.asarray(seg[2], float)
         limit = max(4.0 * radius, 1e-3)
-        if (np.linalg.norm(hit - start) > limit
-                or np.linalg.norm(hit - end) > limit
-                or np.linalg.norm(hit - mid) > limit):
-            continue
-        # The sharp corner must stay on the same side of the chord as the arc,
-        # otherwise the replacement would invert the blend.
         chord = end - start
         side_mid = _cross(chord, mid - start)
-        side_hit = _cross(chord, hit - start)
-        if side_mid * side_hit < 0 and abs(side_hit) > 1e-8:
-            continue
-        corners[i] = np.asarray(hit, float)
-    if not corners:
+
+        if prev[0] == "line" and nxt[0] == "line":
+            hit = _line_intersection_2d(prev[1], prev[2], nxt[1], nxt[2])
+            if hit is not None:
+                if hit[0] < -1e-6:
+                    continue
+                if (np.linalg.norm(hit - start) > limit
+                        or np.linalg.norm(hit - end) > limit
+                        or np.linalg.norm(hit - mid) > limit):
+                    continue
+                # The sharp corner must stay on the same side of the chord as the arc,
+                # otherwise the replacement would invert the blend.
+                side_hit = _cross(chord, hit - start)
+                if side_mid * side_hit < 0 and abs(side_hit) > 1e-8:
+                    continue
+                corners[i] = np.asarray(hit, float)
+            elif aggressive:
+                sh = _parallel_shoulder_corner(prev, seg, nxt, span, radius)
+                if sh is not None:
+                    shoulders[i] = sh
+        elif aggressive and ((prev[0] == "line" and nxt[0] == "arc")
+                             or (prev[0] == "arc" and nxt[0] == "line")):
+            line_seg = prev if prev[0] == "line" else nxt
+            arc_seg = nxt if prev[0] == "line" else prev
+            arc_idx = next_i if prev[0] == "line" else prev_i
+            if arc_idx in corners or arc_idx in shoulders or arc_idx in arc_updates:
+                continue
+            fit_nbr, _ = _circle(np.array([
+                np.asarray(arc_seg[1], float),
+                np.asarray(arc_seg[2], float),
+                np.asarray(arc_seg[3], float),
+            ]))
+            if fit_nbr is None:
+                continue
+            c_nbr = np.asarray(fit_nbr["center"], float)
+            r_nbr = float(fit_nbr["radius"])
+            # Only remove a smaller blend fillet into a larger curved feature.
+            if r_nbr <= 1.25 * radius:
+                continue
+            hits = _line_circle_intersections_2d(line_seg[1], line_seg[2], c_nbr, r_nbr)
+            best = None
+            best_d = float("inf")
+            for h in hits:
+                if h[0] < -1e-6:
+                    continue
+                if (np.linalg.norm(h - start) > limit
+                        or np.linalg.norm(h - end) > limit
+                        or np.linalg.norm(h - mid) > limit):
+                    continue
+                side_hit = _cross(chord, h - start)
+                if side_mid * side_hit < 0 and abs(side_hit) > 1e-8:
+                    continue
+                dm = float(np.linalg.norm(h - mid))
+                if dm < best_d:
+                    best_d = dm
+                    best = np.asarray(h, float)
+            if best is not None:
+                corners[i] = best
+                arc_updates[arc_idx] = (c_nbr, r_nbr)
+
+    n_replaced = len(corners) + len(shoulders)
+    if not n_replaced:
         return profile, 0
 
     rebuilt = []
     for i, seg in enumerate(profile):
         if i in corners:
             continue
+        if i in shoulders:
+            side, hit = shoulders[i]
+            if side == "prev":
+                rebuilt.append(("line", hit.copy(), np.asarray(seg[3], float).copy()))
+            else:
+                rebuilt.append(("line", np.asarray(seg[1], float).copy(), hit.copy()))
+            continue
         pts = [np.asarray(q, float).copy() for q in seg[1:]]
         prev_i = (i - 1) % n
         next_i = (i + 1) % n
         if prev_i in corners:
             pts[0] = corners[prev_i].copy()
+        elif prev_i in shoulders and shoulders[prev_i][0] == "next":
+            pts[0] = shoulders[prev_i][1].copy()
         if next_i in corners:
             pts[-1] = corners[next_i].copy()
+        elif next_i in shoulders and shoulders[next_i][0] == "prev":
+            pts[-1] = shoulders[next_i][1].copy()
+        if seg[0] == "arc" and i in arc_updates:
+            c_nbr, r_nbr = arc_updates[i]
+            pts[1] = _arc_midpoint_on_circle(pts[0], pts[2], pts[1], c_nbr, r_nbr)
         if seg[0] == "line" and np.linalg.norm(pts[0] - pts[1]) < 1e-9:
             continue
         rebuilt.append((seg[0], *pts))
     if len(rebuilt) < 3:
         return profile, 0
-    return rebuilt, len(corners)
+    return rebuilt, n_replaced
 
 
-def sharpen_revolved_solid_from_info(info):
+def sharpen_revolved_solid_from_info(info, aggressive=False):
     """Sharpen a stored revolved profile. -> (solid or None, n_replaced)."""
     if not info or info.get("variable_rims"):
         return None, 0
@@ -1871,7 +2018,7 @@ def sharpen_revolved_solid_from_info(info):
     revolve = info.get("revolve")
     if not profile or revolve is None:
         return None, 0
-    sharp, n = sharpen_profile_fillets(profile)
+    sharp, n = sharpen_profile_fillets(profile, aggressive=aggressive)
     if n <= 0:
         return None, 0
     try:

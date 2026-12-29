@@ -1553,7 +1553,7 @@ def _build_gusset_fillets(arms, gussets, O, r_fil):
 
 
 @dedupe_rejection_logs
-def recover_component(T, cyls=None, spheres=None, tori=None):
+def recover_component(T, cyls=None, spheres=None, tori=None, skip_fillets=False):
     """Attempt pure-analytic multi-axis tubular-joint recovery on component T.
 
     Returns (cq.Solid, info_dict) or (None, None).
@@ -1611,104 +1611,128 @@ def recover_component(T, cyls=None, spheres=None, tori=None):
             if g is not None:
                 gussets.append(g)
 
-    part = hub
-    for g in gussets:
-        gs = _make_gusset_solid(g, O)
-        if gs is None:
-            continue
-        gs = _cut_gusset_slots(gs, g, O)
-        gs = _round_gusset_edges(gs, g, O)
-        part = part.fuse(gs)
-
-    # Detect and fuse concave gusset-to-tube fillets
     r_fil = _detect_gusset_fillet_radius(arms, gussets, O, cyls)
     if r_fil is not None:
         r_fil = round(float(r_fil), 4)
-        for fs in _build_gusset_fillets(arms, gussets, O, r_fil):
-            part = part.fuse(fs)
 
-    # Cut non-axial / diagonal full-circle through-holes
-    n_diag_holes = 0
-    r_in_max = max(a["r_in"] for a in arms)
-    span_len = 2.0 * body["diag"]
-    for c in cyls:
-        if c.get("type") not in (None, "cylinder"):
-            continue
-        ax = np.asarray(c.get("axis", [0, 0, 0]), dtype=float)
-        n = float(np.linalg.norm(ax))
-        if n < 1e-9:
-            continue
-        ax = ax / n
-        if float(np.max(np.abs(ax))) >= 0.98:
-            continue
-        rc = float(c.get("radius", 0.0))
-        if not (c.get("full_circle") or float(c.get("angle_span_deg", 0.0)) >= 300.0):
-            continue
-        if not (0.5 < rc < r_in_max):
-            continue
-        aspan = c.get("axial_span")
-        c_pt = np.asarray(c["point"], dtype=float)
-        if aspan and len(aspan) == 2 and float(aspan[1]) > float(aspan[0]):
-            t0_h = float(aspan[0]) - 2.0
-            t1_h = float(aspan[1]) + 2.0
-            pt = c_pt + t0_h * ax
-            h_len = t1_h - t0_h
-        else:
-            pt = c_pt - 0.5 * span_len * ax
-            h_len = span_len
-        part = part.cut(cq.Solid.makeCylinder(rc, h_len, cq.Vector(*pt), cq.Vector(*ax)))
-        n_diag_holes += 1
+    def _assemble_part(skip_tube_fillets, skip_edge_rounds):
+        part = hub
+        n_edge_skipped = 0
+        for g in gussets:
+            gs = _make_gusset_solid(g, O)
+            if gs is None:
+                continue
+            gs = _cut_gusset_slots(gs, g, O)
+            if skip_edge_rounds:
+                n_edge_skipped += 1
+            else:
+                gs = _round_gusset_edges(gs, g, O)
+            part = part.fuse(gs)
 
-    # Cut coaxial arm bores
-    for a in arms:
-        dvec = np.zeros(3); dvec[a["axis"]] = a["sign"]
-        start = O + a["bore_start"] * dvec
-        bore_len = (a["bore_end"] - a["bore_start"]) + 2.0
-        if bore_len > 0.5:
-            part = part.cut(
-                cq.Solid.makeCylinder(
-                    float(a["r_in"]), float(bore_len),
-                    cq.Vector(*start), cq.Vector(*dvec),
+        # Detect and fuse concave gusset-to-tube fillets
+        n_tube_skipped = 0
+        if r_fil is not None:
+            if skip_tube_fillets:
+                n_tube_skipped = len(gussets)
+            else:
+                for fs in _build_gusset_fillets(arms, gussets, O, r_fil):
+                    part = part.fuse(fs)
+
+        # Cut non-axial / diagonal full-circle through-holes
+        n_diag_holes = 0
+        r_in_max = max(a["r_in"] for a in arms)
+        span_len = 2.0 * body["diag"]
+        for c in cyls:
+            if c.get("type") not in (None, "cylinder"):
+                continue
+            ax = np.asarray(c.get("axis", [0, 0, 0]), dtype=float)
+            n = float(np.linalg.norm(ax))
+            if n < 1e-9:
+                continue
+            ax = ax / n
+            if float(np.max(np.abs(ax))) >= 0.98:
+                continue
+            rc = float(c.get("radius", 0.0))
+            if not (c.get("full_circle") or float(c.get("angle_span_deg", 0.0)) >= 300.0):
+                continue
+            if not (0.5 < rc < r_in_max):
+                continue
+            aspan = c.get("axial_span")
+            c_pt = np.asarray(c["point"], dtype=float)
+            if aspan and len(aspan) == 2 and float(aspan[1]) > float(aspan[0]):
+                t0_h = float(aspan[0]) - 2.0
+                t1_h = float(aspan[1]) + 2.0
+                pt = c_pt + t0_h * ax
+                h_len = t1_h - t0_h
+            else:
+                pt = c_pt - 0.5 * span_len * ax
+                h_len = span_len
+            part = part.cut(cq.Solid.makeCylinder(rc, h_len, cq.Vector(*pt), cq.Vector(*ax)))
+            n_diag_holes += 1
+
+        # Cut coaxial arm bores
+        for a in arms:
+            dvec = np.zeros(3); dvec[a["axis"]] = a["sign"]
+            start = O + a["bore_start"] * dvec
+            bore_len = (a["bore_end"] - a["bore_start"]) + 2.0
+            if bore_len > 0.5:
+                part = part.cut(
+                    cq.Solid.makeCylinder(
+                        float(a["r_in"]), float(bore_len),
+                        cq.Vector(*start), cq.Vector(*dvec),
+                    )
                 )
-            )
 
-    if not isinstance(part, cq.Solid):
-        sols = part.Solids()
-        if len(sols) != 1:
-            if len(sols) > 1:
-                from contour_cleanup import log_rejected_cut
-                log_rejected_cut(cand=part, solids=len(sols))
+        if not isinstance(part, cq.Solid):
+            sols = part.Solids()
+            if len(sols) != 1:
+                if len(sols) > 1:
+                    from contour_cleanup import log_rejected_cut
+                    log_rejected_cut(cand=part, solids=len(sols))
+                return None, None
+            part = sols[0]
+
+        # Unify coplanar / co-cylindrical / co-toroidal faces when valid & pure-analytic
+        try:
+            from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+            usd = ShapeUpgrade_UnifySameDomain(part.wrapped, True, True, False)
+            usd.Build()
+            cand_u = cq.Shape(usd.Shape())
+            sols_u = cand_u.Solids() if not isinstance(cand_u, cq.Solid) else [cand_u]
+            if (
+                len(sols_u) == 1
+                and sols_u[0].isValid()
+                and check_manifold(sols_u[0]) == 0
+                and _count_non_analytic_faces(sols_u[0]) == 0
+            ):
+                part = sols_u[0]
+        except Exception:
+            pass
+
+        if not part.isValid() or check_manifold(part) != 0:
             return None, None
-        part = sols[0]
+        if _count_non_analytic_faces(part) > 0:
+            return None, None
 
-    # Unify coplanar / co-cylindrical / co-toroidal faces when valid & pure-analytic
-    try:
-        from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
-        usd = ShapeUpgrade_UnifySameDomain(part.wrapped, True, True, False)
-        usd.Build()
-        cand_u = cq.Shape(usd.Shape())
-        sols_u = cand_u.Solids() if not isinstance(cand_u, cq.Solid) else [cand_u]
-        if (
-            len(sols_u) == 1
-            and sols_u[0].isValid()
-            and check_manifold(sols_u[0]) == 0
-            and _count_non_analytic_faces(sols_u[0]) == 0
-        ):
-            part = sols_u[0]
-    except Exception:
-        pass
+        cmp = revolved.compare(T, part)
+        info = {
+            "n_arms": len(arms),
+            "n_gussets": len(gussets),
+            "r_fillet": r_fil,
+            "n_diag_holes": n_diag_holes,
+            "compare": cmp,
+        }
+        if skip_tube_fillets or skip_edge_rounds:
+            info["skipped_gusset_tube_fillets"] = n_tube_skipped
+            info["skipped_gusset_edge_rounds"] = n_edge_skipped
+        return part, info
 
-    if not part.isValid() or check_manifold(part) != 0:
-        return None, None
-    if _count_non_analytic_faces(part) > 0:
-        return None, None
+    if not skip_fillets:
+        return _assemble_part(False, False)
 
-    cmp = revolved.compare(T, part)
-    info = {
-        "n_arms": len(arms),
-        "n_gussets": len(gussets),
-        "r_fillet": r_fil,
-        "n_diag_holes": n_diag_holes,
-        "compare": cmp,
-    }
-    return part, info
+    part, info = _assemble_part(True, True)
+    if part is not None:
+        return part, info
+    if r_fil is not None:
+        return _assemble_part(True, False)
+    return None, None

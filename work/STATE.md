@@ -5,6 +5,13 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (`--skip-fillets=high` implemented):_
+- Replaced the `high` stub with deeply integrated blend suppression on top of `med`:
+  1. `tubular_joint.py` (`recover_component(..., skip_fillets=True)`): omits concave gusset-to-tube cylindrical fillets / rolling-ball washouts / corner spheres and full-round gusset edge blends while keeping arms, hub, gusset webs, interior slots, diagonal holes and coaxial bores (auto-retries keeping gusset edge rounds if needed). On `Tent_Frame_2-375_Cuts.stl`: Med 234 faces (70 TORUS, 1,871,137.42 mm3) -> High 45 faces (0 TORUS, 1,790,959.91 mm3, exact Euler -2, valid manifold, exit 0).
+  2. `revolved.py` (`sharpen_profile_fillets(..., aggressive=True)`): additionally sharpens ~90 deg tangent shoulder fillet arcs between parallel lines (e.g. `torus_fillet_spherical_dome_rotated__medium.stl`: Med 1 TORUS / 14,857.75 mm3 -> High 0 TORUS / 3 PLANE / 1 SPHERE / 14,790.62 mm3, exit 0) and line-to-arc fillet blends into larger curved features.
+  3. `assemble.py` (`_sharpen_contour_polygon(..., aggressive=True)`): additionally sharpens ~90 deg tangent shoulder rounds between parallel straight edges on outer contours.
+- Fallback chain: `high` -> `med` -> `low` -> faithful (per-component in `assemble.py` and assembly-level in `main.py`). Flag-off, `low`, and `med` behavior unchanged.
+
 _2026-12-29 (evening successor session: Dustin's `84f4b81` +
 `94bbf22` verified GREEN at `94bbf22`; GUI fine-grained fillet/chamfer
 levels landed):_

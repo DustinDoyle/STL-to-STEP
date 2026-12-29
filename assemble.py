@@ -80,12 +80,12 @@ from contextvars import ContextVar
 import numpy as np
 
 _skip_fillets_applied = ContextVar("skip_fillets_applied", default=None)
-# Aggression level of the simplification rebuild in progress: "low" or "med".
+# Aggression level of the simplification rebuild in progress: "low", "med" or "high".
 # Only consulted while a --skip-fillets rebuild runs; the faithful pass and
 # the flag-off path never read it.
 _skip_fillets_level = ContextVar("skip_fillets_level", default="low")
 _med_contour_rounds = ContextVar("med_contour_rounds", default=None)
-# True only while the Med simplification rebuild of a component whose
+# True only while the Med/High simplification rebuild of a component whose
 # faithful result was an outer-contour solid is running.  The faithful
 # first pass never sees it, so its path selection is unchanged.
 _med_contour_rebuild = ContextVar("med_contour_rebuild", default=False)
@@ -97,7 +97,6 @@ def normalize_skip_fillets(value):
 
     False/None -> off, True -> low (the original boolean flag), and the
     strings off/low/med/medium/high are accepted case-insensitively.
-    "high" is returned as "high"; callers treat it like "med".
     """
     if value is None or value is False:
         return "off"
@@ -114,6 +113,10 @@ def normalize_skip_fillets(value):
 
 def _med_level(level):
     return level in ("med", "high")
+
+
+def _high_level(level):
+    return level == "high"
 
 import stl_io
 from contour_cleanup import clean_loop, strip_needles, log_rejected_cut, dedupe_rejection_logs
@@ -3635,13 +3638,15 @@ def _line_intersection_2d(a1, a2, b1, b2):
 _MED_CONTOUR_MAX_SPAN_DEG = 150.0
 
 
-def _sharpen_contour_polygon(axis, poly, arc_patches, tol):
+def _sharpen_contour_polygon(axis, poly, arc_patches, tol, aggressive=False):
     """Replace contour-baked corner-round arcs by the sharp corner where the
     straight edges on either side of each arc meet.
 
     Only arcs bounded on both sides by straight polygon edges, with span
     <= 150 deg, whose neighbouring edges are not parallel, are replaced.
-    Returns (sharpened polygon, number of arcs replaced) or (None, 0).
+    When aggressive=True (High level), ~90 deg tangent shoulder rounds
+    between parallel straight edges are also replaced with a sharp 90 deg
+    step.  Returns (sharpened polygon, number of arcs replaced) or (None, 0).
     """
     p = np.asarray(poly, float)
     n = len(p)
@@ -3691,35 +3696,67 @@ def _sharpen_contour_polygon(axis, poly, arc_patches, tol):
         if any(e in covered for e in edges_idx):
             continue
         covered.update(edges_idx)
-        runs.append((s, count, R))
+        runs.append((s, count, R, span, c))
     if not runs:
         return None, 0
     drop = set()
     corner_at = {}
     replaced = 0
-    for s, count, R in runs:
+    for s, count, R, span, c in runs:
         end = (s + count - 1) % n
         prev_edge = (s - 1) % n
         next_edge = end
         if prev_edge in covered or next_edge in covered:
             continue
         hit = _line_intersection_2d(p[prev_edge], p[s], p[end], p[(end + 1) % n])
-        if hit is None:
-            continue
-        limit = max(4.0 * R, 1e-3)
-        if (np.linalg.norm(hit - p[s]) > limit
-                or np.linalg.norm(hit - p[end]) > limit):
-            continue
-        for k in range(count):
-            drop.add((s + k) % n)
-        corner_at[s] = hit
-        replaced += 1
+        if hit is not None:
+            limit = max(4.0 * R, 1e-3)
+            if (np.linalg.norm(hit - p[s]) > limit
+                    or np.linalg.norm(hit - p[end]) > limit):
+                continue
+            for k in range(count):
+                drop.add((s + k) % n)
+            corner_at[s] = [hit]
+            replaced += 1
+        elif aggressive and 75.0 <= span <= 105.0:
+            d1 = p[s] - p[prev_edge]
+            d2 = p[(end + 1) % n] - p[end]
+            n1, n2 = float(np.linalg.norm(d1)), float(np.linalg.norm(d2))
+            if n1 < 1e-12 or n2 < 1e-12:
+                continue
+            u1, u2 = d1 / n1, d2 / n2
+            if abs(float(u1[0] * u2[1] - u1[1] * u2[0])) > 1e-3:
+                continue
+            vs = (p[s] - c) / max(float(np.linalg.norm(p[s] - c)), 1e-12)
+            ve = (p[end] - c) / max(float(np.linalg.norm(p[end] - c)), 1e-12)
+            if abs(float(np.dot(vs, u1))) < 0.15 and abs(float(np.dot(ve, u2))) > 0.85:
+                sh_hit = p[s] + float(np.dot(p[end] - p[s], u1)) * u1
+                pts_rep = [sh_hit, p[end]]
+            elif abs(float(np.dot(vs, u1))) > 0.85 and abs(float(np.dot(ve, u2))) < 0.15:
+                sh_hit = p[end] + float(np.dot(p[s] - p[end], u2)) * u2
+                pts_rep = [p[s], sh_hit]
+            else:
+                continue
+            limit = max(4.0 * R, 1e-3)
+            if (np.linalg.norm(sh_hit - p[s]) > limit
+                    or np.linalg.norm(sh_hit - p[end]) > limit):
+                continue
+            mid_pt = p[(s + count // 2) % n]
+            chord = p[end] - p[s]
+            sm = float(chord[0] * (mid_pt[1] - p[s][1]) - chord[1] * (mid_pt[0] - p[s][0]))
+            sh = float(chord[0] * (sh_hit[1] - p[s][1]) - chord[1] * (sh_hit[0] - p[s][0]))
+            if sm * sh < 0 and abs(sh) > 1e-8:
+                continue
+            for k in range(count):
+                drop.add((s + k) % n)
+            corner_at[s] = pts_rep
+            replaced += 1
     if not replaced:
         return None, 0
     out = []
     for i in range(n):
         if i in corner_at:
-            out.append(corner_at[i])
+            out.extend(corner_at[i])
         if i in drop:
             continue
         out.append(p[i])
@@ -3743,7 +3780,9 @@ def _med_sharpen_outer_contour(cand, axis, low, high, poly, bake_patches,
         from reconstruct import check_manifold
 
         patches = [pt for pt in (bake_patches or []) if id(pt) in baked_ids]
-        sharp, k = _sharpen_contour_polygon(axis, poly, patches, tol)
+        sharp, k = _sharpen_contour_polygon(
+            axis, poly, patches, tol,
+            aggressive=_high_level(_skip_fillets_level.get()))
         if sharp is None or k <= 0:
             return cand, baked_ids, 0
         built = build_planar_hole_tool(axis, float(low), float(high), sharp, eps=0.0)
@@ -7050,9 +7089,11 @@ def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
     patches = pt_list
     info = report.get("_profile_info")
     base_name = str(report.get("base", ""))
+    high_mode = _high_level(_skip_fillets_level.get())
     if info is not None and base_name.startswith("revolved profile"):
         import revolved
-        sharp, n_arcs = revolved.sharpen_revolved_solid_from_info(info)
+        sharp, n_arcs = revolved.sharpen_revolved_solid_from_info(
+            info, aggressive=high_mode)
         if n_arcs:
             revolved_base = sharp
             revolved_axis = report.get("_revolved_axis_used")
@@ -7078,7 +7119,7 @@ def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
             print("  skip-fillets: omitted " + ", ".join(notes))
             return revolved_base, out
 
-    # Med: revolved profiles recovered on the mesh axis (e.g. cone/torus
+    # Med/High: revolved profiles recovered on the mesh axis (e.g. cone/torus
     # combinations) are not touched by Low.  Sharpen their recorded profile
     # fillet arcs with the same sharpener used for other revolved profiles.
     if (base_name.startswith("revolved profile (mesh axis)")
@@ -7086,7 +7127,8 @@ def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
         mesh_info = report.get("_mesh_axis_profile_info")
         if mesh_info is not None and report.get("cuts", 0) == 0:
             import revolved
-            sharp, n_arcs = revolved.sharpen_revolved_solid_from_info(mesh_info)
+            sharp, n_arcs = revolved.sharpen_revolved_solid_from_info(
+                mesh_info, aggressive=high_mode)
             if (n_arcs and sharp is not None and sharp.isValid()
                     and check_manifold(sharp) == 0 and len(sharp.Solids()) == 1):
                 out = dict(report)
@@ -7099,8 +7141,54 @@ def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
                 if applied is not None:
                     applied.append(n_arcs)
                 print("  skip-fillets: omitted " + out["skip_fillets_note"]
-                      + " (med)")
+                      + (" (high)" if high_mode else " (med)"))
                 return sharp, out
+        return solid, report
+
+    # High: tubular joints with integrated gusset-to-tube fillets, washouts,
+    # and full-round gusset edge blends (e.g. Tent Frame).  Low/Med keep them.
+    if base_name.startswith("tubular joint"):
+        if not high_mode:
+            return solid, report
+        try:
+            import tubular_joint
+            if raw_triangles is not None and len(raw_triangles) >= 12:
+                T_tj = raw_triangles
+            else:
+                comp_t = _component_triangles(faces, comp_fids)
+                T_tj = comp_t[0] if comp_t is not None else None
+            if T_tj is not None:
+                tj_solid, tj_info = tubular_joint.recover_component(
+                    T_tj, cyls=pt_list, spheres=spheres, tori=tori,
+                    skip_fillets=True)
+                if (tj_solid is not None and tj_info is not None
+                        and tj_solid.isValid()
+                        and check_manifold(tj_solid) == 0
+                        and len(tj_solid.Solids()) == 1):
+                    n_tube = int(tj_info.get("skipped_gusset_tube_fillets", 0) or 0)
+                    n_edge = int(tj_info.get("skipped_gusset_edge_rounds", 0) or 0)
+                    n_tj = n_tube + n_edge
+                    if n_tj > 0:
+                        tj_notes = []
+                        if n_tube:
+                            tj_notes.append(
+                                f"{n_tube} gusset-to-tube fillet/washout group(s)")
+                        if n_edge:
+                            tj_notes.append(
+                                f"{n_edge} gusset full-round edge blend(s)")
+                        out = dict(report)
+                        out["volume"] = tj_solid.Volume()
+                        out["skip_fillets_applied"] = n_tj
+                        out["skip_fillets_high_extra"] = n_tj
+                        out["skip_fillets_note"] = ", ".join(tj_notes)
+                        applied = _skip_fillets_applied.get()
+                        if applied is not None:
+                            applied.append(n_tj)
+                        print("  skip-fillets: omitted "
+                              + out["skip_fillets_note"] + " (high)")
+                        return tj_solid, out
+        except Exception as exc:
+            print(f"  skip-fillets high: tubular-joint rebuild skipped: {exc}")
         return solid, report
 
     # Specialized recovery paths are outside this low-aggression prototype.
@@ -7247,7 +7335,7 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
         if lvl == "off":
             skip_fillets = False
         else:
-            tok = _skip_fillets_level.set("med" if _med_level(lvl) else "low")
+            tok = _skip_fillets_level.set(lvl)
             try:
                 return assemble_component(
                     pt_list, faces, bbox, spheres=spheres, tori=tori,
@@ -7269,7 +7357,42 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             revolved._record_profile.reset(token)
         if solid is None:
             return solid, report
-        if _med_level(_skip_fillets_level.get()):
+        cur_level = _skip_fillets_level.get()
+        if _high_level(cur_level):
+            high_solid, high_report = _simplify_assembled_component(
+                solid, report, pt_list, faces, bbox, spheres, tori,
+                comp_fids, cones, _raw_triangles)
+            # High includes every Med and Low omission, so when High changed
+            # nothing Med/Low would omit nothing either.
+            if not high_report.get("skip_fillets_applied"):
+                return high_solid, high_report
+            reason = _med_rejection_reason(solid, high_solid)
+            if reason is None:
+                return high_solid, high_report
+            print(f"  skip-fillets high: result rejected ({reason}); "
+                  "falling back to med for this component")
+            tok_m = _skip_fillets_level.set("med")
+            try:
+                med_solid, med_report = _simplify_assembled_component(
+                    solid, report, pt_list, faces, bbox, spheres, tori,
+                    comp_fids, cones, _raw_triangles)
+                if not med_report.get("skip_fillets_applied"):
+                    return med_solid, med_report
+                reason_m = _med_rejection_reason(solid, med_solid)
+                if reason_m is None:
+                    return med_solid, med_report
+                print(f"  skip-fillets med: result rejected ({reason_m}); "
+                      "falling back to low for this component")
+                tok_l = _skip_fillets_level.set("low")
+                try:
+                    return _simplify_assembled_component(
+                        solid, report, pt_list, faces, bbox, spheres, tori,
+                        comp_fids, cones, _raw_triangles)
+                finally:
+                    _skip_fillets_level.reset(tok_l)
+            finally:
+                _skip_fillets_level.reset(tok_m)
+        if _med_level(cur_level):
             med_solid, med_report = _simplify_assembled_component(
                 solid, report, pt_list, faces, bbox, spheres, tori,
                 comp_fids, cones, _raw_triangles)
@@ -7955,7 +8078,7 @@ def component_bboxes(faces, lab, n_comp):
 def assemble_main(json_paths, out_path="assembled.step", verbose=True,
                   skip_fillets=False):
     level = normalize_skip_fillets(skip_fillets)
-    token = _skip_fillets_level.set("med" if _med_level(level) else "low")
+    token = _skip_fillets_level.set(level if level != "off" else "low")
     try:
         return _assemble_main_impl(json_paths, out_path=out_path, verbose=verbose,
                                    skip_fillets=level != "off")

@@ -169,8 +169,12 @@ def parse_args(argv):
                         "low omits simple constant-radius edge fillets on prismatic "
                         "and revolved parts; med also sharpens contour-baked outer "
                         "corner rounds and mesh-axis revolved profile fillet arcs; "
-                        "high is not yet implemented and behaves like med. "
-                        "Holes, pockets, chamfers and integrated blends are kept")
+                        "high additionally suppresses deeply integrated blends "
+                        "(tubular-joint gusset-to-tube fillets/washouts and gusset "
+                        "edge rounds, parallel-edge 90 deg shoulder rounds, and "
+                        "line-to-arc revolved fillet blends), falling back to med "
+                        "if invalid or topology changes. Holes, pockets, steps and "
+                        "chamfers are kept")
     p.add_argument("--units", default="", metavar="U",
                    help="unit of STL input coordinates (mm|cm|inch|ft|m|"
                         "micron; default mm). 3MF/STEP carry their own "
@@ -267,8 +271,6 @@ def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
     level = assemble.normalize_skip_fillets(level)
     if level == "off":
         return code
-    if level == "high":
-        print("main: --skip-fillets=high is not yet implemented; using med")
     print(f"main: --skip-fillets level={level}")
 
     out_path = os.path.abspath(out_path)
@@ -340,22 +342,24 @@ def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
                           if os.path.isfile(simp_path) else [])
         except Exception as exc:
             print(f"main: --skip-fillets skipped: {exc}")
-            if level in ("med", "high"):
-                print("main: --skip-fillets med failed; falling back to low")
+            fb = "med" if level == "high" else ("low" if level == "med" else None)
+            if fb is not None:
+                print(f"main: --skip-fillets {level} failed; falling back to {fb}")
                 return _apply_skip_fillets(
                     in_path, out_path, min_fam, code,
                     fidelity_check=fidelity_check, out_scale=out_scale,
-                    level="low")
+                    level=fb)
             return code
 
         def _reject_or_low(message):
             print(message)
-            if level in ("med", "high"):
-                print("main: --skip-fillets med result rejected; falling back to low")
+            fb = "med" if level == "high" else ("low" if level == "med" else None)
+            if fb is not None:
+                print(f"main: --skip-fillets {level} result rejected; falling back to {fb}")
                 return _apply_skip_fillets(
                     in_path, out_path, min_fam, code,
                     fidelity_check=fidelity_check, out_scale=out_scale,
-                    level="low")
+                    level=fb)
             return code
 
         if not applied:
