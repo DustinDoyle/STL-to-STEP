@@ -10,6 +10,49 @@ _2026-12-28 (shared contour cleanup for cutting profiles):_
 - Verified: Part_Holder, Tent_Frame_2-375_Cuts, Chair Tray, cube_20__medium, Angle_Bracket_Fillet_Hard, Funnel_Cake_Very_Easy_Difficulty, and filleted_box_all__fine have identical geometry fingerprints before and after; all exit 0. Full pytest: 213 passed, 10 skipped, 1 deselected; after deduplicating logs, 11 targeted contour tests passed.
 - Golden check: 59/62 matched. Part_Holder differs from its pre-232f9b4 pin as expected; two Funnel Cake entries (`inbox/Funnel_Cake_Hard_Difficulty.stl`, `inbox/Funnel_Cake_Medium_Difficulty.stl`) could not run because `inbox/` is absent, but their tracked `fixtures/stl/` copies match the golden fingerprints. Golden ledger left unchanged because `work/gen_golden.py` only regenerates the whole ledger.
 
+_2026-12-28 (successor verification session: post-reboot overnight tier
+at `920b9f1` + Dustin's `232f9b4` Part_Holder fix — ALL GREEN):_
+(1) §0 ritual clean (worktree clean, local == origin == `920b9f1`,
+units pins 28/28). **Full overnight tier at `920b9f1`**
+(`run_local_tests.py --tier full --workers 8`, 72 jobs): **305 PASS /
+4 FAIL / 6 XFAIL / 2 XPASS / 2 SKIP** (exit 1) — EXACT match with the
+`94b57f2` baseline; the 4 FAILs are the known user-GT input-mesh
+checks; zero regressions on the rebooted server.
+(2) Dustin's `232f9b4` (Part_Holder per-wall contours + front-lip
+V-notches + refined back-wall slots; `assemble.py` +576 confined to
+`_cut_transverse_bays`/`_cut_interior_blind_pockets` + 7 new gated
+helpers) VERIFIED: targeted `tests/test_part_holder_fixes.py` **5/5**
+(incl. 2 new + tightened vol_err <0.5% / both-direction dev <1.02 mm /
+>=13 pockets); full pytest **217 passed / 2 skipped / 0 failed**
+(18:41; the 2 skips = golden-pin-without-env + environment-dependent);
+harness `test_fixtures.py` **exactly the known 4 user-GT FAILs**,
+nothing new (Part_Holder's FAIL is the input-mesh OCCT weld — an
+assemble-side fix cannot change it, as expected).
+(3) Tracker run `20261228@232f9b4` (62 rows, **0 dups**, 883 total):
+**exactly ONE fixture changed** — Part_Holder exit 4→0, out
+300,683.7630 → **295,491.5275 mm³** (−0.2392% vs GT 296,200; Dustin's
+−0.248% is vs input mesh 296,227.44 — different reference, matches his
+number to the digit). All 61 other fixtures: zero exit-code / volume
+changes. Tracker Part_Holder max_dev stays 107.4140 = G1 semantics
+(max over ALL fidelity blocks; the final-solid devs are his
+0.5041/0.9556 mm).
+(4) **Golden ledger REGENERATED at `232f9b4`** (`work/gen_golden.py
+--workers 8`; 62 fixtures, 60 with output): only the Part_Holder entry
+moved intentionally (exit 4→0; geometry `e2f10b88…` → `bd45dd31…`;
+faces 1,443→1,836). `Angle_Bracket_Fillet_Medium` raw sha256 differs
+but its geometry fingerprint is IDENTICAL (G8 serialisation noise
+re-verified live — the opt-in verifier compares geometry hashes, so it
+will NOT flag it). The other 60 entries are fully identical. Ledger
+`source_run` = `20261228@232f9b4`, `tree` = `232f9b4`.
+(5) Tier impact: Part_Holder is in the `stabilizing` set; its XFAIL
+becomes a PASS at `232f9b4`, so the next full tier should read
+**306 PASS / 4 FAIL / 5 XFAIL / 2 XPASS**. Promotion
+stabilizing→passing in `local_test_tiers.json` remains Dustin's call.
+(6) Open for Dustin (unchanged + new): Part_Holder promotion; 4 GT
+rulings; FILLETS §4 Q2/Q3/Q5; flat-block option (c); analytic-STEP
+path; football/revolution-only policy; LFS threshold; GUI futures;
+shape batch.
+
 _2026-12-28 (Part_Holder per-wall contours, front-lip V-notches, and refined back-wall slots):_
 - `assemble.py`: `_cut_transverse_bays` now uses grouped per-wall contours and planar cuts for slanted front-lip V-notches (`_find_bay_slanted_notches`). `_cut_interior_blind_pockets` refines blind-pocket profiles at mid-depth and removes needle spikes with `_drop_polygon_needles`. Recovered 6 bays, 7 walls, 6 V-notches, and 13 blind pockets.
 - `fixtures/stl/Part_Holder.stl`: exit 4 → 0; volume 300,683.76 mm³ (+1.504%) → 295,491.53 mm³ (−0.248%) vs STL 296,227.44 mm³. Max deviation IN→OUT / OUT→IN 2.4792 / 2.3984 → 0.5041 / 0.9556 mm (limit 1.0207). One valid watertight solid, 0 bad edges, Euler −22, genus 12. Faces 1,443 (1,403 PLANE, 40 CYLINDER) → 1,836 (1,806 PLANE, 30 CYLINDER), 0 BSplines.

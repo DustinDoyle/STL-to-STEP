@@ -65,35 +65,50 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (repo `595e34e`; pipeline baseline verified at `94b57f2` — re-verify, don't trust)
+## 2. Verified state at handoff (repo `232f9b4` — re-verify, don't trust)
 
-> Repo `595e34e` = pipeline `94b57f2` + additive tooling only (GUI
-> fillet/chamfer controls `53a47cb`, golden-output pin `595e34e`). **No
-> pipeline code changed between `94b57f2` and `595e34e`**, so the golden
-> ledger (generated at `dc60b21`) pins exactly `94b57f2`'s default
-> (flag-OFF) output. The verified numbers below are the `94b57f2`
-> pipeline state.
+> Successor session (2026-12-28, post-reboot): §0 ritual clean;
+> **full overnight tier at `920b9f1` matched the `94b57f2` baseline
+> exactly** (305 PASS / 4 FAIL / 6 XFAIL / 2 XPASS, zero regressions).
+> Then Dustin's **`232f9b4`** (Part_Holder per-wall contours + front-lip
+> V-notches + refined back-wall slots, `assemble.py` +576) landed and
+> was verified green: targeted 5/5, full pytest **217 passed / 0
+> failed**, harness = exactly the known 4 user-GT FAILs, tracker run
+> `20261228@232f9b4` diff = **Part_Holder ONLY** (exit 4→0, out
+> 295,491.5275 mm³, −0.2392% vs GT). **Golden ledger regenerated at
+> `232f9b4`**: only the Part_Holder entry moved intentionally;
+> `Angle_Bracket_Fillet_Medium` raw sha256 differs but its geometry
+> fingerprint is identical (G8 noise, re-verified live).
 
-- Full pytest: **208 passed** (~13 min). Harness `test_fixtures.py`:
-  exit 1 with **exactly 4 known user-GT FAILs** (Chair_Tray rel 5.8e-3,
-  Filament_Feeder not-watertight, Part_Holder not-watertight/euler −23,
-  Tent_Frame input rel 1.4e-3) + 56 OK. That 4-FAIL state IS green;
-  the FAILs are input-mesh properties. **GT ruling (Dustin):** the
-  original .step volumes are GT (Chair_Tray GT = 763,200 mm³; the .stl
-  inputs are approximations — Chair_Tray .stl is 10× scale).
-- **Full overnight tier** (`run_local_tests.py --tier full`, TF_WORKERS=8)
-  at `94b57f2`: **305 PASS / 4 FAIL / 6 XFAIL / 2 XPASS** (exit 1) —
-  PASS +6 vs `29dfb1c` (new `tests/test_skip_fillets.py`, 6/6), no
-  regressions. 2 XPASS = `Tent_Frame` + `Chair Tray` (stabilizing;
-  promotion deferred by Dustin). 6 XFAIL: Part_Holder, Filament_Feeder,
-  Stock ×4.
+- Full pytest at `232f9b4`: **217 passed / 2 skipped / 0 failed**
+  (~19 min; skips = golden-pin-without-env + environment-dependent).
+  Harness `test_fixtures.py`: exit 1 with **exactly 4 known user-GT
+  FAILs** (Chair_Tray rel 5.8e-3, Filament_Feeder not-watertight,
+  Part_Holder not-watertight/euler −23, Tent_Frame input rel 1.4e-3),
+  rest OK. That 4-FAIL state IS green; the FAILs are input-mesh
+  properties. **GT ruling (Dustin):** the original .step volumes are GT
+  (Chair_Tray GT = 763,200 mm³; the .stl inputs are approximations —
+  Chair_Tray .stl is 10× scale).
+- **Full overnight tier** (`run_local_tests.py --tier full`, 8 workers):
+  last full run was at `920b9f1`: **305 PASS / 4 FAIL / 6 XFAIL /
+  2 XPASS / 2 SKIP** (exit 1) — exact match with the `94b57f2`
+  baseline, zero regressions. At `232f9b4` Part_Holder exits 0, so its
+  XFAIL becomes a PASS: the next full tier should read **306 PASS /
+  4 FAIL / 5 XFAIL / 2 XPASS** (remaining XFAIL: Filament_Feeder,
+  Stock ×4). 2 XPASS = `Tent_Frame` + `Chair Tray` (stabilizing;
+  promotion deferred by Dustin). Promotion of Part_Holder
+  stabilizing→passing in `local_test_tiers.json` is Dustin's call.
 - **`94b57f2` output-value diff (verified):** ZERO changes — `--skip-fillets`
   defaults off; all 62 STEP outputs identical, zero exit-code changes.
-- runs.csv: 820 rows, 0 dups. Tracker semantics: max_dev = max over ALL
-  fidelity blocks (≠ Dustin's harness, which is final-block only — G1).
-- **Golden default-output pin (NEW, Dustin request 2026-12-28):**
-  `work/golden_outputs.json` (62 fixtures, generated at `dc60b21`) +
-  `work/gen_golden.py` (regenerate) + `tests/test_golden_outputs.py`
+- runs.csv: 883 rows, 0 dups (latest run `20261228@232f9b4`, 62 rows;
+  diff vs `94b57f2` = Part_Holder only). Tracker semantics: max_dev =
+  max over ALL fidelity blocks (≠ Dustin's harness, which is
+  final-block only — G1).
+- **Golden default-output pin (Dustin request 2026-12-28):**
+  `work/golden_outputs.json` (**regenerated at `232f9b4`** — Part_Holder
+  entry moved intentionally with his exit 4→0 fix; all other geometry
+  hashes unchanged) + `work/gen_golden.py` (regenerate) +
+  `tests/test_golden_outputs.py`
   (opt-in verify: `CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py`,
   ~5 min). Pins that main.py flag-OFF output is unchanged vs the older
   versions, so the default path can't silently diverge. **Pass criterion
@@ -122,11 +137,17 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   tube-exit washout (out 1,874,841.85→1,872,596.90 mm³) → `29dfb1c` Tent_Frame
   symmetric C1 wrap-around (out **1,871,137.42 mm³**; faces 354→234; only
   fixture whose STEP output changed in each round; dev 1.7654 unchanged) →
-  `94b57f2` `--skip-fillets` prototype (default off; **zero output change**).
+  `94b57f2` `--skip-fillets` prototype (default off; **zero output change**) →
+  `232f9b4` Part_Holder per-wall contours + front-lip V-notches
+  (**exit 4→0**, out 295,491.5275 mm³ = −0.2392% vs GT, dev
+  2.48→0.50/0.96 mm, faces 1,443→1,836, 0 BSplines; tracker diff =
+  Part_Holder only, 61 fixtures unchanged).
   Plus my `cf532d9` GUI night-feedback + `a5e0fb4` Help-button removal.
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
 
+- Part_Holder promotion stabilizing→passing in `local_test_tiers.json`
+  (it exits 0 at `232f9b4`; registry = his harness, his call).
 - 4 user-GT FAILs above — his ruling on whether input-mesh properties
   count as pipeline defects.
 - Fillet policy Q2/Q3/Q5 — `work/FILLETS.md` §4 (box-rule vol_tol,
