@@ -30,13 +30,18 @@ COLLISION_POLICIES = ("Ask", "Auto-increment", "Overwrite", "Skip")
 UNIT_CHOICES = ("", "mm", "cm", "inch", "ft", "m", "micron")
 # Fillet/chamfer simplification aggressiveness (Dustin 2026-12-28:
 # checkbox + Off/Low/Medium/High drop-down per feature, kept in sync).
-# "Low" maps to main.py --skip-fillets; Medium/High are stubs of the
-# same behavior for now (higher-aggression levels are future work).
-# Chamfer simplification is RESERVED: the control exists but the
-# pipeline does not strip chamfers yet, so no CLI flag is emitted.
+# Fine-grained emission (Dustin 2026-12-29): the level maps to an
+# explicit main.py --skip-fillets word (Low->low, Medium->med,
+# High->high; the CLI accepts off|low|med|high and bare flag = low).
+# The pipeline treats "high" like "med" until a higher-aggression
+# implementation lands.  Chamfer simplification is RESERVED: the
+# control exists but the pipeline does not strip chamfers yet, so no
+# CLI flag is emitted.
 # Persisted via gui_settings.json keys "fillet_simplify"/"fillet_level"
 # and "chamfer_simplify"/"chamfer_level".
 SIMPLIFY_LEVELS = ("Off", "Low", "Medium", "High")
+# GUI drop-down label -> main.py --skip-fillets LEVEL word.
+FILLET_LEVEL_FLAGS = {"Low": "low", "Medium": "med", "High": "high"}
 
 # Help dialog content (Dustin 2026-12-28: "useful info, or even
 # placeholders for future info").  Keep sections short; the dialog is
@@ -76,15 +81,17 @@ UNITS (Input units / Output units drop-downs)
 
 FILLET / CHAMFER SIMPLIFICATION
   "Ignore fillets" (checkbox + Off/Low/Medium/High) rebuilds the
-  accepted reconstruction without simple constant-radius edge fillets
-  on prismatic and revolved parts (main.py --skip-fillets); holes,
-  pockets, chamfers and integrated blends are always kept, and a
-  faithful pass keeps exit 0 because the extra deviation is
-  intentional.  Low is the current behavior; Medium/High are stubs
-  pending higher-aggression levels.  "Ignore chamfers" is RESERVED --
-  the control is present and remembered, but the pipeline does not
-  strip chamfers yet, so it emits no flag.  Both choices are
-  remembered between sessions (gui_settings.json).
+  accepted reconstruction without simple fillets (main.py
+  --skip-fillets <level>); holes, pockets, chamfers and integrated
+  blends are always kept, and a faithful pass keeps exit 0 because
+  the extra deviation is intentional.  Low omits simple
+  constant-radius edge fillets on prismatic and revolved parts.
+  Medium additionally sharpens contour-baked outer corner rounds and
+  mesh-axis revolved profile fillet arcs.  High is not yet
+  implemented and behaves like Medium.  "Ignore chamfers" is
+  RESERVED -- the control is present and remembered, but the
+  pipeline does not strip chamfers yet, so it emits no flag.  Both
+  choices are remembered between sessions (gui_settings.json).
 
 FILE NAMES & PATHS
   Names with spaces, unicode, shell metacharacters, apostrophes or
@@ -414,9 +421,10 @@ class STLToSTEPGui:
 
         # --- Fillet / Chamfer Simplification (Dustin 2026-12-28) ---
         # Checkbox + Off/Low/Medium/High aggressiveness drop-down per
-        # feature, kept in sync (checked <=> level != "Off").  Fillet
-        # Low = main.py --skip-fillets; Medium/High are stubs of the
-        # same behavior pending higher-aggression implementations.
+        # feature, kept in sync (checked <=> level != "Off").  The fillet
+        # level maps to an explicit main.py --skip-fillets word (Dustin
+        # 2026-12-29 fine-grained emission): Low->low, Medium->med,
+        # High->high (pipeline treats high like med for now).
         # Chamfer control is RESERVED: wired and persisted, but no CLI
         # flag is emitted (the pipeline does not strip chamfers yet).
         simp_frame = ttk.LabelFrame(self.root, text="Fillet / Chamfer Simplification")
@@ -445,12 +453,12 @@ class STLToSTEPGui:
         self.fillet_level_box.bind("<<ComboboxSelected>>", self._on_fillet_level)
         ToolTip(self.fillet_level_box,
                 "How aggressively simple fillets are removed from the\n"
-                "reconstruction (main.py --skip-fillets).\n"
-                "Low = low-aggression prototype (simple constant-radius\n"
-                "edge fillets, corner blends, torus rims, spherical corners,\n"
-                "revolved profile arcs).\n"
-                "Medium/High currently behave the same as Low (stubs --\n"
-                "higher aggression is future work).\n"
+                "reconstruction (main.py --skip-fillets <level>).\n"
+                "Low = simple constant-radius edge fillets on prismatic\n"
+                "and revolved parts.\n"
+                "Medium = Low plus contour-baked outer corner rounds and\n"
+                "mesh-axis revolved profile fillet arcs.\n"
+                "High = not yet implemented; behaves like Medium.\n"
                 "Holes, pockets, chamfers and integrated blends are kept;\n"
                 "a faithful pass keeps exit 0 (deviation intentional).")
 
@@ -996,14 +1004,17 @@ class STLToSTEPGui:
         out_units = self.out_units_var.get().strip()
         if out_units and "{out_units}" not in tmpl:
             cmd = f"{cmd} --out-units {out_units}"
-        # Fillet/chamfer simplification (Dustin 2026-12-28).  Fillet levels
-        # Low/Medium/High all map to main.py --skip-fillets for now --
-        # Medium/High are stubs of Low pending higher-aggression pipeline
-        # work.  Chamfer simplification is RESERVED: the pipeline does not
-        # strip chamfers yet, so no flag is emitted for it.
+        # Fillet/chamfer simplification (Dustin 2026-12-28; fine-grained
+        # level emission 2026-12-29).  The drop-down level maps to an
+        # explicit main.py --skip-fillets word (Low->low, Medium->med,
+        # High->high; the pipeline treats high like med for now).  The
+        # flag is skipped when the template already carries it.  Chamfer
+        # simplification is RESERVED: the pipeline does not strip chamfers
+        # yet, so no flag is emitted for it.
         if self.fillet_simplify_var.get() and self.fillet_level_var.get() != "Off":
             if "--skip-fillets" not in cmd:
-                cmd = f"{cmd} --skip-fillets"
+                level = FILLET_LEVEL_FLAGS.get(self.fillet_level_var.get(), "low")
+                cmd = f"{cmd} --skip-fillets {level}"
         # (chamfer: reserved -- no --skip-chamfers support in main.py yet.)
         return cmd
 

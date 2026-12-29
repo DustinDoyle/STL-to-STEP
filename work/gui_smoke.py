@@ -179,17 +179,28 @@ try:
     check("unchecking chamfer snaps level to Off",
           not app.chamfer_simplify_var.get() and app.chamfer_level_var.get() == "Off")
 
-    # _build_command: fillet flag emitted for Low/Med/High, absent for Off;
-    # chamfer is RESERVED -> never emits a flag
+    # _build_command: fillet flag emitted with the explicit level word
+    # (Dustin 2026-12-29 fine-grained emission: Low->low, Medium->med,
+    # High->high), absent for Off; chamfer is RESERVED -> never a flag
     app.cmd_var.set("python main.py {input} {output}")
     app.units_var.set("")
     app.out_units_var.set("")
+    for level, word in (("Low", "low"), ("Medium", "med"), ("High", "high")):
+        app.fillet_simplify_var.set(True)
+        app.fillet_level_var.set(level)
+        cmd = app._build_command(dummy_in, dummy_out)
+        check(f"fillet {level} appends --skip-fillets {word}",
+              f"--skip-fillets {word}" in cmd, cmd)
+        check(f"fillet {level} emits no chamfer flag", "chamfer" not in cmd.lower(), cmd)
+    # the level word must be one main.py's --skip-fillets accepts
+    from main import _SKIP_FILLET_WORDS  # noqa: E402
     for level in ("Low", "Medium", "High"):
         app.fillet_simplify_var.set(True)
         app.fillet_level_var.set(level)
         cmd = app._build_command(dummy_in, dummy_out)
-        check(f"fillet {level} appends --skip-fillets", "--skip-fillets" in cmd, cmd)
-        check(f"fillet {level} emits no chamfer flag", "chamfer" not in cmd.lower(), cmd)
+        emitted = cmd.split("--skip-fillets ", 1)[1].split()[0] if "--skip-fillets " in cmd else ""
+        check(f"fillet {level} word accepted by main.py",
+              emitted in _SKIP_FILLET_WORDS, f"emitted={emitted!r}")
     app.fillet_simplify_var.set(False)
     app.fillet_level_var.set("Off")
     cmd = app._build_command(dummy_in, dummy_out)
