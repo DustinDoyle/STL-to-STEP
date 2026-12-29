@@ -5,6 +5,13 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (Part_Holder per-wall contours, front-lip V-notches, and refined back-wall slots):_
+- `assemble.py`: `_cut_transverse_bays` now uses grouped per-wall contours and planar cuts for slanted front-lip V-notches (`_find_bay_slanted_notches`). `_cut_interior_blind_pockets` refines blind-pocket profiles at mid-depth and removes needle spikes with `_drop_polygon_needles`. Recovered 6 bays, 7 walls, 6 V-notches, and 13 blind pockets.
+- `fixtures/stl/Part_Holder.stl`: exit 4 → 0; volume 300,683.76 mm³ (+1.504%) → 295,491.53 mm³ (−0.248%) vs STL 296,227.44 mm³. Max deviation IN→OUT / OUT→IN 2.4792 / 2.3984 → 0.5041 / 0.9556 mm (limit 1.0207). One valid watertight solid, 0 bad edges, Euler −22, genus 12. Faces 1,443 (1,403 PLANE, 40 CYLINDER) → 1,836 (1,806 PLANE, 30 CYLINDER), 0 BSplines.
+- Verification: pytest (excluding `test_gui_unit_choices_cover_known_units`) 204 passed, 8 skipped, 1 deselected. Cube, Angle Bracket, Chair Tray, and Tent Frame E2E all exit 0 with unchanged volumes and face counts.
+- Open: back-wall slots retain square corners at the slot mouth (OUT→IN up to 0.9556 mm near Y=112.9, Z=−1.74); front lip/wall junctions up to 0.6558 mm; rounded V-notch tips and the shallow back-slope engraving are not fully recovered (about 0.5 mm). Face count increased; simplify fragmented faces. Volume error remains above the preferred ~0.1%.
+- Note: this intentionally changes Part_Holder default output, so the opt-in golden pin (`CADREV_GOLDEN=1`, `work/golden_outputs.json`) will flag Part_Holder until its entry is regenerated with `work/gen_golden.py`.
+
 _2026-12-28 (SESSION END — server reboot handoff; no pull/push issues):_
 Final tree **`595e34e`**, worktree **clean**, local == origin, **no test /
 tier / background processes running**. All of tonight's work is committed

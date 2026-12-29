@@ -3943,20 +3943,52 @@ def _cut_transverse_bays(base, faces, comp_fids, bbox, axis):
     if len(wall_slabs) < 2:
         return base, 0, outer_area, []
 
-    # Sample outer wall contour inside first wall slab
-    w0_lo, w0_hi = wall_slabs[0]
-    p_wall = None
-    for frac in (0.43, 0.57, 0.5):
-        lp = _section_outer_loop(T, axis, w0_lo + frac * (w0_hi - w0_lo), tol)
-        if lp is not None and len(lp) >= 3:
-            p_wall = _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
-            break
+    # Sample each wall slab's own outer contour (e.g. end walls with raised
+    # flanges vs recessed interior divider walls), then deduplicate matching
+    # wall contours using the cleanest (fewest-vertex) representative.
+    wall_polys = []
+    for w0, w1 in wall_slabs:
+        wp = None
+        for frac in (0.43, 0.57, 0.5, 0.35, 0.65):
+            lp = _section_outer_loop(T, axis, w0 + frac * (w1 - w0), tol)
+            if lp is not None and len(lp) >= 3:
+                wp = _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
+                break
+        wall_polys.append(wp)
+    p_wall = next((wp for wp in wall_polys if wp is not None), None)
     if p_wall is None:
         return base, 0, outer_area, []
+    wall_polys = [wp if wp is not None else p_wall for wp in wall_polys]
+    wall_groups = []
+    for wi, wp in enumerate(wall_polys):
+        placed = False
+        for grp in wall_groups:
+            ref = wall_polys[grp[0]]
+            if (_contour_agreement(ref, wp, max(match_tol, 0.15)) >= 0.96
+                    and _contour_agreement(wp, ref, max(match_tol, 0.15)) >= 0.96):
+                grp.append(wi)
+                placed = True
+                break
+        if not placed:
+            wall_groups.append([wi])
+    for grp in wall_groups:
+        rep_i = min(grp, key=lambda idx: len(wall_polys[idx]))
+        for idx in grp:
+            wall_polys[idx] = wall_polys[rep_i]
+    p_wall = wall_polys[0]
+
+    # Detect opposing slanted planar V-notches inside each bay so rails with
+    # V-notches are extruded at their full end-of-bay envelope and then cleanly
+    # cut with analytic planes instead of sliced flat at one mid-bay section.
+    cents = T.mean(axis=1)
+    bay_notches = [
+        _find_bay_slanted_notches(T, N, areas, cents, axis, b0, b1)
+        for b0, b1 in bays
+    ]
 
     # Sample surviving rail loops inside each bay (cleanly past wall-bay fillets)
     bay_loops_list = []
-    for b0, b1 in bays:
+    for (b0, b1), notches in zip(bays, bay_notches):
         bw = b1 - b0
         lps = []
         for frac in (0.263, 0.223, 0.737, 0.777, 0.513):
@@ -3989,29 +4021,54 @@ def _cut_transverse_bays(base, faces, comp_fids, bbox, axis):
             if not all_match:
                 break
 
+    def _extend_rail_for_notches(lp_s, notches):
+        if not notches:
+            return lp_s
+        axes = [j for j in range(3) if j != axis]
+        out_lp = lp_s.copy()
+        for nc in notches:
+            u_col = axes.index(nc["u_idx"])
+            v_col = axes.index(nc["v_idx"])
+            if out_lp[:, v_col].max() < nc["v_lo"] or out_lp[:, v_col].min() > nc["v_hi"]:
+                continue
+            if nc["u_sign"] < 0:
+                u_base = min(nc["u_b0"], nc["u_b1"])
+                cur_u = float(out_lp[:, u_col].min())
+                if cur_u > u_base:
+                    out_lp[out_lp[:, u_col] <= cur_u + 0.2, u_col] = u_base
+            else:
+                u_base = max(nc["u_b0"], nc["u_b1"])
+                cur_u = float(out_lp[:, u_col].max())
+                if cur_u < u_base:
+                    out_lp[out_lp[:, u_col] >= cur_u - 0.2, u_col] = u_base
+        return out_lp
+
     min_wall_w = min(w1 - w0 for w0, w1 in wall_slabs)
     overlap = min(0.5, 0.25 * min_wall_w)
     try:
         sol = build_planar_hole_tool(
-            axis, wall_slabs[0][0], wall_slabs[0][1], p_wall, eps=0.0).Solids()[0]
-        for w0, w1 in wall_slabs[1:]:
+            axis, wall_slabs[0][0], wall_slabs[0][1], wall_polys[0], eps=0.0).Solids()[0]
+        for (w0, w1), wp in zip(wall_slabs[1:], wall_polys[1:]):
             w_sol = build_planar_hole_tool(
-                axis, w0, w1, p_wall, eps=0.0).Solids()[0]
+                axis, w0, w1, wp, eps=0.0).Solids()[0]
             sol = sol.fuse(w_sol, tol=FUZZ_TOL)
         if all_match:
             r_lo = float(lo[axis]) + overlap
             r_hi = float(hi[axis]) - overlap
+            ref_notches = bay_notches[0]
             for _, lp in ref_lps:
                 lp_s = _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
+                lp_s = _extend_rail_for_notches(lp_s, ref_notches)
                 r_sol = build_planar_hole_tool(
                     axis, r_lo, r_hi, lp_s, eps=0.0).Solids()[0]
                 sol = sol.fuse(r_sol, tol=FUZZ_TOL)
         else:
-            for (b0, b1), lps in zip(bays, bay_loops_list):
+            for (b0, b1), lps, notches in zip(bays, bay_loops_list, bay_notches):
                 r_lo = max(float(lo[axis]) + 0.1 * overlap, b0 - overlap)
                 r_hi = min(float(hi[axis]) - 0.1 * overlap, b1 + overlap)
                 for _, lp in lps:
                     lp_s = _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
+                    lp_s = _extend_rail_for_notches(lp_s, notches)
                     r_sol = build_planar_hole_tool(
                         axis, r_lo, r_hi, lp_s, eps=0.0).Solids()[0]
                     sol = sol.fuse(r_sol, tol=FUZZ_TOL)
@@ -4019,6 +4076,36 @@ def _cut_transverse_bays(base, faces, comp_fids, bbox, axis):
         if len(sols) != 1:
             return base, 0, outer_area, []
         sol = sols[0]
+        # Cut any detected slanted V-notches in each bay with pure analytic planes
+        n_vcut = 0
+        for (b0, b1), notches in zip(bays, bay_notches):
+            for nc in notches:
+                u_idx, v_idx, u_sign = nc["u_idx"], nc["v_idx"], nc["u_sign"]
+                apex_a, apex_u = nc["apex"]
+                u_far = ((min(nc["u_b0"], nc["u_b1"]) - 2.0) if u_sign < 0
+                         else (max(nc["u_b0"], nc["u_b1"]) + 2.0))
+                other = [j for j in range(3) if j != v_idx]
+                pts_au = [
+                    (b0, u_far), (b0, nc["u_b0"]),
+                    (apex_a, apex_u),
+                    (b1, nc["u_b1"]), (b1, u_far),
+                ]
+                poly2d = np.array(
+                    pts_au if other == [axis, u_idx] else [(u, a) for a, u in pts_au],
+                    float)
+                try:
+                    v_tool = build_planar_hole_tool(
+                        v_idx, nc["v_lo"] - 1.0, nc["v_hi"] + 1.0, poly2d, eps=0.0)
+                    cand = sol.cut(v_tool, tol=FUZZ_TOL)
+                    c_sols = cand.Solids()
+                    if len(c_sols) == 1:
+                        c0 = c_sols[0]
+                        if (c0.isValid() and check_manifold(c0) == 0
+                                and float(c0.Volume()) >= source_vol * 0.98):
+                            sol = c0
+                            n_vcut += 1
+                except Exception:
+                    continue
         vol = float(sol.Volume())
         if (not sol.isValid() or check_manifold(sol) != 0
                 or not _solid_tessellates(sol)
@@ -4026,12 +4113,382 @@ def _cut_transverse_bays(base, faces, comp_fids, bbox, axis):
                 or vol < source_vol * 0.98):
             return base, 0, outer_area, []
         wall_levels = [lv for lv, _, _ in wall_events]
+        notch_msg = f", {n_vcut} V-notch(es)" if n_vcut else ""
         print(f"  transverse bays recovered: {len(bays)} bay(s), "
-              f"{len(wall_slabs)} wall(s) -> vol={vol:.2f}")
+              f"{len(wall_slabs)} wall(s){notch_msg} -> vol={vol:.2f}")
         return sol, len(bays), outer_area, wall_levels
     except Exception as exc:
         print(f"  transverse bays skipped: {exc}")
         return base, 0, outer_area, []
+
+
+def _find_bay_slanted_notches(T, N, areas, cents, axis, b0, b1):
+    """Detect opposing slanted planar V-notch pairs inside a bay [b0, b1]."""
+    axes = [j for j in range(3) if j != axis]
+    m_bay = (cents[:, axis] > b0 + 0.05) & (cents[:, axis] < b1 - 0.05)
+    notches = []
+    for u_idx, v_idx in ((axes[0], axes[1]), (axes[1], axes[0])):
+        m_sl = (m_bay & (np.abs(N[:, v_idx]) < 0.05)
+                & (np.abs(N[:, axis]) > 0.2) & (np.abs(N[:, u_idx]) > 0.2))
+        if not np.any(m_sl):
+            continue
+        idxs = np.flatnonzero(m_sl)
+        planes = []
+        used = np.zeros(len(idxs), dtype=bool)
+        for oi in np.argsort(areas[idxs])[::-1]:
+            if used[oi]:
+                continue
+            n0 = N[idxs[oi]]
+            d0 = float(T[idxs[oi], 0] @ n0)
+            same = ((~used) & (N[idxs] @ n0 > 0.998)
+                    & (np.abs(np.einsum("ij,j->i", T[idxs, 0], n0) - d0) < 0.15))
+            sub = idxs[same]
+            used[same] = True
+            tot_a = float(areas[sub].sum())
+            if tot_a < 15.0:
+                continue
+            w = areas[sub]
+            n_avg = (N[sub] * w[:, None]).sum(axis=0)
+            n_norm = float(np.linalg.norm(n_avg))
+            if n_norm < 1e-8:
+                continue
+            n_avg /= n_norm
+            d_avg = float(np.average(T[sub, 0] @ n_avg, weights=w))
+            pts = T[sub].reshape(-1, 3)
+            planes.append({
+                "n": n_avg, "d": d_avg, "area": tot_a,
+                "v_lo": float(pts[:, v_idx].min()),
+                "v_hi": float(pts[:, v_idx].max()),
+            })
+        for i in range(len(planes)):
+            for j in range(i + 1, len(planes)):
+                p1, p2 = planes[i], planes[j]
+                if p1["n"][axis] * p2["n"][axis] >= -0.05:
+                    continue
+                if p1["n"][u_idx] * p2["n"][u_idx] <= 0.05:
+                    continue
+                if min(p1["v_hi"], p2["v_hi"]) - max(p1["v_lo"], p2["v_lo"]) < 0.5:
+                    continue
+                M = np.array([
+                    [p1["n"][axis], p1["n"][u_idx]],
+                    [p2["n"][axis], p2["n"][u_idx]],
+                ])
+                if abs(float(np.linalg.det(M))) < 1e-4:
+                    continue
+                apex_a, apex_u = np.linalg.solve(M, np.array([p1["d"], p2["d"]]))
+                if not (b0 < apex_a < b1):
+                    continue
+                u_sign = 1.0 if p1["n"][u_idx] > 0 else -1.0
+                pL, pR = (p1, p2) if p1["n"][axis] > 0 else (p2, p1)
+                notches.append({
+                    "u_idx": u_idx, "v_idx": v_idx, "u_sign": u_sign,
+                    "apex": (float(apex_a), float(apex_u)),
+                    "u_b0": float((pL["d"] - pL["n"][axis] * b0) / pL["n"][u_idx]),
+                    "u_b1": float((pR["d"] - pR["n"][axis] * b1) / pR["n"][u_idx]),
+                    "v_lo": min(p1["v_lo"], p2["v_lo"]),
+                    "v_hi": max(p1["v_hi"], p2["v_hi"]),
+                })
+    return notches
+
+
+def _poly_to_2d_face(ax, level, poly):
+    """Build a right-handed planar OCCT Face from a 2D polygon at x_ax == level."""
+    from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire)
+    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+
+    axes = [j for j in range(3) if j != ax]
+    p2 = np.asarray(poly, float)
+    if len(p2) < 3:
+        return None
+    if _signed_poly_area_2d(p2) < 0:
+        p2 = p2[::-1]
+    pts = []
+    for uv in p2:
+        p = [0.0, 0.0, 0.0]
+        p[ax] = float(level)
+        p[axes[0]] = float(uv[0])
+        p[axes[1]] = float(uv[1])
+        pts.append(gp_Pnt(*p))
+    clean = [pts[0]]
+    for pt in pts[1:]:
+        if pt.Distance(clean[-1]) > 1e-5:
+            clean.append(pt)
+    if len(clean) >= 3 and clean[-1].Distance(clean[0]) <= 1e-5:
+        clean.pop()
+    if len(clean) < 3:
+        return None
+    wb = BRepBuilderAPI_MakeWire()
+    for i in range(len(clean)):
+        p0, p1 = clean[i], clean[(i + 1) % len(clean)]
+        if p0.Distance(p1) > 1e-6:
+            wb.Add(BRepBuilderAPI_MakeEdge(p0, p1).Edge())
+    if not wb.IsDone():
+        return None
+    nvec = [0.0, 0.0, 0.0]
+    # e_{axes[0]} x e_{axes[1]} points along -e_1 for ax == 1, +e_ax otherwise
+    nvec[ax] = -1.0 if ax == 1 else 1.0
+    pln = gp_Pln(
+        gp_Pnt(*(float(level) if j == ax else 0.0 for j in range(3))),
+        gp_Dir(*nvec))
+    fb = BRepBuilderAPI_MakeFace(pln, wb.Wire(), True)
+    return fb.Face() if fb.IsDone() else None
+
+
+def _extract_face_outer_poly(face, ax):
+    """Extract the largest-area 2D wire polygon from an OCCT planar Face."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepTools import BRepTools_WireExplorer
+    from OCP.TopAbs import TopAbs_WIRE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    axes = [j for j in range(3) if j != ax]
+    face_t = TopoDS.Face_s(face)
+    exp = TopExp_Explorer(face_t, TopAbs_WIRE)
+    best_pts, best_area = None, -1.0
+    while exp.More():
+        w = TopoDS.Wire_s(exp.Current())
+        wexp = BRepTools_WireExplorer(w, face_t)
+        pts = []
+        while wexp.More():
+            p = BRep_Tool.Pnt_s(wexp.CurrentVertex())
+            coords = [p.X(), p.Y(), p.Z()]
+            pts.append([coords[axes[0]], coords[axes[1]]])
+            wexp.Next()
+        if len(pts) >= 3:
+            arr = np.asarray(pts, float)
+            a = abs(_signed_poly_area_2d(arr))
+            if a > best_area:
+                best_area, best_pts = a, arr
+        exp.Next()
+    return best_pts, best_area
+
+
+def _refine_interior_pocket_loop(base_sol, base_T, T, ax, level, open_level,
+                                 lp, lp_area, seed, tol):
+    """Refine a blind pocket's flat floor loop using a 2D slice just past
+    any floor-wall fillet so filleted floors do not under-cut the pocket walls
+    and open-edged pockets clear slanted outer boundaries without sliver roofs."""
+    import cadquery as cq
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+
+    axes = [j for j in range(3) if j != ax]
+    depth = abs(open_level - level)
+    sign = 1.0 if open_level > level else -1.0
+    t_loops, b_loops, h_slice = [], [], None
+    for d_try in (min(1.05, 0.45 * depth), min(1.25, 0.35 * depth),
+                  0.53 * depth, 0.41 * depth):
+        h_try = level + sign * d_try
+        tl = _section_loops_2d(T, ax, h_try, tol)
+        bl = _section_loops_2d(base_T, ax, h_try, tol)
+        if tl and bl:
+            t_loops, b_loops, h_slice = tl, bl, h_try
+            break
+    if h_slice is None:
+        return None
+
+    pmin, pmax = lp.min(axis=0), lp.max(axis=0)
+    pad = min(2.0, max(1.2, 0.25 * float(min(pmax[0] - pmin[0], pmax[1] - pmin[1]))))
+    box_poly = np.array([
+        [pmin[0] - pad, pmin[1] - pad],
+        [pmax[0] + pad, pmin[1] - pad],
+        [pmax[0] + pad, pmax[1] + pad],
+        [pmin[0] - pad, pmax[1] + pad],
+    ])
+    box_face = _poly_to_2d_face(ax, h_slice, box_poly)
+    if box_face is None:
+        return None
+
+    base_slice = None
+    for ba, blp in b_loops:
+        if ba < 1.0:
+            continue
+        if blp[:, 0].max() < pmin[0] - pad or blp[:, 0].min() > pmax[0] + pad:
+            continue
+        if blp[:, 1].max() < pmin[1] - pad or blp[:, 1].min() > pmax[1] + pad:
+            continue
+        bf = _poly_to_2d_face(ax, h_slice, _simplify_collinear_2d(blp, tol=min(tol, 1e-3)))
+        if bf is None:
+            continue
+        cm = BRepAlgoAPI_Common(box_face, bf)
+        cm.Build()
+        if cm.IsDone():
+            if base_slice is None:
+                base_slice = cm.Shape()
+            else:
+                fu = BRepAlgoAPI_Fuse(base_slice, cm.Shape())
+                fu.Build()
+                if fu.IsDone():
+                    base_slice = fu.Shape()
+    if base_slice is None:
+        return None
+
+    void_shape = base_slice
+    for ta, tlp in t_loops:
+        if ta < 1.0:
+            continue
+        if tlp[:, 0].max() < pmin[0] - pad or tlp[:, 0].min() > pmax[0] + pad:
+            continue
+        if tlp[:, 1].max() < pmin[1] - pad or tlp[:, 1].min() > pmax[1] + pad:
+            continue
+        tf = _poly_to_2d_face(ax, h_slice, _simplify_collinear_2d(tlp, tol=min(tol, 1e-3)))
+        if tf is None:
+            continue
+        cut = BRepAlgoAPI_Cut(void_shape, tf)
+        cut.Build()
+        if cut.IsDone():
+            void_shape = cut.Shape()
+
+    lp_face = _poly_to_2d_face(ax, h_slice, _simplify_collinear_2d(lp, tol=min(tol, 1e-3)))
+    if lp_face is not None:
+        fu = BRepAlgoAPI_Fuse(void_shape, lp_face)
+        fu.Build()
+        if fu.IsDone():
+            usd = ShapeUpgrade_UnifySameDomain(fu.Shape(), True, True, False)
+            usd.Build()
+            void_shape = usd.Shape()
+
+    exp = TopExp_Explorer(void_shape, TopAbs_FACE)
+    best_poly, best_area = None, 0.0
+    while exp.More():
+        poly, f_area = _extract_face_outer_poly(exp.Current(), ax)
+        if poly is not None and f_area >= lp_area * 0.95:
+            ins, _ = _polygon_relation_2d(seed[None, :], poly, 0.05)
+            if bool(ins[0]):
+                if best_poly is None or f_area < best_area:
+                    best_poly, best_area = poly, f_area
+        exp.Next()
+    if best_poly is None:
+        return None
+
+    out_poly = best_poly.copy()
+    if _signed_poly_area_2d(out_poly) < 0:
+        out_poly = out_poly[::-1].copy()
+    ext_shape = _poly_to_2d_face(ax, h_slice, out_poly)
+    added_ext = False
+    if ext_shape is not None:
+        n_p = len(out_poly)
+        for i in range(n_p):
+            a, b = out_poly[i], out_poly[(i + 1) % n_p]
+            e = b - a
+            el = float(np.linalg.norm(e))
+            if el < 0.05:
+                continue
+            n_out = np.array([e[1], -e[0]]) / el
+            mid = 0.5 * (a + b) + 0.15 * n_out
+            pt3 = [0.0, 0.0, 0.0]
+            pt3[ax] = float(h_slice)
+            pt3[axes[0]] = float(mid[0])
+            pt3[axes[1]] = float(mid[1])
+            if not base_sol.isInside(cq.Vector(*pt3), 1e-5):
+                p_dist = abs(h_slice - level) + 0.35
+                pt3_lvl = list(pt3)
+                pt3_lvl[ax] = float(level + sign * 0.1)
+                if not base_sol.isInside(cq.Vector(*pt3_lvl), 1e-5):
+                    p_dist = 0.35
+                rect = np.array([
+                    a - 0.05 * n_out,
+                    b - 0.05 * n_out,
+                    b + p_dist * n_out,
+                    a + p_dist * n_out,
+                ])
+                rf = _poly_to_2d_face(ax, h_slice, rect)
+                if rf is not None:
+                    fu = BRepAlgoAPI_Fuse(ext_shape, rf)
+                    fu.Build()
+                    if fu.IsDone():
+                        ext_shape = fu.Shape()
+                        added_ext = True
+    if added_ext:
+        usd2 = ShapeUpgrade_UnifySameDomain(ext_shape, True, True, False)
+        usd2.Build()
+        exp2 = TopExp_Explorer(usd2.Shape(), TopAbs_FACE)
+        while exp2.More():
+            poly2, a2 = _extract_face_outer_poly(exp2.Current(), ax)
+            if poly2 is not None and a2 >= best_area * 0.95:
+                ins2, _ = _polygon_relation_2d(seed[None, :], poly2, 0.05)
+                if bool(ins2[0]):
+                    return poly2
+            exp2.Next()
+    if best_area <= lp_area * 1.02 and not added_ext:
+        return None
+    return out_poly
+
+
+
+def _rdp_closed_2d(poly, tol):
+    """Douglas-Peucker simplification of a closed 2D polygon."""
+    p = np.asarray(poly, float)
+    if len(p) <= 4 or tol <= 0:
+        return p
+
+    def dp(a):
+        if len(a) <= 2:
+            return list(range(len(a)))
+        e = a[-1] - a[0]
+        ll = float(np.dot(e, e))
+        if ll < 1e-18:
+            d = np.linalg.norm(a - a[0], axis=1)
+        else:
+            t = np.clip(((a - a[0]) @ e) / ll, 0.0, 1.0)
+            d = np.linalg.norm(a - (a[0] + t[:, None] * e), axis=1)
+        i = int(np.argmax(d))
+        if d[i] <= tol:
+            return [0, len(a) - 1]
+        return dp(a[:i + 1])[:-1] + [i + j for j in dp(a[i:])]
+
+    j = int(np.argmax(np.linalg.norm(p - p[0], axis=1)))
+    idx = dp(p[:j + 1])[:-1] + [j + k for k in dp(np.vstack([p[j:], p[:1]]))][:-1]
+    return p[idx]
+
+
+def _drop_polygon_needles(poly, width=0.25, min_tip=0.25):
+    """Drop thin spike vertices whose two neighbours nearly coincide."""
+    p = np.asarray(poly, float)
+    if len(p) < 5:
+        return p
+    keep = np.ones(len(p), dtype=bool)
+    n = len(p)
+    for i in range(n):
+        a = p[(i - 1) % n]
+        b = p[i]
+        c = p[(i + 1) % n]
+        if (float(np.linalg.norm(a - c)) <= width
+                and min(float(np.linalg.norm(b - a)), float(np.linalg.norm(b - c))) > min_tip):
+            keep[i] = False
+    if int(keep.sum()) < 3:
+        return p
+    return p[keep]
+
+
+def _simplified_refined_pocket_loops(poly):
+    """Fallback outlines of a refined pocket profile that keep its shape
+    but drop tessellation needles that can change Euler characteristic."""
+    base = _simplify_collinear_2d(poly, tol=1e-3)
+    out = []
+    seen = set()
+
+    def add(q):
+        q = np.asarray(q, float)
+        if len(q) < 3:
+            return
+        key = (len(q), round(float(abs(_signed_poly_area_2d(q))), 3))
+        if key in seen:
+            return
+        seen.add(key)
+        out.append(q)
+
+    cleaned = _drop_polygon_needles(base)
+    add(cleaned)
+    for tol in (0.05, 0.12, 0.25):
+        simp = _rdp_closed_2d(base, tol)
+        add(simp)
+        add(_drop_polygon_needles(simp))
+    return out
 
 
 def _cut_interior_blind_pockets(base, faces, comp_fids, bbox, bay_axis,
@@ -4039,6 +4496,7 @@ def _cut_interior_blind_pockets(base, faces, comp_fids, bbox, bay_axis,
     """Cut blind pockets whose planar floors open onto interior walls of a
     multi-bay solid (for example back-wall slots and divider-wall recesses)."""
     import cadquery as cq
+    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
     import fidelity
     from reconstruct import check_manifold
 
@@ -4058,9 +4516,12 @@ def _cut_interior_blind_pockets(base, faces, comp_fids, bbox, bay_axis,
         np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
 
     try:
-        base_euler = fidelity._solid_body(base)["euler"]
+        base_body = fidelity._solid_body(base)
+        base_euler = base_body["euler"]
+        base_T = base_body["v"][base_body["f"]]
     except Exception:
         base_euler = None
+        base_T = None
 
     n_cut = 0
     for ax in range(3):
@@ -4187,33 +4648,72 @@ def _cut_interior_blind_pockets(base, faces, comp_fids, bbox, bay_axis,
                         hi_v += 0.5
                     else:
                         lo_v -= 0.5
-                    lp_s = _simplify_collinear_2d(lp, tol=min(tol, 1e-3))
-                    for try_arcs in (True, False):
+                    cand_lps = [lp]
+                    if base_T is not None:
                         try:
-                            tool = (_arc_contour_solid(ax, lo_v, hi_v, lp_s)
-                                    if try_arcs else None)
-                            if tool is None:
-                                tool = build_planar_hole_tool(
-                                    ax, lo_v, hi_v, lp_s, eps=0.0)
-                            cand = base.cut(tool, tol=FUZZ_TOL)
-                            sols = cand.Solids()
-                            if len(sols) != 1:
-                                continue
-                            cand = sols[0]
-                            after = float(cand.Volume())
-                            if (not cand.isValid() or check_manifold(cand) != 0
-                                    or after >= float(base.Volume()) - 1.0
-                                    or after < source_vol * 0.98):
-                                continue
-                            body = fidelity._solid_body(cand)
-                            if base_euler is not None and body["euler"] != base_euler:
-                                continue
-                            base = cand
-                            n_cut += 1
-                            break
+                            lp_mid = _refine_interior_pocket_loop(
+                                base, base_T, T, ax, level, open_level,
+                                lp, lp_area, seed, tol)
+                            if lp_mid is not None:
+                                mid_a = abs(_signed_poly_area_2d(lp_mid))
+                                if lp_area * 0.95 < mid_a < lp_area * 2.5:
+                                    cand_lps = [lp_mid, lp]
                         except Exception:
-                            continue
+                            pass
+                    did_cut = False
+                    trial_lps = list(cand_lps)
+                    refined_used = len(cand_lps) > 1 and cand_lps[0] is not lp
+                    if refined_used:
+                        # If the dense mid-depth profile is rejected (often an
+                        # Euler change from tessellation needles), retry a
+                        # simplified copy of that same profile before the
+                        # original floor loop.
+                        trial_lps = [cand_lps[0]]
+                        trial_lps.extend(_simplified_refined_pocket_loops(cand_lps[0]))
+                        trial_lps.append(cand_lps[-1])
+                    for use_lp in trial_lps:
+                        lp_s = _simplify_collinear_2d(use_lp, tol=min(tol, 1e-3))
+                        for try_arcs in (True, False):
+                            try:
+                                tool = (_arc_contour_solid(ax, lo_v, hi_v, lp_s)
+                                        if try_arcs else None)
+                                if tool is None:
+                                    tool = build_planar_hole_tool(
+                                        ax, lo_v, hi_v, lp_s, eps=0.0)
+                                cand = base.cut(tool, tol=FUZZ_TOL)
+                                sols = cand.Solids()
+                                if len(sols) != 1:
+                                    continue
+                                cand = sols[0]
+                                after = float(cand.Volume())
+                                if (not cand.isValid() or check_manifold(cand) != 0
+                                        or after >= float(base.Volume()) - 1.0
+                                        or after < source_vol * 0.98):
+                                    continue
+                                body = fidelity._solid_body(cand)
+                                if base_euler is not None and body["euler"] != base_euler:
+                                    continue
+                                base = cand
+                                n_cut += 1
+                                did_cut = True
+                                break
+                            except Exception:
+                                continue
+                        if did_cut:
+                            break
     if n_cut:
+        try:
+            usd = ShapeUpgrade_UnifySameDomain(base.wrapped, True, True, True)
+            usd.Build()
+            u_sols = cq.Shape(usd.Shape()).Solids()
+            if len(u_sols) == 1:
+                u0 = u_sols[0]
+                if (u0.isValid() and check_manifold(u0) == 0
+                        and (base_euler is None
+                             or fidelity._solid_body(u0)["euler"] == base_euler)):
+                    base = u0
+        except Exception:
+            pass
         print(f"  interior blind pockets cut: {n_cut} -> vol={base.Volume():.2f}")
     return base, n_cut
 

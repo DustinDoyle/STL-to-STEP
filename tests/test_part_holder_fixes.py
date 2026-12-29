@@ -113,9 +113,49 @@ def test_synthetic_multibay_and_interior_pocket(tmp_path):
     assert vol_err < 0.02
 
 
+
+def test_drop_polygon_needles_removes_thin_spikes():
+    """A tessellation needle whose neighbours nearly coincide is dropped,
+    while a real corner of similar span is kept."""
+    poly = np.array([
+        [0.0, 0.0],
+        [4.0, 0.0],
+        [4.0, 2.0],
+        [3.0, 2.0],
+        [2.97, 1.2],
+        [2.94, 2.0],
+        [0.0, 2.0],
+    ])
+    cleaned = A._drop_polygon_needles(poly, width=0.25, min_tip=0.25)
+    assert len(cleaned) == len(poly) - 1
+    assert not np.any(np.all(np.isclose(cleaned, [2.97, 1.2]), axis=1))
+    # The outer rectangle corners stay.
+    for corner in ([0.0, 0.0], [4.0, 0.0], [4.0, 2.0], [0.0, 2.0]):
+        assert np.any(np.all(np.isclose(cleaned, corner), axis=1))
+
+
+def test_part_holder_detects_front_lip_v_notches():
+    """Each of the six Part_Holder bays has one front-lip V-notch."""
+    if not os.path.isfile(PART_HOLDER):
+        pytest.skip("Part_Holder.stl not present")
+    faces = stl_io.load_faces(PART_HOLDER)
+    comp_fids = list(range(len(faces)))
+    T, N = A._component_triangles(faces, comp_fids)
+    areas = 0.5 * np.linalg.norm(
+        np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    cents = T.mean(axis=1)
+    bays = [(5.0, 28.0), (33.0, 56.0), (61.0, 84.0),
+            (89.0, 112.0), (117.0, 140.0), (145.0, 168.0)]
+    found = [A._find_bay_slanted_notches(T, N, areas, cents, 0, b0, b1)
+             for b0, b1 in bays]
+    assert all(len(n) == 1 for n in found)
+    assert all(n[0]["u_sign"] < 0 for n in found)
+
+
 def test_part_holder_multibay_and_interior_pockets():
     """Part_Holder.stl should recover the X-extruded silhouette, all 6 bays,
-    interior blind pockets, exact genus-12 topology, <2% vol error, 0 BSplines."""
+    interior blind pockets, exact genus-12 topology, <0.5% vol error,
+    both-direction deviation under 1.02 mm, and 0 BSplines."""
     if not os.path.isfile(PART_HOLDER):
         pytest.skip("Part_Holder.stl not present")
     faces = stl_io.load_faces(PART_HOLDER)
@@ -140,4 +180,12 @@ def test_part_holder_multibay_and_interior_pockets():
     assert out_body["euler"] == -22
     assert fidelity._genus(out_body) == "12"
     vol_err = abs(out.Volume() - in_body["volume"]) / in_body["volume"]
-    assert vol_err < 0.02
+    assert vol_err < 0.005
+    assert rep.get("interior_blind_pockets", 0) >= 13
+
+    in_pts = fidelity._sample(in_body)
+    out_pts = fidelity._sample(out_body)
+    d_in = fidelity._distances(in_pts, out_body)
+    d_out = fidelity._distances(out_pts, in_body)
+    assert float(d_in.max()) < 1.02
+    assert float(d_out.max()) < 1.02
