@@ -127,7 +127,9 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > `test_units`+`test_planar_polyhedra`+`test_analytic_relief`+
 > `test_shoulder_pad` **41 passed**. Golden pin at the new HEAD
 > **GREEN 2/2** (436 s — his regenerated exit-0 Shoulder_Pad ledger
-> reproduces on the v4 pipeline); full pytest RUNNING at handoff. Extended before/after capture
+> reproduces on the v4 pipeline); full pytest **GREEN 277 passed /
+> 2 skipped / 0 failed** (1270 s; = 275@`e1d2411` + v4's new toroidal
+> band tests). Extended before/after capture
 > (after=`6729f61`, same 63-fixture method) running in
 > `/tmp/opencode/cadrev_after_v4` → `work/comparison_20261229/logs_v4/`
 > (the committed snapshot records the requested window up to `2d7dd49`).

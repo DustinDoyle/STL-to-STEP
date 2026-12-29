@@ -82,8 +82,9 @@ Layers 1+2 landed; batch reports consolidated to csv-only):_
   the pre-rebase originals (pipeline == `2d7dd49`). Fast checks GREEN
   at new HEAD: gui_smoke **109/109**; units+planar+analytic_relief+
   shoulder_pad **41 passed**. Golden pin at new HEAD **GREEN 2/2**
-  (436 s); full pytest RUNNING at handoff; extended capture
-  (after=`6729f61`) → `work/comparison_20261229/logs_v4/`.
+  (436 s); full pytest **GREEN 277 passed / 2 skipped / 0 failed**
+  (1270 s); extended capture (after=`6729f61`) RUNNING →
+  `work/comparison_20261229/logs_v4/`.
 
 _2026-12-29 (Shoulder_Pad v4 — general toroidal fillet detector + drafted lengthwise runouts, PASS exit 0 with 68 pure-analytic faces):_
 - Extended `analytic_relief.py` with a general, orientation-agnostic toroidal fillet band detector & analytic recovery:
