@@ -24,6 +24,15 @@ head -40 work/STATE.md                                   # tonight's ledger: top
 
 If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
+> **Reboot context (this handoff was prepared 2026-12-28 before a server
+> reboot):** the worktree was clean and local == origin == `595e34e`, no
+> test/tier processes were running, and everything was committed + pushed.
+> After the reboot: `/tmp/opencode` is EPHEMERAL and may be cleared — the
+> `gui_smoke.py` script and `fresh_clone/` referenced in §2/G6/G7 may be
+> gone (rewrite as needed). `DISPLAY=:0` requires the X server to be back
+> up before any GUI on-screen smoke test (G6). The venv (`.venv/`) and the
+> repo itself persist on disk. Re-run the §0 ritual to confirm.
+
 ## 1. Hard rules (invariants — do not reinterpret, do not optimize around)
 
 1. **Never edit:** `hinge.py`, `cone_fit.py`, `primitives.py`,
@@ -54,7 +63,14 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (tree `94b57f2`; re-verify, don't trust)
+## 2. Verified state at handoff (repo `595e34e`; pipeline baseline verified at `94b57f2` — re-verify, don't trust)
+
+> Repo `595e34e` = pipeline `94b57f2` + additive tooling only (GUI
+> fillet/chamfer controls `53a47cb`, golden-output pin `595e34e`). **No
+> pipeline code changed between `94b57f2` and `595e34e`**, so the golden
+> ledger (generated at `dc60b21`) pins exactly `94b57f2`'s default
+> (flag-OFF) output. The verified numbers below are the `94b57f2`
+> pipeline state.
 
 - Full pytest: **208 passed** (~13 min). Harness `test_fixtures.py`:
   exit 1 with **exactly 4 known user-GT FAILs** (Chair_Tray rel 5.8e-3,

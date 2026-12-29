@@ -5,6 +5,22 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (SESSION END — server reboot handoff; no pull/push issues):_
+Final tree **`595e34e`**, worktree **clean**, local == origin, **no test /
+tier / background processes running**. All of tonight's work is committed
+and pushed. VERIFIED handoff state (see `work/CURRENT_HANDOFF.md` §2):
+pipeline baseline `94b57f2` — full pytest 208 passed; full overnight tier
+305 PASS / 4 FAIL / 6 XFAIL / 2 XPASS (4 FAIL = known user-GT input-mesh
+checks, green); runs.csv 820 rows / 0 dups; golden default-output pin
+added (62 fixtures, geometry-hash criterion, opt-in `CADREV_GOLDEN=1`).
+Repo `595e34e` = `94b57f2` + additive tooling only (GUI fillet/chamfer
+controls, golden pin) — **no pipeline code changed**, so default output is
+unchanged. Reboot caveats for the successor: `/tmp/opencode` is ephemeral
+(gui_smoke.py / fresh_clone may be gone) and `DISPLAY=:0` needs the X
+server back up before GUI smoke tests. Open items for Dustin: §3 of the
+handoff (4 GT rulings, fillet policy Q2/Q3/Q5, flat-block option,
+analytic-STEP path, shape batch, LFS threshold, GUI futures).
+
 _2026-12-28 (golden default-output pin — Dustin: "make sure the flag-off
 version stays identical to older versions before they diverge too far"):_
 Added `work/golden_outputs.json` (62-fixture reference generated at
