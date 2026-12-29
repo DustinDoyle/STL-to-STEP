@@ -111,3 +111,91 @@ def test_skip_fillets_sharpens_filleted_box(tmp_path):
     assert stats["faces"] == 6
     assert stats["types"] == {"PLANE": 6}
     assert stats["volume"] == pytest.approx(48000.0, rel=1e-6)
+
+
+def _parse(args):
+    import main
+    return main.parse_args(args)[-1]
+
+
+@pytest.mark.parametrize("args,level", [
+    (["in.stl", "out.step"], "off"),
+    (["--skip-fillets", "in.stl", "out.step"], "low"),
+    (["in.stl", "out.step", "--skip-fillets"], "low"),
+    (["--skip-fillets", "med", "in.stl", "out.step"], "med"),
+    (["--skip-fillets", "medium", "in.stl", "out.step"], "med"),
+    (["in.stl", "out.step", "--skip-fillets", "high"], "high"),
+    (["--skip-fillets=med", "in.stl", "out.step"], "med"),
+    (["in.stl", "--skip-fillets=off", "out.step"], "off"),
+    (["in.stl", "out.step", "--skip-fillets=low"], "low"),
+])
+def test_skip_fillets_level_parsing(args, level):
+    assert _parse(args) == level
+
+
+def test_skip_fillets_unknown_level_is_usage_error():
+    proc = subprocess.run(
+        [PY, os.path.join(ROOT, "main.py"), "--skip-fillets=xyz", "in.stl", "out.step"],
+        cwd=ROOT, capture_output=True, text=True)
+    assert proc.returncode == 3
+    assert "invalid level" in proc.stderr
+
+
+def test_skip_fillets_api_levels_and_high_maps_to_med():
+    import assemble
+    norm = assemble.normalize_skip_fillets
+    assert norm(False) == "off" and norm(None) == "off"
+    assert norm(True) == "low"
+    assert norm("medium") == "med" and norm("MED") == "med"
+    assert norm("high") == "high"
+    # High is a stub: it is treated as Med everywhere.
+    assert assemble._med_level("high") and assemble._med_level("med")
+    assert not assemble._med_level("low") and not assemble._med_level("off")
+    with pytest.raises(ValueError):
+        norm("xyz")
+
+
+def test_med_sharpens_contour_corner_rounds_low_keeps_them():
+    import assemble
+    # Outer contour of a square with one rounded corner, arc tessellated.
+    import numpy as np
+    R = 10.0
+    # Rounded corner centred at (40, 10): arc from (40, 0) to (50, 10).
+    pts = [(0.0, 0.0), (40.0, 0.0)]
+    for k in range(1, 8):
+        t = np.radians(-90.0 + 90.0 * k / 8.0)
+        pts.append((40.0 + R * np.cos(t), 10.0 + R * np.sin(t)))
+    pts += [(50.0, 10.0), (50.0, 70.0), (0.0, 70.0)]
+    poly = np.asarray(pts, float)
+    # Patch angles follow perp_basis of the +z axis.
+    a = np.array([0.0, 0.0, 1.0])
+    e1, e2 = assemble.perp_basis(a)
+    v = np.array([0.0, -1.0])  # direction from centre to arc start (40, 0)
+    start = np.degrees(np.arctan2(v @ e2[:2], v @ e1[:2])) % 360.0
+    patch = {"axis": a, "point": np.array([40.0, 10.0, 0.0]), "radius": R,
+             "angle_start_deg": start, "angle_span_deg": 90.0}
+    sharp, n = assemble._sharpen_contour_polygon(2, poly, [patch], 1e-3)
+    assert n == 1
+    assert len(sharp) == 4  # arc start (40, 0) lies on the bottom edge
+    assert np.min(np.linalg.norm(sharp - np.array([50.0, 0.0]), axis=1)) < 1e-6
+    # Contour sharpening is disabled outside the Med simplification rebuild.
+    assert not assemble._med_contour_rebuild.get()
+
+
+def test_med_removes_mesh_axis_revolved_profile_arc(tmp_path):
+    src = os.path.join(ROOT, "fixtures/synthetic_revolved/cone_torus__medium.stl")
+    low = tmp_path / "cone_torus_low.step"
+    proc = _run(src, low, skip=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert _stats(low)["types"].get("TORUS", 0) == 1
+
+    med = tmp_path / "cone_torus_med.step"
+    proc = subprocess.run(
+        [PY, os.path.join(ROOT, "main.py"), str(src), str(med), "--skip-fillets=med"],
+        cwd=ROOT, capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "mesh-axis revolved profile fillet arc" in proc.stdout
+    stats = _stats(med)
+    assert stats["solids"] == 1 and stats["manifold"]
+    assert stats["types"].get("TORUS", 0) == 0
+    assert stats["volume"] == pytest.approx(16593.3405, rel=1e-4)

@@ -53,8 +53,12 @@ Requires Python 3.12 and: `cadquery==2.8.0`, `OCP==7.9.3.1`, `trimesh`,
 # full pipeline
 .venv/bin/python main.py <input.stl|step|3mf> <output.step>
 
-# low-aggression prototype: omit simple constant-radius edge fillets on
-# prismatic and revolved parts, leaving sharp edges/rims for easier editing.
+# omit simple constant-radius edge fillets on prismatic and revolved
+# parts, leaving sharp edges/rims for easier editing.
+# Levels: --skip-fillets[=off|low|med|high]; bare --skip-fillets = low.
+# med also sharpens contour-baked outer corner rounds and mesh-axis
+# revolved profile fillet arcs; high is not yet implemented and uses med.
+# A rejected med result falls back to low.
 # Default (flag absent) is unchanged. Holes, pockets, chamfers and deeply
 # integrated blends are kept. When simplification is applied, fidelity is
 # still reported against the filleted input, but a faithful pass keeps exit 0

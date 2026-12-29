@@ -80,6 +80,40 @@ from contextvars import ContextVar
 import numpy as np
 
 _skip_fillets_applied = ContextVar("skip_fillets_applied", default=None)
+# Aggression level of the simplification rebuild in progress: "low" or "med".
+# Only consulted while a --skip-fillets rebuild runs; the faithful pass and
+# the flag-off path never read it.
+_skip_fillets_level = ContextVar("skip_fillets_level", default="low")
+_med_contour_rounds = ContextVar("med_contour_rounds", default=None)
+# True only while the Med simplification rebuild of a component whose
+# faithful result was an outer-contour solid is running.  The faithful
+# first pass never sees it, so its path selection is unchanged.
+_med_contour_rebuild = ContextVar("med_contour_rebuild", default=False)
+_SKIP_FILLET_LEVELS = ("off", "low", "med", "high")
+
+
+def normalize_skip_fillets(value):
+    """Map a --skip-fillets setting to "off", "low", "med" or "high".
+
+    False/None -> off, True -> low (the original boolean flag), and the
+    strings off/low/med/medium/high are accepted case-insensitively.
+    "high" is returned as "high"; callers treat it like "med".
+    """
+    if value is None or value is False:
+        return "off"
+    if value is True:
+        return "low"
+    if isinstance(value, str):
+        level = value.strip().lower()
+        if level == "medium":
+            level = "med"
+        if level in _SKIP_FILLET_LEVELS:
+            return level
+    raise ValueError(f"invalid skip-fillets level: {value!r}")
+
+
+def _med_level(level):
+    return level in ("med", "high")
 
 import stl_io
 from contour_cleanup import clean_loop, strip_needles, log_rejected_cut, dedupe_rejection_logs
@@ -3336,6 +3370,151 @@ def _extrude_contour_with_arcs(axis, low, high, poly, arc_patches, tol):
         return None, set()
 
 
+def _line_intersection_2d(a1, a2, b1, b2):
+    d1 = np.asarray(a2, float) - np.asarray(a1, float)
+    d2 = np.asarray(b2, float) - np.asarray(b1, float)
+    n1 = float(np.linalg.norm(d1))
+    n2 = float(np.linalg.norm(d2))
+    if n1 < 1e-12 or n2 < 1e-12:
+        return None
+    den = d1[0] * d2[1] - d1[1] * d2[0]
+    if abs(den) < 1e-6 * n1 * n2:
+        return None
+    w = np.asarray(b1, float) - np.asarray(a1, float)
+    t = (w[0] * d2[1] - w[1] * d2[0]) / den
+    return np.asarray(a1, float) + t * d1
+
+
+# Med aggression: contour-baked corner rounds wider than this are treated as
+# profile arcs (rounded ends, lobes), not corner fillets.
+_MED_CONTOUR_MAX_SPAN_DEG = 150.0
+
+
+def _sharpen_contour_polygon(axis, poly, arc_patches, tol):
+    """Replace contour-baked corner-round arcs by the sharp corner where the
+    straight edges on either side of each arc meet.
+
+    Only arcs bounded on both sides by straight polygon edges, with span
+    <= 150 deg, whose neighbouring edges are not parallel, are replaced.
+    Returns (sharpened polygon, number of arcs replaced) or (None, 0).
+    """
+    p = np.asarray(poly, float)
+    n = len(p)
+    if n < 3 or not arc_patches:
+        return None, 0
+    axes = [j for j in range(3) if j != axis]
+    runs = []
+    covered = set()
+    for pt in arc_patches:
+        a = unit(pt["axis"])
+        if abs(float(a[axis])) < 0.999 or "angle_start_deg" not in pt:
+            continue
+        span = float(pt.get("angle_span_deg", 0.0))
+        if span <= 1.0 or span > _MED_CONTOUR_MAX_SPAN_DEG:
+            continue
+        R = float(pt["radius"])
+        if R <= 1e-6:
+            continue
+        c = np.asarray(pt["point"], float)[axes]
+        e1, e2 = perp_basis(a)
+        e1_2 = e1[axes]
+        e2_2 = e2[axes]
+        t0 = np.radians(float(pt["angle_start_deg"]))
+        rad_span = np.radians(span)
+        ft = max(tol, 0.01 * R, 0.005)
+        ang_tol = max(np.radians(1.5), ft / R)
+        rel = p - c
+        dists = np.linalg.norm(rel, axis=1)
+        on = np.abs(dists - R) <= ft
+        if np.count_nonzero(on) < 2 or np.all(on):
+            continue
+        ang = np.arctan2(rel @ e2_2, rel @ e1_2)
+        delta = (ang - t0) % (2.0 * np.pi)
+        on &= (delta <= rad_span + ang_tol) | (delta >= 2.0 * np.pi - ang_tol)
+        if np.count_nonzero(on) < 2 or np.all(on):
+            continue
+        starts = [i for i in range(n) if on[i] and not on[i - 1]]
+        if len(starts) != 1:
+            continue
+        s = starts[0]
+        count = 0
+        while count < n and on[(s + count) % n]:
+            count += 1
+        if count < 2 or count >= n:
+            continue
+        edges_idx = [(s + t) % n for t in range(count - 1)]
+        if any(e in covered for e in edges_idx):
+            continue
+        covered.update(edges_idx)
+        runs.append((s, count, R))
+    if not runs:
+        return None, 0
+    drop = set()
+    corner_at = {}
+    replaced = 0
+    for s, count, R in runs:
+        end = (s + count - 1) % n
+        prev_edge = (s - 1) % n
+        next_edge = end
+        if prev_edge in covered or next_edge in covered:
+            continue
+        hit = _line_intersection_2d(p[prev_edge], p[s], p[end], p[(end + 1) % n])
+        if hit is None:
+            continue
+        limit = max(4.0 * R, 1e-3)
+        if (np.linalg.norm(hit - p[s]) > limit
+                or np.linalg.norm(hit - p[end]) > limit):
+            continue
+        for k in range(count):
+            drop.add((s + k) % n)
+        corner_at[s] = hit
+        replaced += 1
+    if not replaced:
+        return None, 0
+    out = []
+    for i in range(n):
+        if i in corner_at:
+            out.append(corner_at[i])
+        if i in drop:
+            continue
+        out.append(p[i])
+    if len(out) < 3:
+        return None, 0
+    return np.asarray(out, float), replaced
+
+
+def _med_sharpen_outer_contour(cand, axis, low, high, poly, bake_patches,
+                               baked_ids, tol):
+    """Med rebuild only: sharpen baked corner rounds of an outer contour.
+
+    Returns (solid, remaining baked ids, number sharpened).  When nothing
+    qualifies or the sharp extrusion is not a valid manifold solid, the
+    input contour solid is returned unchanged.
+    """
+    if (cand is None or axis is None or not baked_ids
+            or not _med_contour_rebuild.get()):
+        return cand, baked_ids, 0
+    try:
+        from reconstruct import check_manifold
+
+        patches = [pt for pt in (bake_patches or []) if id(pt) in baked_ids]
+        sharp, k = _sharpen_contour_polygon(axis, poly, patches, tol)
+        if sharp is None or k <= 0:
+            return cand, baked_ids, 0
+        built = build_planar_hole_tool(axis, float(low), float(high), sharp, eps=0.0)
+        sols = built.Solids()
+        if len(sols) != 1:
+            return cand, baked_ids, 0
+        built = sols[0]
+        if not built.isValid() or check_manifold(built) != 0:
+            return cand, baked_ids, 0
+        remaining = set() if k >= len(patches) else set(baked_ids)
+        return built, remaining, k
+    except Exception as exc:
+        print(f"  skip-fillets med: contour sharpening skipped: {exc}")
+        return cand, baked_ids, 0
+
+
 def _section_outer_loop(T, axis, level, tol):
     """Largest closed loop of a mesh cross-section normal to axis."""
     from scipy.spatial import cKDTree
@@ -3621,6 +3800,14 @@ def _mid_section_contour_base(base, faces, T, N, bbox, fillets=None,
                         break
             print(f"  outer contour recovered from mid-height sections "
                   f"(axis {axis}, {len(baked)} baked arcs)")
+            if baked and _med_level(_skip_fillets_level.get()):
+                cand, _rem, n_sharp = _med_sharpen_outer_contour(
+                    cand, axis, float(lo[axis]), float(hi[axis]), p,
+                    bake, baked, tol)
+                if n_sharp:
+                    counter = _med_contour_rounds.get()
+                    if counter is not None:
+                        counter.append(n_sharp)
             return cand, axis, baked
         except Exception as exc:
             print(f"  mid-height outer contour skipped: {exc}")
@@ -4900,6 +5087,14 @@ def _outer_contour_base(base, faces, comp_fids, bbox, fillets=None,
                 if (not cand.isValid() or check_manifold(cand) != 0
                         or not _vol_ok(vol, strict)):
                     continue
+            if baked_ids and _med_level(_skip_fillets_level.get()):
+                cand, _remaining, n_sharp = _med_sharpen_outer_contour(
+                    cand, axis, float(lo[axis]), float(hi[axis]), p,
+                    bake_patches, baked_ids, tol)
+                if n_sharp:
+                    counter = _med_contour_rounds.get()
+                    if counter is not None:
+                        counter.append(n_sharp)
             return _ret(cand, axis, baked_ids, None if all_cont else p)
         except Exception as exc:
             print(f"  outer contour candidate skipped: {exc}")
@@ -6575,6 +6770,25 @@ def _recover_rotated_revolved(pt_list, faces, bbox, base, comp_fids,
 
 
 
+def _med_rejection_reason(faithful, candidate):
+    """None when a Med component result is acceptable, else why not."""
+    from reconstruct import check_manifold
+
+    try:
+        if (candidate is None or not candidate.isValid()
+                or check_manifold(candidate) != 0
+                or len(candidate.Solids()) != 1):
+            return "invalid or non-manifold"
+        import fidelity
+        a = fidelity._solid_body(faithful.copy())
+        b = fidelity._solid_body(candidate.copy())
+        if a["euler"] != b["euler"] or a["closed"] != b["closed"]:
+            return "topology differs"
+    except Exception as exc:
+        return f"comparison failed: {exc}"
+    return None
+
+
 def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
                                  tori, comp_fids, cones, raw_triangles):
     """Rebuild an already accepted component without simple edge fillets.
@@ -6619,12 +6833,42 @@ def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
             print("  skip-fillets: omitted " + ", ".join(notes))
             return revolved_base, out
 
+    # Med: revolved profiles recovered on the mesh axis (e.g. cone/torus
+    # combinations) are not touched by Low.  Sharpen their recorded profile
+    # fillet arcs with the same sharpener used for other revolved profiles.
+    if (base_name.startswith("revolved profile (mesh axis)")
+            and _med_level(_skip_fillets_level.get())):
+        mesh_info = report.get("_mesh_axis_profile_info")
+        if mesh_info is not None and report.get("cuts", 0) == 0:
+            import revolved
+            sharp, n_arcs = revolved.sharpen_revolved_solid_from_info(mesh_info)
+            if (n_arcs and sharp is not None and sharp.isValid()
+                    and check_manifold(sharp) == 0 and len(sharp.Solids()) == 1):
+                out = dict(report)
+                out["volume"] = sharp.Volume()
+                out["skip_fillets_applied"] = n_arcs
+                out["skip_fillets_note"] = (
+                    f"{n_arcs} mesh-axis revolved profile fillet arc(s)")
+                out["skip_fillets_med_extra"] = n_arcs
+                applied = _skip_fillets_applied.get()
+                if applied is not None:
+                    applied.append(n_arcs)
+                print("  skip-fillets: omitted " + out["skip_fillets_note"]
+                      + " (med)")
+                return sharp, out
+        return solid, report
+
     # Specialized recovery paths are outside this low-aggression prototype.
     if base_name.startswith(("section slabs", "revolved profile (mesh axis)")):
         return solid, report
     if base_name.startswith("revolved profile") and revolved_base is None:
         return solid, report
 
+    contour_rounds = []
+    tok_counter = _med_contour_rounds.set(contour_rounds)
+    tok_contour = _med_contour_rebuild.set(
+        _med_level(_skip_fillets_level.get())
+        and base_name.startswith("outer contour"))
     try:
         rebuilt, rebuilt_report = assemble_component(
             patches, faces, bbox, spheres=spheres, tori=tori,
@@ -6636,6 +6880,9 @@ def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
     except Exception as exc:
         print(f"  skip-fillets rebuild skipped: {exc}")
         return solid, report
+    finally:
+        _med_contour_rounds.reset(tok_counter)
+        _med_contour_rebuild.reset(tok_contour)
 
     if (rebuilt is None or not rebuilt.isValid()
             or check_manifold(rebuilt) != 0 or len(rebuilt.Solids()) != 1):
@@ -6651,6 +6898,11 @@ def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
         if n:
             skipped += n
             notes.append(f"{n} {label}")
+
+    n_contour = sum(contour_rounds) if _med_level(_skip_fillets_level.get()) else 0
+    if n_contour:
+        skipped += n_contour
+        notes.append(f"{n_contour} contour corner round(s) (med)")
 
     # If the faithful solid used a revolved base but no arc was sharpened,
     # the rebuild above started from the tier stack and may differ.  Keep
@@ -6681,6 +6933,20 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     spheres, tori: optional primitives.py records of this component.  When
     both are empty/None the behaviour is exactly the hinge-only path.
     """
+    if isinstance(skip_fillets, str) and not _simplify_rebuild:
+        lvl = normalize_skip_fillets(skip_fillets)
+        if lvl == "off":
+            skip_fillets = False
+        else:
+            tok = _skip_fillets_level.set("med" if _med_level(lvl) else "low")
+            try:
+                return assemble_component(
+                    pt_list, faces, bbox, spheres=spheres, tori=tori,
+                    comp_fids=comp_fids, cones=cones,
+                    _revolved_base=_revolved_base, _revolved_axis=_revolved_axis,
+                    _raw_triangles=_raw_triangles, skip_fillets=True)
+            finally:
+                _skip_fillets_level.reset(tok)
     if skip_fillets and not _simplify_rebuild:
         import revolved
         token = revolved._record_profile.set(True)
@@ -6694,6 +6960,26 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             revolved._record_profile.reset(token)
         if solid is None:
             return solid, report
+        if _med_level(_skip_fillets_level.get()):
+            med_solid, med_report = _simplify_assembled_component(
+                solid, report, pt_list, faces, bbox, spheres, tori,
+                comp_fids, cones, _raw_triangles)
+            # The Med rebuild already includes every Low omission, so when
+            # Med changed nothing the Low result is the faithful solid too.
+            if not med_report.get("skip_fillets_applied"):
+                return med_solid, med_report
+            reason = _med_rejection_reason(solid, med_solid)
+            if reason is None:
+                return med_solid, med_report
+            print(f"  skip-fillets med: result rejected ({reason}); "
+                  "falling back to low for this component")
+            tok = _skip_fillets_level.set("low")
+            try:
+                return _simplify_assembled_component(
+                    solid, report, pt_list, faces, bbox, spheres, tori,
+                    comp_fids, cones, _raw_triangles)
+            finally:
+                _skip_fillets_level.reset(tok)
         return _simplify_assembled_component(
             solid, report, pt_list, faces, bbox, spheres, tori,
             comp_fids, cones, _raw_triangles)
@@ -7175,6 +7461,10 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                                 "volume": recovered.Volume(),
                                 "manifold_bad_edges": 0,
                             }
+                            if _med_level(_skip_fillets_level.get()):
+                                info = getattr(recovered, "_profile_info", None)
+                                if info is not None:
+                                    report["_mesh_axis_profile_info"] = info
                             return recovered, report
             except Exception as exc:
                 print(f"  cylinder-free revolved profile skipped: {exc}")
@@ -7297,6 +7587,17 @@ def component_bboxes(faces, lab, n_comp):
 
 def assemble_main(json_paths, out_path="assembled.step", verbose=True,
                   skip_fillets=False):
+    level = normalize_skip_fillets(skip_fillets)
+    token = _skip_fillets_level.set("med" if _med_level(level) else "low")
+    try:
+        return _assemble_main_impl(json_paths, out_path=out_path, verbose=verbose,
+                                   skip_fillets=level != "off")
+    finally:
+        _skip_fillets_level.reset(token)
+
+
+def _assemble_main_impl(json_paths, out_path="assembled.step", verbose=True,
+                       skip_fillets=False):
     """Load hinge patch JSONs, assemble one solid per patch-bearing mesh
     component, export a compound. -> (n_solids, ok)."""
     import cadquery as cq

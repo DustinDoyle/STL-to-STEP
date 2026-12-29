@@ -5,6 +5,9 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (`--skip-fillets` aggression levels):_
+`--skip-fillets[=off|low|med|high]` (default off; bare `--skip-fillets` = low, before or after the positionals; `medium` = med; unknown `=level` is a usage error). Low is the previous boolean behavior. Med = Low plus contour-baked outer corner rounds (only inside the simplification rebuild, only when the faithful result was an outer-contour solid; e.g. Angle_Bracket_Fillet_Very_Easy 107,897 -> 115,314 mm3, 8 planar faces) and fillet arcs on `revolved profile (mesh axis)` profiles (e.g. cone_torus__medium 17,995 -> 16,593 mm3). An invalid or topology-changing Med component falls back to Low per component; main also falls back to Low if the Med assembly is rejected. High prints that it is not implemented and uses Med. The optional shoulder rule (arcs between parallel neighbours) is not implemented. Python API accepts False/True/level strings.
+
 _2026-12-29 (Shoulder_Pad fixture added — registered, first E2E data
 point):_
 - Dustin uploaded `Shoulder_Pad.stl`; pushed as a tracked fixture

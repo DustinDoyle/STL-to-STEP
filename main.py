@@ -101,7 +101,54 @@ class _Parser(argparse.ArgumentParser):
         sys.exit(EXIT_USAGE)
 
 
+_SKIP_FILLET_WORDS = ("off", "low", "med", "medium", "high")
+
+
+def _is_skip_fillets_option(tok):
+    """True for --skip-fillets, --skip-fillets=LEVEL, or an unambiguous
+    argparse-style prefix such as --skip-f."""
+    name = tok.split("=", 1)[0]
+    return (name.startswith("--skip-") and len(name) > len("--skip-")
+            and "--skip-fillets".startswith(name))
+
+
+def extract_skip_fillets(argv):
+    """Pull --skip-fillets[=LEVEL] out of argv. -> (remaining argv, level).
+
+    Bare --skip-fillets means low, wherever it appears (before or after the
+    positional arguments).  A following token is taken as the level only
+    when it is exactly off/low/med/medium/high.  Unknown levels given with
+    '=' are usage errors.
+    """
+    level = "off"
+    rest = []
+    i = 0
+    while i < len(argv):
+        tok = argv[i]
+        if tok == "--":
+            rest.extend(argv[i:])
+            break
+        if tok.startswith("--") and _is_skip_fillets_option(tok):
+            if "=" in tok:
+                value = tok.split("=", 1)[1].strip().lower()
+                if value not in _SKIP_FILLET_WORDS:
+                    _usage("argument --skip-fillets: invalid level "
+                           f"{tok.split('=', 1)[1]!r} (choose from off, low, med, high)")
+            else:
+                value = "low"
+                if i + 1 < len(argv) and argv[i + 1].lower() in _SKIP_FILLET_WORDS:
+                    value = argv[i + 1].lower()
+                    i += 1
+            level = "med" if value == "medium" else value
+            i += 1
+            continue
+        rest.append(tok)
+        i += 1
+    return rest, level
+
+
 def parse_args(argv):
+    argv, skip_level = extract_skip_fillets(list(argv))
     p = _Parser(prog="main.py", add_help=False,
                  description="cadrev pipeline entry point: "
                            "input mesh/STEP -> reconstructed STEP")
@@ -115,11 +162,15 @@ def parse_args(argv):
                         f"input triangles, else {MIN_FAM_DEFAULT})")
     p.add_argument("--no-fidelity-check", action="store_true",
                    help="skip comparison of output solids with the input")
-    p.add_argument("--skip-fillets", action="store_true",
-                   help="omit simple constant-radius edge fillets on prismatic "
-                        "and revolved parts, leaving the sharp edge or rim so "
-                        "the STEP is easier to edit (low-aggression prototype; "
-                        "holes, pockets, chamfers and integrated blends are kept)")
+    p.add_argument("--skip-fillets", nargs="?", const="low", default="off",
+                   metavar="LEVEL",
+                   help="omit fillets so the STEP is easier to edit: "
+                        "off|low|med|high (default off; bare --skip-fillets = low). "
+                        "low omits simple constant-radius edge fillets on prismatic "
+                        "and revolved parts; med also sharpens contour-baked outer "
+                        "corner rounds and mesh-axis revolved profile fillet arcs; "
+                        "high is not yet implemented and behaves like med. "
+                        "Holes, pockets, chamfers and integrated blends are kept")
     p.add_argument("--units", default="", metavar="U",
                    help="unit of STL input coordinates (mm|cm|inch|ft|m|"
                         "micron; default mm). 3MF/STEP carry their own "
@@ -136,7 +187,7 @@ def parse_args(argv):
         _usage("--min-fam must be >= 1")
     in_scale = _unit_scale(args.units, "--units")
     out_scale = _unit_scale(args.out_units, "--out-units")
-    return args.input, args.output, args.min_fam, in_scale, out_scale
+    return args.input, args.output, args.min_fam, in_scale, out_scale, skip_level
 
 
 def _unit_scale(name, flag):
@@ -199,7 +250,7 @@ def _solid_stats(solids):
 
 
 def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
-                       out_scale=1.0):
+                       out_scale=1.0, level="low"):
     """Replace a faithful reconstruction with its low-aggression sharp-edge form.
 
     The faithful pipeline has already chosen and validated the output.  This
@@ -212,6 +263,13 @@ def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
     import assemble
     import fidelity
     from reconstruct import check_manifold
+
+    level = assemble.normalize_skip_fillets(level)
+    if level == "off":
+        return code
+    if level == "high":
+        print("main: --skip-fillets=high is not yet implemented; using med")
+    print(f"main: --skip-fillets level={level}")
 
     out_path = os.path.abspath(out_path)
     in_path = os.path.abspath(in_path)
@@ -275,26 +333,44 @@ def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
             token = assemble._skip_fillets_applied.set(applied)
             try:
                 assemble.assemble_main(route_jsons, out_path=simp_path,
-                                       verbose=True, skip_fillets=True)
+                                       verbose=True, skip_fillets=level)
             finally:
                 assemble._skip_fillets_applied.reset(token)
             simplified = (cq.importers.importStep(simp_path).solids().vals()
                           if os.path.isfile(simp_path) else [])
         except Exception as exc:
             print(f"main: --skip-fillets skipped: {exc}")
+            if level in ("med", "high"):
+                print("main: --skip-fillets med failed; falling back to low")
+                return _apply_skip_fillets(
+                    in_path, out_path, min_fam, code,
+                    fidelity_check=fidelity_check, out_scale=out_scale,
+                    level="low")
+            return code
+
+        def _reject_or_low(message):
+            print(message)
+            if level in ("med", "high"):
+                print("main: --skip-fillets med result rejected; falling back to low")
+                return _apply_skip_fillets(
+                    in_path, out_path, min_fam, code,
+                    fidelity_check=fidelity_check, out_scale=out_scale,
+                    level="low")
             return code
 
         if not applied:
+            # Med rebuilds already include Low's omissions, so nothing
+            # omitted at Med means Low would omit nothing either.
             print("main: --skip-fillets: no simple separable fillets were omitted")
             return code
         if not simplified or len(simplified) != len(faithful_mm):
-            print("main: --skip-fillets: no compatible simplified assembly; "
-                  "keeping the faithful reconstruction")
-            return code
+            return _reject_or_low(
+                "main: --skip-fillets: no compatible simplified assembly; "
+                "keeping the faithful reconstruction")
         if not all(s.isValid() and check_manifold(s) == 0 for s in simplified):
-            print("main: --skip-fillets: simplified assembly is not a valid "
-                  "manifold; keeping the faithful reconstruction")
-            return code
+            return _reject_or_low(
+                "main: --skip-fillets: simplified assembly is not a valid "
+                "manifold; keeping the faithful reconstruction")
 
         faithful_sorted = sorted(faithful_mm, key=lambda s: s.Volume())
         simplified_sorted = sorted(simplified, key=lambda s: s.Volume())
@@ -304,13 +380,13 @@ def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
                 ba = fidelity._solid_body(a.copy())
                 bb = fidelity._solid_body(b.copy())
             except Exception:
-                print("main: --skip-fillets: could not compare simplified "
-                      "assembly; keeping the faithful reconstruction")
-                return code
+                return _reject_or_low(
+                    "main: --skip-fillets: could not compare simplified "
+                    "assembly; keeping the faithful reconstruction")
             if ba["euler"] != bb["euler"] or ba["closed"] != bb["closed"]:
-                print("main: --skip-fillets: simplified topology differs; "
-                      "keeping the faithful reconstruction")
-                return code
+                return _reject_or_low(
+                    "main: --skip-fillets: simplified topology differs; "
+                    "keeping the faithful reconstruction")
             diag = float(ba.get("diag") or 0.0) or 1.0
             try:
                 d1 = fidelity._distances(fidelity._sample(ba), bb)
@@ -319,17 +395,17 @@ def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
             except Exception:
                 dev = abs(a.Volume() - b.Volume())
             if dev > max(5.0, 0.25 * diag):
-                print("main: --skip-fillets: simplified assembly differs too "
-                      f"much from the faithful result (deviation {dev:.4f} mm); "
-                      "keeping the faithful reconstruction")
-                return code
+                return _reject_or_low(
+                    "main: --skip-fillets: simplified assembly differs too "
+                    f"much from the faithful result (deviation {dev:.4f} mm); "
+                    "keeping the faithful reconstruction")
             if dev > 1e-4 or abs(a.Volume() - b.Volume()) > max(1e-4, 1e-6 * abs(a.Volume())):
                 changed = True
             if _solid_stats([a]) != _solid_stats([b]):
                 changed = True
         if not changed:
-            print("main: --skip-fillets: no simple separable fillets were omitted")
-            return code
+            return _reject_or_low(
+                "main: --skip-fillets: no simple separable fillets were omitted")
 
         export_solids = simplified
         if out_scale != 1.0:
@@ -394,10 +470,11 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True,
         try:
             code = _run_with_fallbacks(effective_in, out_path, min_fam,
                                        fidelity_check, out_scale=out_scale)
-            if skip_fillets and code in (EXIT_OK, EXIT_FIDELITY):
+            if skip_fillets and skip_fillets != "off" and code in (EXIT_OK, EXIT_FIDELITY):
                 code = _apply_skip_fillets(
                     effective_in, out_path, min_fam, code,
-                    fidelity_check=fidelity_check, out_scale=out_scale)
+                    fidelity_check=fidelity_check, out_scale=out_scale,
+                    level=skip_fillets)
         finally:
             if units_td is not None:
                 units_td.cleanup()
@@ -758,12 +835,9 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    in_path, out_path, min_fam, in_scale, out_scale = parse_args(argv)
-    options = argv[:argv.index("--")] if "--" in argv else argv
-    skip_fillets = any(a.startswith("--skip-") and "--skip-fillets".startswith(a)
-                       for a in options)
+    in_path, out_path, min_fam, in_scale, out_scale, skip_level = parse_args(argv)
     try:
-        extra = {"skip_fillets": True} if skip_fillets else {}
+        extra = {"skip_fillets": skip_level} if skip_level != "off" else {}
         if "--no-fidelity-check" in argv:
             return run(in_path, out_path, min_fam, fidelity_check=False,
                       in_scale=in_scale, out_scale=out_scale, **extra)
