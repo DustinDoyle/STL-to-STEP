@@ -11,6 +11,38 @@ _2026-12-29 (`--skip-chamfers` implemented):_
 - Med/High are stubs that log "not yet implemented" and run Low. Result must be valid, manifold, same solid count, same Euler/closed state, deviation <= max(5 mm, 0.25 diag); otherwise the previous output is kept. Exit code follows the faithful run.
 - Results: chamfered_box__medium 10 -> 6 faces, 47,000 -> 48,000 mm3; rotated copy same; Funnel_Cake_Medium 22 -> 21 faces (2 -> 1 CONE), 364,405.31 -> 364,711.01 mm3; with --skip-fillets=high too: 19 faces, 364,317.09 mm3. filleted_box_all, plate_varied_fillets, Angle_Bracket_Fillet_Very_Easy unchanged by --skip-chamfers. tests/test_skip_chamfers.py added. GUI untouched.
 
+_2026-12-29 (night successor session: Dustin's `c49801c` verified;
+GUI folder memory landed):_
+- Fetched Dustin's **`c49801c`** (real `--skip-fillets=high`:
+  deeply integrated blend suppression on top of med — tubular-joint
+  gusset fillets/washouts/edge rounds, parallel-edge 90 deg shoulder
+  rounds, line-to-arc revolved blends; high->med fallback) and
+  VERIFIED green: golden pin **2/2** (off/low/med output-neutral at
+  default flags -> ledger stays valid, no regen),
+  `tests/test_skip_fillets.py` **23 passed** (his old
+  `..._and_high_maps_to_med` test split into 4 new High tests + a
+  fallback test; net +4), full pytest **248 passed / 2 skipped / 0
+  failed** (24:24) = 244@94bbf22 + 4. Tier not re-run at `c49801c`
+  (runs default flags; pin proves default path neutral, so the
+  337/4/6/2 state at `94bbf22` still holds).
+- GUI help/tooltip/comment text (5 spots) updated from "High is not
+  yet implemented / behaves like Medium" to the real `c49801c`
+  semantics; chamfer remains RESERVED.
+- **GUI folder memory** (Dustin request: "add files should default to
+  the folder it was pointing to at close"; working dir + destination
+  folder had NO session memory): `stl_to_step_gui.py` now persists
+  `cwd` + `dest` + `last_folder` in gui_settings.json (saved on close
+  via `_save_settings`, restored at startup via `_saved_dir` with the
+  documented defaults as fallback). `Add Files…` + both `Browse…`
+  dialogs pass `initialdir=self._dialog_initialdir()` (precedence:
+  last_folder -> dest -> cwd -> None) and update `last_folder` on
+  every successful pick (`_remember_dialog_dir`; Add Files uses the
+  first selected file's folder). `work/gui_smoke.py` extended with 27
+  checks (monkeypatched dialogs, precedence, patched-SETTINGS_PATH
+  restore phase, no-write guard on Dustin's real settings) ->
+  **69/69**; `test_units.py` + `test_planar_polyhedra.py` **33
+  passed**.
+
 _2026-12-29 (`--skip-fillets=high` implemented):_
 - Replaced the `high` stub with deeply integrated blend suppression on top of `med`:
   1. `tubular_joint.py` (`recover_component(..., skip_fillets=True)`): omits concave gusset-to-tube cylindrical fillets / rolling-ball washouts / corner spheres and full-round gusset edge blends while keeping arms, hub, gusset webs, interior slots, diagonal holes and coaxial bores (auto-retries keeping gusset edge rounds if needed). On `Tent_Frame_2-375_Cuts.stl`: Med 234 faces (70 TORUS, 1,871,137.42 mm3) -> High 45 faces (0 TORUS, 1,790,959.91 mm3, exact Euler -2, valid manifold, exit 0).

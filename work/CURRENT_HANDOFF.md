@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-29 evening → next agent (same lineage, possibly quantized)
+# CURRENT_HANDOFF — 2026-12-29 night → next agent (same lineage, possibly quantized)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -65,8 +65,32 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (repo `94bbf22` + GUI fine-grained levels — re-verify, don't trust)
+## 2. Verified state at handoff (repo `c49801c` + GUI folder memory — re-verify, don't trust)
 
+> Successor session (2026-12-29, night): Dustin's **`c49801c`** — the
+> real `--skip-fillets=high` (was stub→med): med + suppression of
+> deeply integrated blends (`tubular_joint.py` `recover_component
+> (skip_fillets=True)` omits gusset fillets/washouts/corner spheres +
+> gusset edge rounds — Tent_Frame 234→45 faces, 0 TORUS, exit 0;
+> `revolved.py` `sharpen_profile_fillets(aggressive=True)` sharpens
+> parallel-edge 90° shoulder rounds + line-to-arc blends; same in
+> `assemble.py`), with a high→med→low→faithful fallback chain.
+> VERIFIED green: golden pin **2/2** (off/low/med output-neutral →
+> ledger valid, no regen), `tests/test_skip_fillets.py` **23 passed**
+> (old `..._and_high_maps_to_med` test split into 4 new High tests +
+> fallback test; net +4), full pytest **248 passed / 2 skipped / 0
+> failed** (= 244@94bbf22 + 4; 24:24). GUI text updated to the real
+> High semantics (5 spots said "not yet implemented"). Also landed
+> **GUI folder memory** (Dustin request): working dir (`cwd`) +
+> destination folder (`dest`) persist in gui_settings.json and restore
+> at startup; the file/folder dialogs reopen in the folder they were
+> last pointed at (`last_folder`, updated on every successful pick —
+> Add Files uses the first selected file's folder). `work/gui_smoke.py`
+> extended with 27 checks (dialog initialdir precedence, restore path
+> with a patched SETTINGS_PATH, no-write guard on Dustin's real
+> settings) → **69/69**; `test_units.py` + `test_planar_polyhedra.py`
+> 33 passed.
+>
 > Successor session (2026-12-29, evening): fetched Dustin's two new
 > pushes — **`84f4b81`** (Chair Tray, Tent Frame, Part_Holder promoted
 > stabilizing→passing in `local_test_tiers.json`; `gen_golden.py
@@ -139,8 +163,12 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > run skipped by design (golden pin proves exit+geometry neutrality; a
 > run would add 62 dup rows).
 
-- Full pytest at `94bbf22` (tier pytest stage): **244 passed / 2
-  skipped / 0 failed** across 19 files (= 240 at `06e910f` + 4 new
+- Full pytest at `c49801c`: **248 passed / 2 skipped / 0 failed**
+  (24:24) = 244@94bbf22 + 4 (Dustin's `c49801c` split the old
+  `test_skip_fillets_api_levels_and_high_maps_to_med` into 4 new High
+  tests + a fallback test; net +4, file now 23 IDs). Prior full run at
+  `94bbf22` (tier pytest stage): 244 passed / 2 skipped / 0 failed
+  across 19 files (= 240 at `06e910f` + 4 new
   `tests/test_shoulder_pad.py`; skips = golden-pin-without-env +
   environment-dependent). Collection-count quirk explained: 229
   collected at `fe831e8` (225 clean-tree + 4 G2 inbox-stock params) →
@@ -165,7 +193,11 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   exactly the known user-GT harness failures. Registry: **17 passing /
   5 stabilizing** (22 real parts); Part_Holder promotion DONE
   (`84f4b81`). Medium tier may now exceed its old 5–15 min target
-  (Part_Holder ~395 s; Dustin noted this in his STATE).
+  (Part_Holder ~395 s; Dustin noted this in his STATE). Not re-run at
+  `c49801c` — but the tier runs main.py at default flags and the pin
+  (2/2, all 63 fixtures, exit + geometry hash) proves the default
+  path is unchanged there, so the tier state above still holds;
+  pytest + pin were re-verified at `c49801c` directly.
 - Tier tracking is **opt-in** (`--log-run`); overnight runs without it
   leave `work/runs.csv` untouched (by design — see G9).
 - **`94b57f2` output-value diff (verified):** ZERO changes — `--skip-fillets`
@@ -197,7 +229,7 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   var). No cad-logic files modified.
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
-- GUI on-screen smoke **42/42** (`DISPLAY=:0`; script is the committed
+- GUI on-screen smoke **69/69** (`DISPLAY=:0`; script is the committed
   `work/gui_smoke.py` — rerun if the GUI changes; it was formerly
   `/tmp` scratch). Also committed: `work/compare_step_values.py`
   (run-over-run STEP output diff; run from repo root).
@@ -205,14 +237,19 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   Simplification" frame (`53a47cb`): Ignore fillets checkbox +
   Off/Low/Med/High and a parallel RESERVED chamfer control (no flag —
   pipeline has no chamfer stripping); both persisted in
-  gui_settings.json. **Fine-grained level emission (this session,
-  Dustin request):** `_build_command` now emits explicit
-  `--skip-fillets low|med|high` via `FILLET_LEVEL_FLAGS` (before it
-  emitted a bare flag = low for every level, so Medium/High silently
-  did nothing); help/tooltip text corrected to the real `f282cbd`
-  semantics (Med = contour-baked outer corner rounds + revolved-profile
-  arcs; High behaves like Med until implemented). Smoke cross-validates
-  every emitted word against `main._SKIP_FILLET_WORDS`.
+  gui_settings.json. **Fine-grained level emission (2026-12-29):**
+  `_build_command` emits explicit `--skip-fillets low|med|high` via
+  `FILLET_LEVEL_FLAGS` (before it emitted a bare flag = low for every
+  level, so Medium/High silently did nothing); smoke cross-validates
+  every emitted word against `main._SKIP_FILLET_WORDS`; High text now
+  matches Dustin's `c49801c` (deeply integrated blend suppression +
+  med fallback). **Folder memory (2026-12-29, Dustin request):**
+  `cwd`/`dest`/`last_folder` persist in gui_settings.json (saved on
+  close, restored at startup via `_saved_dir`); Add Files / Browse…
+  dialogs reopen in the last folder (`_dialog_initialdir` precedence:
+  last_folder → dest → cwd → None). 27 new smoke checks incl. a
+  patched-SETTINGS_PATH restore phase + a no-write guard on Dustin's
+  real settings file.
 - Tonight's Dustin pipeline fixes, ALL verified by me: `edbe17c`
   Part_Holder → `8a2fb30` multi-tier harness → `b044f5f`
   Filament_Feeder (section_slabs.py; −96.5%→+0.056%) → `85065c4`
@@ -236,8 +273,12 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   Shoulder_Pad analytic corners + counterbored holes (**dev
   2.4464→1.6720 mm**, still exit 4; `fidelity.check` optional
   `metrics` param; ledger regen for Shoulder_Pad only — pin 63/63
-  verifies it).
-  Plus my `cf532d9` GUI night-feedback + `a5e0fb4` Help-button removal.
+  verifies it) → `c49801c` real `--skip-fillets=high` (deeply
+  integrated blend suppression + high→med fallback; off/low/med
+  output-neutral — pin 63/63; pytest 248/2/0).
+  Plus my `cf532d9` GUI night-feedback + `a5e0fb4` Help-button
+  removal + `bd37818` fine-grained fillet-level emission + folder
+  memory (this session).
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
 
