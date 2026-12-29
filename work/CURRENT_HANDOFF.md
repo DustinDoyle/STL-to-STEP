@@ -65,7 +65,7 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (repo `232f9b4` — re-verify, don't trust)
+## 2. Verified state at handoff (repo `fe831e8` — re-verify, don't trust)
 
 > Successor session (2026-12-28, post-reboot): §0 ritual clean;
 > **full overnight tier at `920b9f1` matched the `94b57f2` baseline
@@ -79,9 +79,22 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > `232f9b4`**: only the Part_Holder entry moved intentionally;
 > `Angle_Bracket_Fillet_Medium` raw sha256 differs but its geometry
 > fingerprint is identical (G8 noise, re-verified live).
+>
+> Dustin's **`fe831e8`** (shared contour cleanup — new
+> `contour_cleanup.py` `clean_loop()`/`strip_needles()` wired into
+> cutting profiles in `assemble.py`/`tilted_features.py`/`tubular_joint.py`
+> + inner section holes in `section_slabs.py`; `CADREV_CONTOUR_CLEANUP_TOL`
+> default 0.25 mm, 0 disables) VERIFIED **output-neutral**: targeted
+> contour tests 10/10; golden pin **2/2** — all 62 tracked fixtures match
+> the `232f9b4` ledger on BOTH exit code AND geometry hash → ledger stays
+> valid, no regen; harness = exactly the known 4 user-GT FAILs; full
+> pytest **227 passed / 0 failed** (217 + 10 new contour tests). Tracker
+> run skipped by design (golden pin proves exit+geometry neutrality; a
+> run would add 62 dup rows).
 
-- Full pytest at `232f9b4`: **217 passed / 2 skipped / 0 failed**
-  (~19 min; skips = golden-pin-without-env + environment-dependent).
+- Full pytest at `fe831e8`: **227 passed / 2 skipped / 0 failed**
+  (~18.5 min; 217 at `232f9b4` + 10 new contour tests; skips =
+  golden-pin-without-env + environment-dependent).
   Harness `test_fixtures.py`: exit 1 with **exactly 4 known user-GT
   FAILs** (Chair_Tray rel 5.8e-3, Filament_Feeder not-watertight,
   Part_Holder not-watertight/euler −23, Tent_Frame input rel 1.4e-3),
@@ -107,8 +120,10 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 - **Golden default-output pin (Dustin request 2026-12-28):**
   `work/golden_outputs.json` (**regenerated at `232f9b4`** — Part_Holder
   entry moved intentionally with his exit 4→0 fix; all other geometry
-  hashes unchanged) + `work/gen_golden.py` (regenerate) +
-  `tests/test_golden_outputs.py`
+  hashes unchanged; **re-verified green at `fe831e8`**: 62/62 fixtures
+  match on exit + geometry hash, so the contour-cleanup commit is
+  output-neutral and the ledger stays valid) + `work/gen_golden.py`
+  (regenerate) + `tests/test_golden_outputs.py`
   (opt-in verify: `CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py`,
   ~5 min). Pins that main.py flag-OFF output is unchanged vs the older
   versions, so the default path can't silently diverge. **Pass criterion
@@ -141,7 +156,9 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   `232f9b4` Part_Holder per-wall contours + front-lip V-notches
   (**exit 4→0**, out 295,491.5275 mm³ = −0.2392% vs GT, dev
   2.48→0.50/0.96 mm, faces 1,443→1,836, 0 BSplines; tracker diff =
-  Part_Holder only, 61 fixtures unchanged).
+  Part_Holder only, 61 fixtures unchanged) → `fe831e8` shared contour
+  cleanup (`contour_cleanup.py`; **output-neutral**: golden pin 62/62
+  exit+geometry match vs the `232f9b4` ledger).
   Plus my `cf532d9` GUI night-feedback + `a5e0fb4` Help-button removal.
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)

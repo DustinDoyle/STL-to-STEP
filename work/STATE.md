@@ -5,6 +5,27 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (successor session, cont.: Dustin's `fe831e8` contour-cleanup
+verification — ALL GREEN, output-neutral):_
+- `fe831e8` (shared `contour_cleanup.py` with `clean_loop()`/`strip_needles()`;
+  `assemble._drop_polygon_needles` delegates to it; cleaning wired into
+  extracted cutting profiles in `assemble.py`, `tilted_features.py`,
+  `tubular_joint.py` + inner section holes in `section_slabs.py`;
+  `CADREV_CONTOUR_CLEANUP_TOL` default 0.25 mm, 0 disables; actionable
+  topology-rejection logs) VERIFIED **output-neutral**: targeted
+  `tests/test_contour_cleanup.py` **10/10**; **golden pin 2/2**
+  (`CADREV_GOLDEN=1`, 4:59) — all 62 tracked fixtures match the
+  `232f9b4` ledger on BOTH exit code AND geometry hash (60 with output;
+  `Stock_A3_Very_Simple` + `football_b10_a30` still no-output) → the
+  regenerated ledger stays valid at `fe831e8`, no regen needed. Harness
+  `test_fixtures.py` = exactly the known 4 user-GT FAILs, nothing new.
+  Full pytest **227 passed / 2 skipped / 0 failed** (18:31; 217 at
+  `232f9b4` + 10 new contour tests). Tracker run intentionally skipped:
+  the golden pin already proves exit+geometry neutrality across the full
+  tracked set, so a `fe831e8` tracker run would add 62 duplicate rows.
+  Tier prediction from `232f9b4` (306 PASS / 4 FAIL / 5 XFAIL / 2 XPASS)
+  holds at `fe831e8`.
+
 _2026-12-28 (shared contour cleanup for cutting profiles):_
 - Added `contour_cleanup.py` with `clean_loop()` and `strip_needles()`; `assemble._drop_polygon_needles` delegates to the shared helper. Cleaning is wired into extracted cutting profiles in `assemble.py`, `tilted_features.py`, `tubular_joint.py`, and inner section holes in `section_slabs.py`. `CADREV_CONTOUR_CLEANUP_TOL` sets the default needle width (0.25 mm; 0 disables cleanup). Cuts rejected for topology changes emit an actionable message once per distinct cut within a reconstruction.
 - Verified: Part_Holder, Tent_Frame_2-375_Cuts, Chair Tray, cube_20__medium, Angle_Bracket_Fillet_Hard, Funnel_Cake_Very_Easy_Difficulty, and filleted_box_all__fine have identical geometry fingerprints before and after; all exit 0. Full pytest: 213 passed, 10 skipped, 1 deselected; after deduplicating logs, 11 targeted contour tests passed.
