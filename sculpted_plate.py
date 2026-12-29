@@ -768,11 +768,35 @@ def recover(in_path, out_path, hinge_json, tori, existing_solids=None, td=None):
                     a_solid = cand
                     n_fillets += 1
 
-            if n_grooves > 0 or n_fillets > 0:
+            n_toroidal = 0
+            for tf in analytic_relief.detect_toroidal_fillets(mesh, planes=planes):
+                if tf.get("convexity") != "convex":
+                    continue
+                # Skip tori already built on the analytic base (cap corners or hole rims)
+                tc = np.asarray(tf["center_3d"], dtype=float)
+                tr_min = float(tf["minor_radius"])
+                already = False
+                for bt in tori:
+                    bc = np.asarray(bt["center"], dtype=float)
+                    if (float(np.linalg.norm(tc - bc)) <= max(0.5, 0.25 * tr_min)
+                            and abs(tr_min - float(bt["minor_radius"])) <= max(0.15, 0.15 * tr_min)):
+                        already = True
+                        break
+                if already:
+                    continue
+                cand, ok = analytic_relief.cut_toroidal_fillet(a_solid, tf)
+                if ok and cand.Volume() < a_solid.Volume() - 0.5:
+                    _, cur_v, cur_d, _ = _measure_solid(in_path, a_solid)
+                    _, new_v, new_d, new_t = _measure_solid(in_path, cand)
+                    if new_t and new_v <= cur_v + 1e-4 and new_d <= cur_d + 1e-4:
+                        a_solid = cand
+                        n_toroidal += 1
+
+            if n_grooves > 0 or n_fillets > 0 or n_toroidal > 0:
                 alt, faithful = _try_candidate(a_solid, "analytic")
                 if alt is not None:
                     print(f"main: accepted analytic sculpted-plate fallback "
-                          f"(grooves={n_grooves}, lengthwise_fillets={n_fillets}, "
+                          f"(grooves={n_grooves}, lengthwise_fillets={n_fillets}, toroidal_fillets={n_toroidal}, "
                           f"faithful={faithful})")
                     return alt, faithful
         except Exception as exc:

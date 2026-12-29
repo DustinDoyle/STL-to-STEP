@@ -5,6 +5,19 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (Shoulder_Pad v4 — general toroidal fillet detector + drafted lengthwise runouts, PASS exit 0 with 68 pure-analytic faces):_
+- Extended `analytic_relief.py` with a general, orientation-agnostic toroidal fillet band detector & analytic recovery:
+  - `detect_toroidal_fillets()`: finds smooth connected components of non-planar faces (separating out straight-wall cylindrical fillets via signed wall-normal filtering) whose projected 2D normals converge to a revolution axis perpendicular to a major planar face, fits a 2D circle `(R_maj, w_c, r_min)` in the meridional half-plane `(rho, w)`, and verifies tight residual, azimuthal span, and tangency to the host planar face (top, bottom, side, or arbitrary 3D rotation).
+  - `cut_toroidal_fillet()`: revolves the 2D meridional circular-arc cutting profile around the detected 3D axis to produce exact pure-analytic `TORUS` faces.
+  - Wired into `sculpted_plate.recover()` (skipping base corner/hole-rim tori and strictly improvement-gated on volume + deviation).
+- Honest geometric diagnosis of `Shoulder_Pad.stl` underside fillet ends:
+  - Measured directly on the mesh: the 4 underside ends are **not** tori (Z-axis torus fit RMS 0.227 mm / max 0.505 mm; bottom boundary curve is an S-curve of two tangent circular arcs `R≈4.10 mm` concave + `R≈4.65 mm` convex). Instead, the low-y end wall is a drafted/tilted extrusion (`draft_ratio = +0.222`, ~12.4 deg from Z) while the high-y end is nearly vertical (`draft_ratio = -0.002`). `detect_toroidal_fillets()` correctly detects only the 2 true hole-rim tori (`R_maj=3.65, r_min=0.40`) and emits zero false tori on the underside ends.
+  - Added general `draft_ratio` measurement to `_measure_fillet_runout()` / `cut_lengthwise_fillet()` (still 1 pure-analytic `PLANE` per tapered end).
+- `Shoulder_Pad.stl` before/after:
+  - Before (`2d7dd49`): 68 faces (35 CYL, 25 PLANE, 8 TORUS, 0 BSPLINE), vol +0.496%, max dev 0.5324 mm, FAIL (exit 4).
+  - After (`pte3-toroidal`): **68 faces (35 CYL, 25 PLANE, 8 TORUS, 0 BSPLINE)**, vol **+0.479%** (27,347.86 mm3), max dev **0.3880 mm** (in->out 0.2839, out->in 0.3880 vs 0.4456 limit), **PASS (exit 0)**!
+- Tests: added synthetic toroidal band tests in `tests/test_analytic_relief.py` (top +Z full 360-deg ring `verr=0.000%`, side +X partial 180-deg band `verr=0.196%`, 3D-rotated partial 180-deg band, plus negative check) and tightened `tests/test_shoulder_pad.py` to assert fidelity PASS (`dev < 0.4456`). 8/8 passed. Light regressions (`plate_mitered_rounds__fine.stl`, `Angle_Bracket_Fillet_Very_Easy.stl`) both PASS (exit 0). Updated `work/golden_outputs.json` (`inbox/Shoulder_Pad.stl` -> exit 0).
+
 _2026-12-29 (Shoulder_Pad v3 — general analytic groove & lengthwise fillet detectors in `analytic_relief.py`):_
 - Added `analytic_relief.py` with two orientation-agnostic, mesh-based detectors (zero hardcoded dimensions, counts, or axes; no top/bottom special casing):
   - `detect_major_planes()`: normal-first clustering + 1D offset clustering to prevent small normal noise from drifting plane offsets.

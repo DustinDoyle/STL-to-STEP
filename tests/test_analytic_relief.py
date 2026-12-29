@@ -125,3 +125,71 @@ def test_negative_plain_box_with_hole(tmp_path):
     fillets = [f for f in analytic_relief.detect_lengthwise_fillets(mesh)
                if f["adjacent_plane"] is not None]
     assert fillets == []
+    assert analytic_relief.detect_toroidal_fillets(mesh) == []
+
+
+def test_toroidal_fillet_top_face_full_ring(tmp_path):
+    """Full 360-deg toroidal band tangent to +Z top plane (R_maj=16, r_min=4)."""
+    base = cq.Workplane("XY").circle(20.0).extrude(14.0).val()
+    filleted = cq.Workplane("XY").circle(20.0).extrude(14.0).faces(">Z").edges().fillet(4.0).val()
+    mesh = _solid_to_mesh(filleted, tmp_path, "torus_top_full.stl")
+
+    tori = analytic_relief.detect_toroidal_fillets(mesh)
+    assert len(tori) == 1
+    t = tori[0]
+    assert t["convexity"] == "convex"
+    assert t["radial_side"] == "outer"
+    assert t["full_circle"] is True
+    assert abs(t["major_radius"] - 16.0) < 0.1
+    assert abs(t["minor_radius"] - 4.0) < 0.1
+    assert float(np.dot(t["tangent_plane"]["normal"], [0.0, 0.0, 1.0])) > 0.99
+
+    rec, ok = analytic_relief.cut_toroidal_fillet(base, t)
+    assert ok
+    types = {f.geomType() for f in rec.Faces()}
+    assert "TORUS" in types and "BSPLINE" not in types
+    assert abs(rec.Volume() - filleted.Volume()) / filleted.Volume() < 0.002
+
+
+def test_toroidal_fillet_side_face_and_3d_rotated(tmp_path):
+    """Partial 180-deg toroidal band on +X side face and on a 3D-rotated copy."""
+    base = (cq.Workplane("YZ")
+            .moveTo(0, -15).lineTo(25, -15).lineTo(25, 15).lineTo(0, 15)
+            .threePointArc((-15, 0), (0, -15)).close()
+            .extrude(12.0).val())
+    filleted = (cq.Workplane("YZ")
+                .moveTo(0, -15).lineTo(25, -15).lineTo(25, 15).lineTo(0, 15)
+                .threePointArc((-15, 0), (0, -15)).close()
+                .extrude(12.0)
+                .edges(">X and (<Y)").fillet(3.0).val())
+    mesh = _solid_to_mesh(filleted, tmp_path, "torus_side_partial.stl")
+
+    tori = analytic_relief.detect_toroidal_fillets(mesh)
+    assert len(tori) == 1
+    t = tori[0]
+    assert t["convexity"] == "convex"
+    assert abs(t["major_radius"] - 12.0) < 0.12
+    assert abs(t["minor_radius"] - 3.0) < 0.12
+    assert t["major_span_deg"] > 150.0
+    assert float(np.dot(t["tangent_plane"]["normal"], [1.0, 0.0, 0.0])) > 0.99
+
+    rec, ok = analytic_relief.cut_toroidal_fillet(base, t)
+    assert ok
+    types = {f.geomType() for f in rec.Faces()}
+    assert "TORUS" in types and "BSPLINE" not in types
+    assert abs(rec.Volume() - filleted.Volume()) / filleted.Volume() < 0.005
+
+    # Arbitrarily rotated 3D copy
+    R_mat = _rot_matrix(rx_deg=25.0, ry_deg=-20.0, rz_deg=35.0)
+    T = np.eye(4)
+    T[:3, :3] = R_mat
+    T[:3, 3] = [10.0, -5.0, 7.0]
+    mesh_rot = mesh.copy()
+    mesh_rot.apply_transform(T)
+    tori_rot = analytic_relief.detect_toroidal_fillets(mesh_rot)
+    assert len(tori_rot) == 1
+    tr = tori_rot[0]
+    assert abs(tr["major_radius"] - 12.0) < 0.15
+    assert abs(tr["minor_radius"] - 3.0) < 0.15
+    expected_n = R_mat @ np.array([1.0, 0.0, 0.0])
+    assert float(np.dot(tr["tangent_plane"]["normal"], expected_n)) > 0.98

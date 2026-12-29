@@ -1208,7 +1208,36 @@ def _measure_fillet_runout(mesh, u, wall_n, wall_d, adj_n, adj_d,
             u_zero = u_z_fit
             u_full = u_f_fit
 
-    return {"tapered": True, "u_full": float(u_full), "u_zero": float(u_zero)}
+    # Measure optional draft tilt along adj_n from the runout faces themselves.
+    # For a drafted/tilted end wall extruded along an axis tilted from adj_n,
+    # the runout face normals satisfy (n . adj_n) / (n . u) == const.
+    draft_ratio = 0.0
+    C = np.asarray(mesh.triangles_center, dtype=float)
+    N = np.asarray(mesh.face_normals, dtype=float)
+    A = np.asarray(mesh.area_faces, dtype=float)
+    cu = C @ u
+    inw = wall_d - (C @ wall_n)
+    ht = adj_d - (C @ adj_n)
+    keep_u_sign = -direction
+    rmask = ((cu >= min(u_zero, u_full) - 1.5) & (cu <= max(u_zero, u_full) + 1.5)
+             & (inw > 0.02) & (inw < full_rec + 0.5)
+             & (ht > 0.02) & (ht < radius + 0.2)
+             & ((N @ u) * keep_u_sign > 0.08))
+    if np.count_nonzero(rmask) >= 4:
+        n_avg = _unit((N[rmask] * A[rmask, None]).sum(axis=0))
+        nu_avg = float(np.dot(n_avg, u))
+        nadj_avg = float(np.dot(n_avg, adj_n))
+        if abs(nu_avg) > 0.15:
+            dr = nadj_avg / nu_avg
+            if abs(dr) <= 1.0:
+                draft_ratio = float(dr)
+
+    return {
+        "tapered": True,
+        "u_full": float(u_full),
+        "u_zero": float(u_zero),
+        "draft_ratio": draft_ratio,
+    }
 
 
 def _halfspace_box(point, normal_keep, size=250.0):
@@ -1332,6 +1361,10 @@ def cut_lengthwise_fillet(solid, fillet, extend=2.0):
             # Since inward = wall_d - p . wall_n3, -inward = p . wall_n3 - wall_d,
             # so normal_keep = keep_u_sign * inset_depth * u + du_ramp * wall_n3
             n_keep = _unit(keep_u_sign * inset_depth * u + du_ramp * wall_n3)
+            draft_ratio = float(ro.get("draft_ratio", 0.0))
+            if abs(draft_ratio) > 0.02:
+                adj_n3 = _unit(adj["normal"])
+                n_keep = _unit(n_keep + draft_ratio * float(np.dot(n_keep, u)) * adj_n3)
             # Point on the ramp plane: at u = u_zero on the primary wall
             p_on_wall = p_corner[0] * e1 + p_corner[1] * e2 + u_zero * u
             tool = tool.cut(_halfspace_box(
@@ -1340,6 +1373,380 @@ def cut_lengthwise_fillet(solid, fillet, extend=2.0):
             if not sols:
                 return solid, False
             tool = max(sols, key=lambda s: s.Volume())
+
+    cand = solid.cut(tool)
+    sols = cand.Solids() if isinstance(cand, cq.Compound) else [cand]
+    if len(sols) == 1 and sols[0].isValid() and check_manifold(sols[0]) == 0:
+        return sols[0], True
+    if len(sols) > 1:
+        best = max(sols, key=lambda s: s.Volume())
+        if best.isValid() and check_manifold(best) == 0:
+            return best, True
+    return solid, False
+
+
+# ---------------------------------------------------------------------------
+# General toroidal fillet band detector (orientation-agnostic, any face)
+# ---------------------------------------------------------------------------
+
+def _angular_span_deg(angles_rad):
+    """Compute the minimal contiguous angular span (start_deg, end_deg, span_deg, full_circle)
+    for an array of azimuthal angles in [-pi, pi]."""
+    ang = np.sort(np.mod(np.asarray(angles_rad, dtype=float), 2.0 * math.pi))
+    if len(ang) < 3:
+        return 0.0, 0.0, 0.0, False
+    gaps = np.diff(ang)
+    wrap_gap = (2.0 * math.pi - ang[-1]) + ang[0]
+    all_gaps = np.append(gaps, wrap_gap)
+    max_gap_idx = int(np.argmax(all_gaps))
+    max_gap = float(all_gaps[max_gap_idx])
+    if max_gap <= math.radians(22.0):
+        return 0.0, 360.0, 360.0, True
+    # Span starts right after the largest gap and ends right before it
+    start_rad = float(ang[(max_gap_idx + 1) % len(ang)])
+    end_rad = float(ang[max_gap_idx])
+    span_rad = 2.0 * math.pi - max_gap
+    return (math.degrees(start_rad),
+            math.degrees(start_rad + span_rad),
+            math.degrees(span_rad),
+            False)
+
+
+def detect_toroidal_fillets(mesh, planes=None, min_arc_deg=25.0,
+                            min_major_span_deg=30.0, min_radius=0.3):
+    """Detect long constant-radius toroidal fillet bands tangent to a planar face.
+
+    Orientation-agnostic: works on top, bottom, side, or arbitrarily rotated
+    planar faces. Finds smooth connected components of non-planar faces whose
+    projected normals converge to a revolution axis perpendicular to a major
+    planar face, then fits a 2D circle (R_maj, w_c, r_min) in the meridional
+    half-plane (rho, w) and verifies tangency to the planar face.
+
+    Returns a list of detected toroidal fillet dicts, sorted by arc length
+    descending.
+    """
+    if planes is None:
+        planes = detect_major_planes(mesh)
+    if not planes:
+        return []
+
+    V = np.asarray(mesh.vertices, dtype=float)
+    F = np.asarray(mesh.faces, dtype=int)
+    N = np.asarray(mesh.face_normals, dtype=float)
+    C = np.asarray(mesh.triangles_center, dtype=float)
+    A = np.asarray(mesh.area_faces, dtype=float)
+    adj_pairs = np.asarray(mesh.face_adjacency, dtype=int)
+    adj_angles = np.asarray(mesh.face_adjacency_angles, dtype=float)
+
+    # Candidate revolution axes: unique major plane normals (undirected)
+    cand_axes = _dedup_directions([pl["normal"] for pl in planes[:20]], angle_tol_deg=4.0)
+    if not cand_axes:
+        return []
+
+    # Build smooth adjacency list once (dihedral < 38 deg)
+    smooth_mask = adj_angles < math.radians(38.0)
+    smooth_adj = [[] for _ in range(len(F))]
+    for f0, f1 in adj_pairs[smooth_mask]:
+        smooth_adj[int(f0)].append(int(f1))
+        smooth_adj[int(f1)].append(int(f0))
+
+    detected = []
+    for axis in cand_axes:
+        # Planes perpendicular to axis (candidate tangent host planes)
+        perp_planes = [pl for pl in planes if abs(float(np.dot(pl["normal"], axis))) >= 0.985]
+        if not perp_planes:
+            continue
+
+        e1, e2 = _orthonormal_basis(axis)
+        ndot = np.abs(N @ axis)
+        # Torus faces have normals tilted between the plane normal (1) and wall normal (0).
+        # Exclude faces whose projected normal in (e1, e2) aligns with a major side wall
+        # perpendicular to axis: those belong to straight cylindrical fillets running along
+        # the wall, which would otherwise merge smoothly with an adjacent toroidal band.
+        cand_face_mask = (ndot > 0.04) & (ndot < 0.992) & (A > 1e-6)
+        wall_planes = [pl for pl in planes
+                       if abs(float(np.dot(pl["normal"], axis))) < 0.05
+                       and pl["area"] >= max(20.0, 0.01 * float(A.sum()))]
+        if wall_planes:
+            n_p1 = N @ e1
+            n_p2 = N @ e2
+            n_pl = np.maximum(np.hypot(n_p1, n_p2), 1e-12)
+            u_p1 = n_p1 / n_pl
+            u_p2 = n_p2 / n_pl
+            cos_wall = math.cos(math.radians(2.5))
+            for wp in wall_planes:
+                wn = wp["normal"]
+                w1 = float(np.dot(wn, e1))
+                w2 = float(np.dot(wn, e2))
+                wl = math.hypot(w1, w2)
+                if wl < 0.9:
+                    continue
+                w1 /= wl; w2 /= wl
+                aligned = (u_p1 * w1 + u_p2 * w2) >= cos_wall
+                cand_face_mask &= ~aligned
+        cand_faces = np.where(cand_face_mask)[0]
+        if len(cand_faces) < 10:
+            continue
+
+        # Connected components of candidate faces using smooth adjacency
+        visited = np.zeros(len(F), dtype=bool)
+        comps = []
+        for seed in cand_faces:
+            if visited[seed]:
+                continue
+            stack = [int(seed)]
+            visited[seed] = True
+            comp = []
+            while stack:
+                cur = stack.pop()
+                comp.append(cur)
+                for nb in smooth_adj[cur]:
+                    if not visited[nb] and cand_face_mask[nb]:
+                        visited[nb] = True
+                        stack.append(nb)
+            if len(comp) >= 10:
+                comps.append(np.array(comp, dtype=int))
+
+        for comp in comps:
+            # Project face centroids and normals into (e1, e2)
+            c_sub = C[comp]
+            n_sub = N[comp]
+            a_sub = A[comp]
+            p1 = c_sub @ e1
+            p2 = c_sub @ e2
+            n1 = n_sub @ e1
+            n2 = n_sub @ e2
+            n_perp_len = np.hypot(n1, n2)
+            good = n_perp_len > 0.08
+            if np.count_nonzero(good) < 8:
+                continue
+            p1g, p2g = p1[good], p2[good]
+            n1g = n1[good] / n_perp_len[good]
+            n2g = n2[good] / n_perp_len[good]
+            wg = np.sqrt(a_sub[good])
+
+            # Check azimuthal diversity of projected normals (a cylinder has only 1 normal dir
+            # in (e1, e2) or parallel normals; a curved torus spans >= min_major_span_deg)
+            n_angs = np.arctan2(n2g, n1g)
+            _, _, n_span_deg, _ = _angular_span_deg(n_angs)
+            if n_span_deg < min_major_span_deg * 0.75:
+                continue
+
+            # Solve for 2D intersection point (c1, c2) of normal lines:
+            #   (p1 - c1) * n2 - (p2 - c2) * n1 = 0  =>  -n2 * c1 + n1 * c2 = p2*n1 - p1*n2
+            A_ax = np.column_stack([-n2g * wg, n1g * wg])
+            rhs_ax = (p2g * n1g - p1g * n2g) * wg
+            sol, _, rank, _ = np.linalg.lstsq(A_ax, rhs_ax, rcond=None)
+            if rank < 2 or not np.all(np.isfinite(sol)):
+                continue
+            c1, c2 = float(sol[0]), float(sol[1])
+
+            # Check normal-line convergence residual
+            perp_err = np.abs((p1g - c1) * n2g - (p2g - c2) * n1g)
+            rms_ax = float(np.sqrt(np.mean(perp_err ** 2)))
+            v_ids = np.unique(F[comp].ravel())
+            pts = V[v_ids]
+            v1 = pts @ e1
+            v2 = pts @ e2
+            rho = np.hypot(v1 - c1, v2 - c2)
+            w = pts @ axis
+            mean_rho = float(rho.mean())
+            if mean_rho < 0.5 or rms_ax > max(0.20, 0.04 * mean_rho):
+                continue
+
+            # Azimuthal span of vertices around (c1, c2)
+            thetas = np.arctan2(v2 - c2, v1 - c1)
+            th_start, th_end, major_span_deg, full_circle = _angular_span_deg(thetas)
+            if major_span_deg < min_major_span_deg:
+                continue
+
+            # Fit 2D circle (R_maj, w_c, r_min, resid) in meridional (rho, w) plane
+            fit = _fit_circle_2d(rho, w)
+            if fit is None:
+                continue
+            r_maj, w_c, r_min, resid = fit
+            if r_min < min_radius or r_maj < 0.4 * r_min:
+                continue
+            if resid > max(0.05, 0.025 * r_min):
+                continue
+
+            # Meridional angular span (minor span)
+            phi = np.degrees(np.unwrap(np.arctan2(w - w_c, rho - r_maj)))
+            minor_span_deg = float(phi.max() - phi.min())
+            if minor_span_deg < min_arc_deg:
+                continue
+
+            # Arc length along major circle must be genuinely long relative to r_min
+            arc_len = float(r_maj * math.radians(major_span_deg))
+            if arc_len < 1.5 * r_min:
+                continue
+
+            # Determine convexity & radial side from face normals vs meridional vectors
+            c_rho = np.hypot(p1 - c1, p2 - c2)
+            c_w = c_sub @ axis
+            # Radial unit vector in (e1, e2)
+            ur1 = (p1 - c1) / np.maximum(c_rho, 1e-9)
+            ur2 = (p2 - c2) / np.maximum(c_rho, 1e-9)
+            n_rho = n1 * ur1 + n2 * ur2
+            n_w = n_sub @ axis
+            # Vector from tube circle center (r_maj, w_c) to face centroid (c_rho, c_w)
+            dr = c_rho - r_maj
+            dw = c_w - w_c
+            d_tube = np.hypot(dr, dw)
+            dot_conv = (n_rho * dr + n_w * dw) / np.maximum(d_tube, 1e-9)
+            mean_dot = float(np.mean(dot_conv))
+            if abs(mean_dot) < 0.85:
+                continue
+            convexity = "convex" if mean_dot > 0.0 else "concave"
+            radial_side = "outer" if float(np.mean(dr)) >= 0.0 else "inner"
+            sgn_out = 1.0 if convexity == "convex" else -1.0
+
+            center_3d = c1 * e1 + c2 * e2 + w_c * axis
+
+            # Verify tangency to at least one planar face perpendicular to axis
+            best_pl = None
+            best_pl_err = float("inf")
+            for pl in perp_planes:
+                pn = pl["normal"]
+                c_dot_n = float(np.dot(center_3d, pn))
+                expected = float(pl["offset"]) - sgn_out * r_min
+                err = abs(c_dot_n - expected)
+                if err > max(0.14, 0.045 * r_min):
+                    continue
+                # Verify vertices of the band actually approach this plane
+                v_dist = np.abs(pts @ pn - float(pl["offset"]))
+                if float(v_dist.min()) > max(0.5, 0.22 * r_min):
+                    continue
+                if err < best_pl_err:
+                    best_pl_err = err
+                    best_pl = {
+                        "normal": pn.copy(),
+                        "offset": float(pl["offset"]),
+                        "area": float(pl["area"]),
+                    }
+            if best_pl is None:
+                continue
+
+            detected.append({
+                "type": "torus",
+                "axis": axis.copy(),
+                "e1": e1.copy(),
+                "e2": e2.copy(),
+                "center_3d": center_3d.copy(),
+                "major_radius": float(r_maj),
+                "minor_radius": float(r_min),
+                "convexity": convexity,
+                "radial_side": radial_side,
+                "major_span_deg": float(major_span_deg),
+                "minor_span_deg": float(minor_span_deg),
+                "full_circle": bool(full_circle),
+                "theta_start_deg": float(th_start),
+                "theta_end_deg": float(th_end),
+                "arc_length": arc_len,
+                "residual": float(resid),
+                "axis_rms": float(rms_ax),
+                "tangent_plane": best_pl,
+            })
+
+    # Deduplicate same torus across candidate axes
+    detected.sort(key=lambda t: -t["arc_length"])
+    deduped = []
+    for t in detected:
+        dup = False
+        for prev in deduped:
+            if (abs(float(np.dot(t["axis"], prev["axis"]))) > 0.96
+                    and float(np.linalg.norm(t["center_3d"] - prev["center_3d"])) <= max(0.3, 0.1 * prev["minor_radius"])
+                    and abs(t["major_radius"] - prev["major_radius"]) <= max(0.25, 0.08 * prev["major_radius"])
+                    and abs(t["minor_radius"] - prev["minor_radius"]) <= max(0.2, 0.1 * prev["minor_radius"])):
+                dup = True
+                break
+        if not dup:
+            deduped.append(t)
+    return deduped
+
+
+def cut_toroidal_fillet(solid, torus, extend_deg=2.0):
+    """Subtract a detected convex toroidal fillet band from a CadQuery Solid
+    using pure analytic geometry (revolved circular arc -> exact OCCT TORUS).
+
+    Orientation-agnostic: works on any face (top, bottom, side, arbitrarily rotated).
+    """
+    import cadquery as cq
+    from reconstruct import check_manifold
+
+    if torus.get("convexity") != "convex":
+        return solid, False
+    tp = torus.get("tangent_plane")
+    if tp is None:
+        return solid, False
+
+    pn = _unit(tp["normal"])
+    # Orient revolution axis a to align with tangent plane outward normal pn
+    a = pn.copy()
+    e1 = _unit(torus["e1"])
+    e2 = _unit(torus["e2"])
+    # Ensure right-handed (e1, e2, a)
+    if float(np.dot(np.cross(e1, e2), a)) < 0.0:
+        e2 = -e2
+
+    c3 = np.asarray(torus["center_3d"], dtype=float)
+    r_maj = float(torus["major_radius"])
+    r_min = float(torus["minor_radius"])
+    r_sgn = 1.0 if torus.get("radial_side", "outer") == "outer" else -1.0
+
+    # In the meridional half-plane (x_local = radial rho from axis, y_local = axial along a
+    # relative to c3):
+    #   tube circle center = (r_maj, 0)
+    #   tangent point on host plane (y = +r_min) = (r_maj, +r_min)
+    #   tangent point on coaxial cylindrical wall (rho = r_maj + r_sgn*r_min) = (r_maj + r_sgn*r_min, 0)
+    #   corner of sharp edge before filleting = (r_maj + r_sgn*r_min, +r_min)
+    pad = max(1.0, 0.3 * r_min)
+    p_t_plane = (r_maj, r_min)
+    p_t_wall = (r_maj + r_sgn * r_min, 0.0)
+    # Midpoint of 90-deg convex circular arc
+    ang_mid = math.radians(45.0)
+    p_mid = (r_maj + r_sgn * r_min * math.cos(ang_mid), r_min * math.sin(ang_mid))
+
+    # Outward-offset corner clearing both the host plane and the cylindrical wall
+    rho_out = r_maj + r_sgn * (r_min + pad)
+    if rho_out < 0.05:
+        rho_out = 0.05
+    p_out_wall = (rho_out, 0.0)
+    p_out_corner = (rho_out, r_min + pad)
+    p_out_plane = (r_maj, r_min + pad)
+
+    # Choose starting azimuthal direction in (e1, e2)
+    if torus.get("full_circle"):
+        th0 = 0.0
+        sweep_deg = 360.0
+    else:
+        th0 = math.radians(float(torus["theta_start_deg"]) - float(extend_deg))
+        sweep_deg = min(360.0, float(torus["major_span_deg"]) + 2.0 * float(extend_deg))
+    r_dir = _unit(math.cos(th0) * e1 + math.sin(th0) * e2)
+    # Workplane normal = r_dir x a (so local X = r_dir, local Y = a, and revolving
+    # around local Y axis (0,0)-(0,1) sweeps in the +theta direction around a!)
+    wp_normal = _unit(np.cross(r_dir, a))
+    # Verify right-handed: r_dir x a = wp_normal -> X=r_dir, Y=wp_normal x r_dir = -a!
+    # So use wp_normal = a x r_dir -> X=r_dir, Y = wp_normal x X = (a x r_dir) x r_dir = -a...
+    # Let's check directly: in cq.Plane(origin, xDir, normal), yDir = normal x xDir.
+    # We want xDir = r_dir and yDir = a => normal = xDir x yDir = r_dir x a!
+    # Wait: (r_dir x a) x r_dir = +a! YES!
+    plane = cq.Plane(
+        origin=cq.Vector(*c3),
+        xDir=cq.Vector(*r_dir),
+        normal=cq.Vector(*wp_normal),
+    )
+    wp = (cq.Workplane(plane)
+          .moveTo(float(p_out_corner[0]), float(p_out_corner[1]))
+          .lineTo(float(p_out_plane[0]), float(p_out_plane[1]))
+          .lineTo(float(p_t_plane[0]), float(p_t_plane[1]))
+          .threePointArc((float(p_mid[0]), float(p_mid[1])),
+                         (float(p_t_wall[0]), float(p_t_wall[1])))
+          .lineTo(float(p_out_wall[0]), float(p_out_wall[1]))
+          .close())
+    # Revolve around local Y axis (which is the 3D torus axis a through c3).
+    # Negative angle in OCCT/CQ revolves from +X toward -normal = +theta around +Y!
+    tool = wp.revolve(sweep_deg, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)).val()
 
     cand = solid.cut(tool)
     sols = cand.Solids() if isinstance(cand, cq.Compound) else [cand]

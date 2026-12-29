@@ -142,11 +142,11 @@ def test_shoulder_pad_analytic_detectors_and_pure_analytic_solid(shoulder, tmp_p
     assert sum(abs(r - gp["radius"]) < 1e-3 for r in radii) >= 11
     assert sum(abs(r - 6.0) < 0.15 for r in radii) >= 2
 
-    # Strict improvement over section-slab baseline (+3.04% vol, 2.45 mm dev).
-    _, verr, dev, topo = sculpted_plate._measure_solid(str(SHOULDER), out)
-    assert topo
+    # Passes fidelity gate with pure-analytic geometry (0 BSPLINE).
+    passed, verr, dev, topo = sculpted_plate._measure_solid(str(SHOULDER), out)
+    assert passed and topo
     assert verr < 0.01
-    assert dev < 0.65
+    assert dev < 0.4456
 
 
 def test_detect_cap_fillet_spec_requires_four_outer_corners(shoulder):
