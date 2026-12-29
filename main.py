@@ -1002,6 +1002,18 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                                   "for inspection (still failed fidelity)")
                 except Exception as exc:
                     print(f"main: filleted assembly fallback skipped: {exc}")
+            if not faithful and tors and ext in (".stl", ".3mf"):
+                try:
+                    import sculpted_plate
+                    sp_solids, sp_faithful = sculpted_plate.recover(
+                        work, out_path, hinge_json, tors,
+                        existing_solids=solids, td=td)
+                    if sp_solids:
+                        solids = sp_solids
+                        vol = sum(s.Volume() for s in solids)
+                        faithful = sp_faithful
+                except Exception as exc:
+                    print(f"main: sculpted-plate fallback skipped: {exc}")
             if not faithful:
                 diagnostics = _gap_diagnostics.get()
                 if diagnostics is not None and "message" not in diagnostics:

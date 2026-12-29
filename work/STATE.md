@@ -10,6 +10,34 @@ _2026-12-29 (`--skip-chamfers` implemented):_
 - Post-process in new `chamfers.py`, run by `main._apply_skip_chamfers` after the faithful pipeline (and after `--skip-fillets` when both are given). Low removes convex planar edge chamfer strips between two larger planar supports (support normals 60-135 deg apart, strip area <= 0.6x the smaller support), corner chamfer facets bounded only by such strips, and convex conical rim chamfers (short cone between an external coaxial cylinder and a perpendicular end plane, radius shrinking toward the end). Removal uses `BRepAlgoAPI_Defeaturing`. Kept: countersinks / hole-mouth cones, concave chamfers (e.g. Funnel Cake z50-52 step chamfer), cones, tapers, wedges, polygon sides, fillets.
 - Med/High are stubs that log "not yet implemented" and run Low. Result must be valid, manifold, same solid count, same Euler/closed state, deviation <= max(5 mm, 0.25 diag); otherwise the previous output is kept. Exit code follows the faithful run.
 - Results: chamfered_box__medium 10 -> 6 faces, 47,000 -> 48,000 mm3; rotated copy same; Funnel_Cake_Medium 22 -> 21 faces (2 -> 1 CONE), 364,405.31 -> 364,711.01 mm3; with --skip-fillets=high too: 19 faces, 364,317.09 mm3. filleted_box_all, plate_varied_fillets, Angle_Bracket_Fillet_Very_Easy unchanged by --skip-chamfers. tests/test_skip_chamfers.py added. GUI untouched.
+_2026-12-29 (Shoulder_Pad v2 — revert 94bbf22 shared edits, add dedicated sculpted_plate.py fallback, PASS exit 0):_
+- Reviewed `94bbf22`: it added ~369 lines to shared `assemble.py` and a
+  `metrics` hook to `fidelity.py`, and selected a completely smooth solid
+  that dropped the top grip grooves (~694 mm³) and underside side bevels
+  (~813 mm³), worsening volume error from +3.043% to +5.584% (still exit 4).
+- Reverted all `94bbf22` changes to `assemble.py` and `fidelity.py`.
+- Added dedicated, narrowly gated fallback module `sculpted_plate.py`,
+  wired into `main.py` only after a fidelity failure (`not faithful`).
+  When a watertight single-body plate has 4 outer corner fillets meeting 4
+  convex quarter-tori on one cap, it builds the pure-analytic base (outer
+  corners, cap perimeter fillet, counterbored holes, coaxial hole-rim tori
+  propagated across identical bores), then cuts consistent transverse cap
+  reliefs (extruded RDP profile) and tapered side-wall bevel reliefs (ruled
+  lofts). It only accepts a candidate that passes fidelity or strictly
+  improves both volume error and surface deviation.
+- Shoulder_Pad before/after (input 27,217.3882 mm³):
+  * Pre-`94bbf22` baseline: exit 4, 291 faces (66 cyl, 225 plane),
+    28,045.49 mm³ (+3.043%), max dev 2.4464 mm.
+  * `94bbf22` (reverted): exit 4, 30 faces (14 cyl, 8 plane, 8 torus),
+    28,737.26 mm³ (+5.584%), max dev 1.6720 mm (smooth, no grooves/bevels).
+  * New (`sculpted_plate.py`): **exit 0 (PASS)**, 852 faces (12 analytic
+    cylinders: 4x R10, 4x R5, 2x R1.75, 2x R3.25; 8 analytic tori; 232
+    planes; 600 loft BSplines), 27,230.08 mm³ (**+0.047%**), max dev
+    **0.2811 mm** (in->out 0.1991, out->in 0.2811, limit 0.4456 mm).
+- Updated `tests/test_shoulder_pad.py` and regenerated only
+  `inbox/Shoulder_Pad.stl` in `work/golden_outputs.json` via
+  `gen_golden.py --only`. Visual 4-way render saved at
+  `/workspace/shoulder-pad-review/compare.png`.
 
 _2026-12-29 (night successor session, cont.: Dustin's `6e56659`
 verified; GUI chamfer wiring landed):_

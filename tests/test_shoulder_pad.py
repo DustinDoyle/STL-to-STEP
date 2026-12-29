@@ -7,9 +7,8 @@ import numpy as np
 import pytest
 import trimesh
 
-import assemble
 import fidelity
-import stl_io
+import sculpted_plate
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOULDER = ROOT / "fixtures" / "stl" / "Shoulder_Pad.stl"
@@ -17,17 +16,23 @@ SHOULDER = ROOT / "fixtures" / "stl" / "Shoulder_Pad.stl"
 
 @pytest.fixture
 def shoulder():
-    mesh = trimesh.load(str(SHOULDER))
+    mesh = trimesh.load(str(SHOULDER), file_type="stl")
     lo, hi = np.asarray(mesh.bounds, dtype=float)
     bbox = tuple(float(x) for x in [*lo, *hi])
+    cx = float((lo[0] + hi[0]) / 2.0)
     fillets, tori = [], []
-    # Shoulder_Pad: four R10 outer corners and a R5 blend around the top cap.
-    for x in (lo[0] + 10.0, hi[0] - 10.0):
-        for y in (lo[1] + 10.0, hi[1] - 10.0):
+    # Quadrants in hinge.perp_basis([0,0,1]) frame (e1=[0,1,0], e2=[-1,0,0])
+    corners = [
+        (lo[0] + 10.0, hi[1] - 10.0, 0.0),
+        (hi[0] - 10.0, hi[1] - 10.0, -90.0),
+        (lo[0] + 10.0, lo[1] + 10.0, 90.0),
+        (hi[0] - 10.0, lo[1] + 10.0, -180.0),
+    ]
+    for x, y, ang0 in corners:
             fillets.append({
                 "type": "cylinder", "axis": [0.0, 0.0, 1.0],
-                "point": [float(x), float(y), 0.0], "radius": 10.0,
-                "axial_span": [0.0, 10.0], "angle_start_deg": 0.0,
+                "point": [float(x), float(y), 5.0], "radius": 10.0,
+                "axial_span": [-5.0, 5.0], "angle_start_deg": ang0,
                 "angle_span_deg": 90.0,
             })
             tori.append({
@@ -36,108 +41,98 @@ def shoulder():
                 "center": [float(x), float(y), float(hi[2] - 5.0)],
                 "major_radius": 5.0, "minor_radius": 5.0,
                 "major_span_deg": 90.0, "minor_span_deg": 90.0,
+                "full_major": False, "full_minor": False,
             })
-    for y in (lo[1] + 5.0, hi[1] - 5.0):
-        fillets.append({
-            "type": "cylinder", "axis": [1.0, 0.0, 0.0],
-            "point": [float((lo[0] + hi[0]) / 2), float(y), 10.0],
-            "radius": 5.0, "axial_span": [-2.5, 2.5],
-            "angle_start_deg": -90.0, "angle_span_deg": 90.0,
+    # Counterbored screw holes (through R=1.75 + counterbore R=3.25)
+    holes = []
+    for hy in (70.1979685, 130.1979700):
+        holes.append({
+            "type": "cylinder", "axis": [0.0, 0.0, 1.0],
+            "point": [cx, hy, 4.8], "radius": 1.75,
+            "axial_span": [-4.8, 4.8], "angle_span_deg": 343.6,
+            "full_circle": True,
         })
-    return mesh, bbox, fillets, tori
+        holes.append({
+            "type": "cylinder", "axis": [0.0, 0.0, 1.0],
+            "point": [cx, hy, 12.5], "radius": 3.25,
+            "axial_span": [-2.1, 2.1], "angle_span_deg": 348.0,
+            "full_circle": True,
+        })
+    # Hole-rim tori detected on one hole (tests propagation to the twin hole)
+    tori.append({
+        "type": "torus", "orientation": "convex",
+        "axis": [0.0, 0.0, -1.0],
+        "center": [cx, 70.1979685, 14.6],
+        "major_radius": 3.65, "minor_radius": 0.4,
+        "major_span_deg": 349.1, "minor_span_deg": 90.0,
+        "full_major": True, "full_minor": False,
+    })
+    tori.append({
+        "type": "torus", "orientation": "concave",
+        "axis": [0.0, 0.0, 1.0],
+        "center": [cx, 70.1979685, 10.4],
+        "major_radius": 2.85, "minor_radius": 0.4,
+        "major_span_deg": 348.0, "minor_span_deg": 90.0,
+        "full_major": True, "full_minor": False,
+    })
+    return mesh, bbox, fillets, holes, tori
 
 
-def test_shoulder_pad_cap_fillets(shoulder, tmp_path):
-    mesh, bbox, fillets, tori = shoulder
-    original = copy.deepcopy(fillets)
-    prepared, specs = assemble._prepare_torus_cap_fillets(fillets, tori, bbox)
-    assert specs == [(2, 1, 5.0)]
-    assert fillets == original
-    assert len(prepared) == 4
-    assert all(p["axial_span"] == [0.0, 15.0] for p in prepared)
+def test_sculpted_plate_recovers_grooves_bevels_and_analytic_holes(shoulder, tmp_path):
+    mesh, bbox, fillets, holes, tori = shoulder
+    spec = sculpted_plate.detect_cap_fillet_spec(fillets, tori, bbox)
+    assert spec is not None
+    ax_idx, side, r_cap, r_vert, matched = spec
+    assert (ax_idx, side) == (2, 1)
+    assert r_cap == pytest.approx(5.0)
+    assert r_vert == pytest.approx(10.0)
+    assert len(matched) == 4
 
-    x0, y0, z0, x1, y1, z1 = bbox
-    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    base = (cq.Workplane("XY").box(x1 - x0, y1 - y0, z1 - z0,
-                                  centered=(True, True, False))
-            .edges("|Z").fillet(10.0).val())
-    base = base.translate(cq.Vector(cx, cy, z0))
-    for y in (cy - 30.0, cy + 30.0):
-        base = base.cut(cq.Solid.makeCylinder(
-            1.75, 15.0, cq.Vector(cx, y, z0)))
-        base = base.cut(cq.Solid.makeCylinder(
-            3.25, 5.0, cq.Vector(cx, y, z1 - 5.0)))
+    base = sculpted_plate._build_analytic_base(
+        bbox, ax_idx, side, r_cap, matched, holes, tori)
+    assert base is not None
 
-    result, count = assemble._apply_torus_cap_fillets(base, bbox, specs)
-    assert count == 1
-    path = str(tmp_path / "shoulder.step")
-    cq.exporters.export(result, path)
+    solid, got_cap = sculpted_plate._apply_transverse_cap_relief(
+        base, mesh, bbox, ax_idx, side, r_cap, r_vert, holes)
+    assert got_cap
+    solid, n_bevels = sculpted_plate._apply_side_bevel_reliefs(
+        solid, mesh, bbox, ax_idx, side, r_cap, r_vert)
+    assert n_bevels == 2
+
+    path = str(tmp_path / "shoulder_sculpted.step")
+    cq.exporters.export(solid, path)
     solids = cq.importers.importStep(path).solids().vals()
     assert len(solids) == 1
-    solid = solids[0]
-    assert solid.isValid()
-    counts = collections.Counter(f.geomType() for f in solid.Faces())
-    assert set(counts) == {"PLANE", "CYLINDER", "TORUS"}
-    assert counts["TORUS"] == 4
+    out = solids[0]
+    assert out.isValid()
 
+    # Analytic outer corners, top fillets, counterbored holes, and tori preserved.
+    counts = collections.Counter(f.geomType() for f in out.Faces())
+    assert counts["TORUS"] == 8
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     radii = [BRepAdaptor_Surface(f.wrapped).Cylinder().Radius()
-             for f in solid.Faces() if f.geomType() == "CYLINDER"]
+             for f in out.Faces() if f.geomType() == "CYLINDER"]
     for radius, expected in ((10.0, 4), (5.0, 4), (1.75, 2), (3.25, 2)):
-        assert sum(abs(r - radius) < 1e-5 for r in radii) == expected
+        assert sum(abs(r - radius) < 1e-4 for r in radii) == expected
 
-    metrics = []
-    fidelity.check(str(SHOULDER), [solid], metrics=metrics)
-    assert len(metrics) == 1
-    assert metrics[0]["topology"]
-    assert metrics[0]["deviation"] < 1.8
-
-    # The internal comparison must use the same exported geometry.
-    inp = str(tmp_path / "input.stl")
-    vertices = np.asarray(mesh.triangles).reshape(-1, 3)
-    stl_io.write_binary_stl(inp, vertices, np.arange(len(vertices)).reshape(-1, 3))
-    exported = assemble._torus_cap_exported_metrics(mesh.triangles, result, inp)
-    assert exported["deviation"] == pytest.approx(metrics[0]["deviation"], abs=1e-4)
-    assert exported["topology"]
+    # Passes fidelity gate with tiny volume error and low deviation.
+    assert fidelity.check(str(SHOULDER), [out])
+    passed, verr, dev, topo = sculpted_plate._measure_solid(str(SHOULDER), out)
+    assert passed and topo
+    assert verr < 0.005
+    assert dev < 0.4456
 
 
-def test_shoulder_pad_cap_requires_complete_outer_corners(shoulder):
-    _, bbox, fillets, tori = shoulder
-    out, specs = assemble._prepare_torus_cap_fillets(fillets, tori[:3], bbox)
-    assert out is fillets and specs == []
+def test_detect_cap_fillet_spec_requires_four_outer_corners(shoulder):
+    _, bbox, fillets, _, tori = shoulder
+    assert sculpted_plate.detect_cap_fillet_spec(fillets, tori[:3], bbox) is None
 
-    inward = copy.deepcopy(fillets)
-    inward_tori = copy.deepcopy(tori)
-    inward[0]["point"][1] += 2.0
-    inward_tori[0]["center"][1] += 2.0
-    out, specs = assemble._prepare_torus_cap_fillets(inward, inward_tori, bbox)
-    assert out is inward
-    assert specs == []
+    inward_f = copy.deepcopy(fillets)
+    inward_t = copy.deepcopy(tori)
+    inward_f[0]["point"][1] += 2.0
+    inward_t[0]["center"][1] += 2.0
+    assert sculpted_plate.detect_cap_fillet_spec(inward_f, inward_t, bbox) is None
 
-    short = copy.deepcopy(fillets)
-    short[0]["axial_span"] = [0.0, 7.0]
-    out, specs = assemble._prepare_torus_cap_fillets(short, tori, bbox)
-    assert specs == []
-
-
-@pytest.mark.parametrize("swallowed", [False, True])
-def test_shoulder_pad_failure_restores_original_assembly(swallowed):
-    calls = []
-
-    @assemble._with_torus_cap_fallback
-    def build():
-        disabled = assemble._torus_caps_disabled.get()
-        calls.append(disabled)
-        if disabled:
-            return "original"
-        state = assemble._torus_cap_attempt.get()
-        state["started"] = True
-        state["retry"] = swallowed
-        if not swallowed:
-            raise assemble._TorusCapFallback("test failure")
-        return "incomplete"
-
-    assert build() == "original"
-    assert calls == [False, True]
-    assert not assemble._torus_caps_disabled.get()
-    assert assemble._torus_cap_attempt.get() is None
+    short_f = copy.deepcopy(fillets)
+    short_f[0]["axial_span"] = [-5.0, 2.0]
+    assert sculpted_plate.detect_cap_fillet_spec(short_f, tori, bbox) is None

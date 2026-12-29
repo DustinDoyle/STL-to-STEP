@@ -292,7 +292,7 @@ def _genus(body):
     return "?"
 
 
-def check(input_path, solids, metrics=None):
+def check(input_path, solids):
     """Print per-body diagnostics; return True only if every body matches."""
     from scipy.optimize import linear_sum_assignment
 
@@ -336,12 +336,6 @@ def check(input_path, solids, metrics=None):
             issues.append(f"volume error {verr * 100:.3f}% > "
                           f"{MAX_VOLUME_ERROR * 100:.3f}%")
         topo = a["euler"] == b["euler"] and a["closed"] == b["closed"]
-        if metrics is not None:
-            metrics.append({
-                "deviation": dev,
-                "volume_error": float(verr),
-                "topology": bool(topo and b["closed"]),
-            })
         if not topo:
             issues.append(f"topology mismatch Euler {a['euler']} -> {b['euler']}, "
                           f"closed {a['closed']} -> {b['closed']}")

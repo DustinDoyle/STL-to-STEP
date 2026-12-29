@@ -1104,23 +1104,24 @@
       "sha256": "bce4c7ba0f96aae871b9def5f44dd8f143ea8cbc46743cce04750758abd51c10"
     },
     "inbox/Shoulder_Pad.stl": {
-      "bytes": 94847,
-      "exit": 4,
+      "bytes": 3053322,
+      "exit": 0,
       "fingerprint": {
-        "area": 6984.135067,
-        "faces": 30,
+        "area": 6963.085162,
+        "faces": 852,
         "manifold": true,
         "solids": 1,
         "types": {
-          "CYLINDER": 14,
-          "PLANE": 8,
+          "BSPLINE": 600,
+          "CYLINDER": 12,
+          "PLANE": 232,
           "TORUS": 8
         },
-        "volume": 28737.263087
+        "volume": 27230.084486
       },
-      "geometry_hash": "eb85b79e933d9e5e106928780736b63a80691d96b22dc0af1965a4fbf2140109",
-      "secs": 32.0,
-      "sha256": "ad2632525616cdabad2447ff0a94210052cf6e0c7c8c972a5e2ee1a2ce914d0a"
+      "geometry_hash": "a65df64d4b7c13c97580a3ef5a092d614106d80c2e159c39aab15c52539bdcfd",
+      "secs": 40.9,
+      "sha256": "352a34073477b203402e23157eb285e3186bb4348322079cb734d22f6ad2f606"
     }
   },
   "generated_at": "2026-12-29T00:57:02",
