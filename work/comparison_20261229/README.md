@@ -14,9 +14,11 @@ same way but are not required per-commit.
 > **Update (same day):** Dustin subsequently pushed `6729f61` (toroidal
 > fillet detector + drafted runouts) which flips Shoulder_Pad to
 > **PASS (exit 0)** and regenerates the ledger. This snapshot records
-> the requested window (up to `2d7dd49`) and is **not** updated for
-> `6729f61`; an extended after-side capture (`logs_v4/`, same method,
-> after = `6729f61`) covers the newer state. Commit hashes in this
+> the requested window (up to `2d7dd49`); the extended after-side
+> capture at `6729f61` (same method, `logs_v4/`) is **complete — see
+> `per_part_comparison_v4.md`** (62/63 identical; Shoulder_Pad exit
+> 4→0, dev 0.3880 mm, tier XPASS; +2 toroidal tests, 0 flips; live
+> capture matches his committed ledger 63/63). Commit hashes in this
 > directory (`e1d2411`, `1a14210`) are the pre-rebase originals; after
 > rebasing onto `6729f61` they are `9919a6b` + `da41d69` (pipeline
 > content unchanged — GUI/docs only).

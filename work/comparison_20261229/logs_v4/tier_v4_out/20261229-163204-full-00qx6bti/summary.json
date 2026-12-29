@@ -1,0 +1,4427 @@
+{
+  "tier": "full",
+  "workers": 6,
+  "complete": true,
+  "exit_code": 1,
+  "wall_seconds": 854.276,
+  "stages": {
+    "pytest": 465.905,
+    "core fixtures": 144.073,
+    "end-to-end": 244.298
+  },
+  "counts": {
+    "PASS": 369,
+    "SKIP": 3,
+    "FAIL": 4,
+    "XFAIL": 5,
+    "XPASS": 1
+  },
+  "commands": [
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_3mf.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_3mf.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_analytic_relief.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_analytic_relief.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_cavities.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_cavities.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_chair_tray_fixes.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_chair_tray_fixes.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_contour_cleanup.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_contour_cleanup.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_extruded_profile.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_extruded_profile.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_filament_feeder_fixes.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_filament_feeder_fixes.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_filename_robustness.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_filename_robustness.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_funnel_cake_hard_fixes.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_funnel_cake_hard_fixes.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_golden_outputs.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_golden_outputs.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_part_holder_fixes.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_part_holder_fixes.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_pipeline.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_pipeline.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_planar_polyhedra.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_planar_polyhedra.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_revolved.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_revolved.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_segmentation_cleanup.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_segmentation_cleanup.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_shoulder_pad.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_shoulder_pad.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_skip_chamfers.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_skip_chamfers.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_skip_fillets.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_skip_fillets.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_spheroid_recovery.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_spheroid_recovery.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_tent_frame_fixes.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_tent_frame_fixes.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_unfilled_volume.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_unfilled_volume.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "-m",
+      "pytest",
+      "tests/test_units.py",
+      "-q",
+      "--junitxml=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/pytest/test_units.py.xml"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "test_fixtures.py",
+      "--workers",
+      "6"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_plates/plate_mixed_fillets__fine.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/024_plate_mixed_fillets__fine.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_plates/plate_stepped_notched__fine.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/025_plate_stepped_notched__fine.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_plates/plate_mixed_holes__fine.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/026_plate_mixed_holes__fine.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_plates/plate_blind_cone__fine.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/027_plate_blind_cone__fine.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_plates/plate_mitered_rounds__fine.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/028_plate_mitered_rounds__fine.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_plates/plate_varied_fillets__fine.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/029_plate_varied_fillets__fine.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_plates/plate_slot_hole__fine.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/030_plate_slot_hole__fine.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_plates/plate_pocket_step__fine.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/031_plate_pocket_step__fine.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/tiered_solid__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/032_tiered_solid__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/tiered_through_bore__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/033_tiered_through_bore__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/tiered_blind_bore__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/034_tiered_blind_bore__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/tiered_stepped_bore__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/035_tiered_stepped_bore__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/cylinder_through_bore__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/036_cylinder_through_bore__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/tiered_solid_rotated__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/037_tiered_solid_rotated__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/tiered_through_bore_rotated__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/038_tiered_through_bore_rotated__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/cone_torus__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/039_cone_torus__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/cone_torus_rotated__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/040_cone_torus_rotated__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/hemisphere__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/041_hemisphere__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/spherical_cap__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/042_spherical_cap__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/hollow_sphere__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/043_hollow_sphere__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/cylinder_cylindrical_cavity__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/044_cylinder_cylindrical_cavity__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/tiered_spherical_cavity__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/045_tiered_spherical_cavity__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/nested_cone_torus_ring__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/046_nested_cone_torus_ring__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/cylinder_dome__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/047_cylinder_dome__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/cylinder_dome_rotated__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/048_cylinder_dome_rotated__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/capsule_rotated__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/049_capsule_rotated__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/stepped_dome_rotated__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/050_stepped_dome_rotated__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/cylinder_spherical_zone__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/051_cylinder_spherical_zone__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/cone_spherical_cap_rotated__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/052_cone_spherical_cap_rotated__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/torus_fillet_spherical_dome_rotated__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/053_torus_fillet_spherical_dome_rotated__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/synthetic_revolved/cylinder_dome_through_bore_rotated__medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/054_cylinder_dome_through_bore_rotated__medium.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Angle_Bracket_Fillet_Very_Easy.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/055_stl_Angle_Bracket_Fillet_Very_Easy.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Angle_Bracket_Fillet_Easy.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/056_stl_Angle_Bracket_Fillet_Easy.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Angle_Bracket_Fillet_Medium.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/057_stl_Angle_Bracket_Fillet_Medium.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Angle_Bracket_Fillet_Hard.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/058_stl_Angle_Bracket_Fillet_Hard.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Funnel_Cake_Easiest_Difficulty.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/059_stl_Funnel_Cake_Easiest_Difficulty.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Funnel_Cake_Very_Easy_Difficulty.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/060_stl_Funnel_Cake_Very_Easy_Difficulty.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Funnel_Cake_Easy_Difficulty.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/061_stl_Funnel_Cake_Easy_Difficulty.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Funnel_Cake_Medium_Difficulty.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/062_stl_Funnel_Cake_Medium_Difficulty.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Funnel_Cake_Hard_Difficulty.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/063_stl_Funnel_Cake_Hard_Difficulty.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/3mf/Funnel_Cake_Medium_Difficulty.3mf",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/064_3mf_Funnel_Cake_Medium_Difficulty.3mf.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/3mf/4_Squares_Medium_Difficulty.3mf",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/065_3mf_4_Squares_Medium_Difficulty.3mf.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/5-10_arc_with_flats_extruded_low_detail.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/066_stl_5-10_arc_with_flats_extruded_low_detail.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/5-10_arc_with_flats_extruded_medium_detail.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/067_stl_5-10_arc_with_flats_extruded_medium_detail.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/5-10_arc_with_flats_extruded_fine_detail.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/068_stl_5-10_arc_with_flats_extruded_fine_detail.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Chair Tray.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/069_stl_Chair_Tray.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Part_Holder.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/070_stl_Part_Holder.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Filament_Feeder_Meshbody.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/071_stl_Filament_Feeder_Meshbody.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Tent_Frame_2-375_Cuts.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/072_stl_Tent_Frame_2-375_Cuts.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Stock.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/073_stl_Stock.stl.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/Stock_A3_Simple.step",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/074_Stock_A3_Simple.step.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/Stock_A3_Very_Simple.step",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/075_Stock_A3_Very_Simple.step.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/Stock_with_A3_v2.step",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/076_Stock_with_A3_v2.step.step"
+    ],
+    [
+      "/home/dustin/cadrev/.venv/bin/python",
+      "main.py",
+      "fixtures/stl/Shoulder_Pad.stl",
+      "/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/077_stl_Shoulder_Pad.stl.step"
+    ]
+  ],
+  "jobs": [
+    {
+      "stage": "pytest",
+      "name": "tests/test_funnel_cake_hard_fixes.py",
+      "start_seconds": 0.0,
+      "seconds": 164.544
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_chair_tray_fixes.py",
+      "start_seconds": 0.001,
+      "seconds": 93.205
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_revolved.py",
+      "start_seconds": 0.001,
+      "seconds": 103.636
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_units.py",
+      "start_seconds": 0.001,
+      "seconds": 135.114
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_extruded_profile.py",
+      "start_seconds": 0.002,
+      "seconds": 55.608
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_part_holder_fixes.py",
+      "start_seconds": 0.002,
+      "seconds": 211.826
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_cavities.py",
+      "start_seconds": 55.61,
+      "seconds": 66.059
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_pipeline.py",
+      "start_seconds": 93.206,
+      "seconds": 119.199
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_segmentation_cleanup.py",
+      "start_seconds": 103.637,
+      "seconds": 17.924
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_filename_robustness.py",
+      "start_seconds": 121.561,
+      "seconds": 18.419
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_analytic_relief.py",
+      "start_seconds": 121.669,
+      "seconds": 3.273
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_contour_cleanup.py",
+      "start_seconds": 124.942,
+      "seconds": 1.919
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_filament_feeder_fixes.py",
+      "start_seconds": 126.86,
+      "seconds": 6.239
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_golden_outputs.py",
+      "start_seconds": 133.099,
+      "seconds": 0.215
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_shoulder_pad.py",
+      "start_seconds": 133.315,
+      "seconds": 6.83
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_skip_chamfers.py",
+      "start_seconds": 135.116,
+      "seconds": 17.212
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_skip_fillets.py",
+      "start_seconds": 139.979,
+      "seconds": 325.925
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_spheroid_recovery.py",
+      "start_seconds": 140.145,
+      "seconds": 102.539
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_tent_frame_fixes.py",
+      "start_seconds": 152.328,
+      "seconds": 57.016
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_3mf.py",
+      "start_seconds": 164.545,
+      "seconds": 7.834
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_planar_polyhedra.py",
+      "start_seconds": 172.379,
+      "seconds": 5.978
+    },
+    {
+      "stage": "pytest",
+      "name": "tests/test_unfilled_volume.py",
+      "start_seconds": 178.357,
+      "seconds": 4.777
+    },
+    {
+      "stage": "core",
+      "name": "test_fixtures (full)",
+      "start_seconds": 465.905,
+      "seconds": 144.072
+    },
+    {
+      "stage": "real",
+      "name": "stl/Part_Holder.stl",
+      "start_seconds": 609.978,
+      "seconds": 244.297
+    },
+    {
+      "stage": "real",
+      "name": "3mf/4_Squares_Medium_Difficulty.3mf",
+      "start_seconds": 609.979,
+      "seconds": 48.74
+    },
+    {
+      "stage": "real",
+      "name": "stl/Filament_Feeder_Meshbody.stl",
+      "start_seconds": 609.979,
+      "seconds": 61.777
+    },
+    {
+      "stage": "real",
+      "name": "Stock_with_A3_v2.step",
+      "start_seconds": 609.979,
+      "seconds": 124.595
+    },
+    {
+      "stage": "real",
+      "name": "stl/Tent_Frame_2-375_Cuts.stl",
+      "start_seconds": 609.98,
+      "seconds": 56.103
+    },
+    {
+      "stage": "real",
+      "name": "stl/Chair Tray.stl",
+      "start_seconds": 609.98,
+      "seconds": 58.719
+    },
+    {
+      "stage": "real",
+      "name": "Stock_A3_Simple.step",
+      "start_seconds": 658.719,
+      "seconds": 28.544
+    },
+    {
+      "stage": "plates",
+      "name": "plate_mixed_fillets__fine",
+      "start_seconds": 666.083,
+      "seconds": 9.187
+    },
+    {
+      "stage": "plates",
+      "name": "plate_stepped_notched__fine",
+      "start_seconds": 668.698,
+      "seconds": 9.087
+    },
+    {
+      "stage": "plates",
+      "name": "plate_mixed_holes__fine",
+      "start_seconds": 671.757,
+      "seconds": 5.528
+    },
+    {
+      "stage": "plates",
+      "name": "plate_blind_cone__fine",
+      "start_seconds": 675.271,
+      "seconds": 11.841
+    },
+    {
+      "stage": "plates",
+      "name": "plate_mitered_rounds__fine",
+      "start_seconds": 677.285,
+      "seconds": 27.286
+    },
+    {
+      "stage": "plates",
+      "name": "plate_varied_fillets__fine",
+      "start_seconds": 677.786,
+      "seconds": 68.945
+    },
+    {
+      "stage": "plates",
+      "name": "plate_slot_hole__fine",
+      "start_seconds": 687.112,
+      "seconds": 10.088
+    },
+    {
+      "stage": "plates",
+      "name": "plate_pocket_step__fine",
+      "start_seconds": 687.262,
+      "seconds": 8.735
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_solid__medium",
+      "start_seconds": 695.997,
+      "seconds": 6.782
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_through_bore__medium",
+      "start_seconds": 697.201,
+      "seconds": 7.183
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_blind_bore__medium",
+      "start_seconds": 702.78,
+      "seconds": 6.63
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_stepped_bore__medium",
+      "start_seconds": 704.384,
+      "seconds": 7.231
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_through_bore__medium",
+      "start_seconds": 704.571,
+      "seconds": 6.882
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_solid_rotated__medium",
+      "start_seconds": 709.409,
+      "seconds": 6.832
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_through_bore_rotated__medium",
+      "start_seconds": 711.453,
+      "seconds": 7.483
+    },
+    {
+      "stage": "revolved",
+      "name": "cone_torus__medium",
+      "start_seconds": 711.614,
+      "seconds": 8.738
+    },
+    {
+      "stage": "revolved",
+      "name": "cone_torus_rotated__medium",
+      "start_seconds": 716.242,
+      "seconds": 8.987
+    },
+    {
+      "stage": "revolved",
+      "name": "hemisphere__medium",
+      "start_seconds": 718.936,
+      "seconds": 2.671
+    },
+    {
+      "stage": "revolved",
+      "name": "spherical_cap__medium",
+      "start_seconds": 720.352,
+      "seconds": 2.571
+    },
+    {
+      "stage": "revolved",
+      "name": "hollow_sphere__medium",
+      "start_seconds": 721.607,
+      "seconds": 5.327
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_cylindrical_cavity__medium",
+      "start_seconds": 722.923,
+      "seconds": 6.382
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_spherical_cavity__medium",
+      "start_seconds": 725.229,
+      "seconds": 27.838
+    },
+    {
+      "stage": "revolved",
+      "name": "nested_cone_torus_ring__medium",
+      "start_seconds": 726.935,
+      "seconds": 9.694
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_dome__medium",
+      "start_seconds": 729.305,
+      "seconds": 2.621
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_dome_rotated__medium",
+      "start_seconds": 731.927,
+      "seconds": 3.424
+    },
+    {
+      "stage": "revolved",
+      "name": "capsule_rotated__medium",
+      "start_seconds": 734.573,
+      "seconds": 6.532
+    },
+    {
+      "stage": "revolved",
+      "name": "stepped_dome_rotated__medium",
+      "start_seconds": 735.351,
+      "seconds": 5.68
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_spherical_zone__medium",
+      "start_seconds": 736.629,
+      "seconds": 5.33
+    },
+    {
+      "stage": "revolved",
+      "name": "cone_spherical_cap_rotated__medium",
+      "start_seconds": 741.031,
+      "seconds": 5.529
+    },
+    {
+      "stage": "revolved",
+      "name": "torus_fillet_spherical_dome_rotated__medium",
+      "start_seconds": 741.106,
+      "seconds": 8.086
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_dome_through_bore_rotated__medium",
+      "start_seconds": 741.959,
+      "seconds": 8.335
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Medium_Difficulty.stl",
+      "start_seconds": 746.56,
+      "seconds": 14.904
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Hard_Difficulty.stl",
+      "start_seconds": 746.731,
+      "seconds": 29.14
+    },
+    {
+      "stage": "real",
+      "name": "3mf/Funnel_Cake_Medium_Difficulty.3mf",
+      "start_seconds": 749.192,
+      "seconds": 12.047
+    },
+    {
+      "stage": "real",
+      "name": "stl/5-10_arc_with_flats_extruded_low_detail.stl",
+      "start_seconds": 750.295,
+      "seconds": 2.771
+    },
+    {
+      "stage": "real",
+      "name": "stl/5-10_arc_with_flats_extruded_medium_detail.stl",
+      "start_seconds": 753.066,
+      "seconds": 2.872
+    },
+    {
+      "stage": "real",
+      "name": "stl/5-10_arc_with_flats_extruded_fine_detail.stl",
+      "start_seconds": 753.067,
+      "seconds": 3.523
+    },
+    {
+      "stage": "real",
+      "name": "stl/Stock.stl",
+      "start_seconds": 755.938,
+      "seconds": 8.037
+    },
+    {
+      "stage": "real",
+      "name": "stl/Shoulder_Pad.stl",
+      "start_seconds": 756.59,
+      "seconds": 20.676
+    },
+    {
+      "stage": "real",
+      "name": "stl/Angle_Bracket_Fillet_Hard.stl",
+      "start_seconds": 761.238,
+      "seconds": 12.649
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Easy_Difficulty.stl",
+      "start_seconds": 761.464,
+      "seconds": 8.893
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Very_Easy_Difficulty.stl",
+      "start_seconds": 763.975,
+      "seconds": 8.386
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Easiest_Difficulty.stl",
+      "start_seconds": 770.357,
+      "seconds": 8.688
+    },
+    {
+      "stage": "real",
+      "name": "stl/Angle_Bracket_Fillet_Medium.stl",
+      "start_seconds": 772.362,
+      "seconds": 6.079
+    },
+    {
+      "stage": "real",
+      "name": "stl/Angle_Bracket_Fillet_Easy.stl",
+      "start_seconds": 773.888,
+      "seconds": 4.377
+    },
+    {
+      "stage": "real",
+      "name": "Stock_A3_Very_Simple.step",
+      "start_seconds": 775.871,
+      "seconds": 5.127
+    },
+    {
+      "stage": "real",
+      "name": "stl/Angle_Bracket_Fillet_Very_Easy.stl",
+      "start_seconds": 777.266,
+      "seconds": 2.872
+    }
+  ],
+  "results": [
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_build_fillet_tool_arbitrary_spans[45.0]",
+      "status": "PASS",
+      "secs": 0.009,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_build_fillet_tool_arbitrary_spans[90.0]",
+      "status": "PASS",
+      "secs": 0.006,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_build_fillet_tool_arbitrary_spans[120.0]",
+      "status": "PASS",
+      "secs": 0.005,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_build_fillet_tool_arbitrary_spans[135.0]",
+      "status": "PASS",
+      "secs": 0.005,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_build_fillet_tool_snaps_near_90_and_rejects_out_of_range",
+      "status": "PASS",
+      "secs": 0.004,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_angle_bracket_fillet_very_easy_e2e",
+      "status": "PASS",
+      "secs": 2.19,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_synthetic_oblique_bracket_convex_and_concave_fillets",
+      "status": "PASS",
+      "secs": 5.112,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_angle_bracket_fillet_ribbed_e2e[Easy-109028.05-expected_gtypes0]",
+      "status": "PASS",
+      "secs": 2.678,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_angle_bracket_fillet_ribbed_e2e[Medium-110186.24-expected_gtypes1]",
+      "status": "PASS",
+      "secs": 3.952,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_angle_bracket_fillet_ribbed_e2e[Hard-111314.45-expected_gtypes2]",
+      "status": "PASS",
+      "secs": 12.232,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_synthetic_ribbed_bracket_and_non_extruded_guards",
+      "status": "PASS",
+      "secs": 0.429,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_hinge_corner_sphere_exclusion_fba_fine",
+      "status": "PASS",
+      "secs": 5.858,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_full_round_top_rib_e2e",
+      "status": "PASS",
+      "secs": 4.563,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_additive_wall_bosses_e2e[prismatic]",
+      "status": "PASS",
+      "secs": 4.347,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_additive_wall_bosses_e2e[vertical_cyl]",
+      "status": "PASS",
+      "secs": 6.475,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_extruded_profile::test_additive_wall_bosses_e2e[horizontal_cyl]",
+      "status": "PASS",
+      "secs": 4.464,
+      "detail": "",
+      "log": "logs/006_tests_test_extruded_profile.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_mid_section_recovers_stadium_with_inset_caps[False]",
+      "status": "PASS",
+      "secs": 0.388,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_mid_section_recovers_stadium_with_inset_caps[True]",
+      "status": "PASS",
+      "secs": 0.682,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_assembly_skips_unsupported_fillet_spans[0.5]",
+      "status": "PASS",
+      "secs": 0.583,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_assembly_skips_unsupported_fillet_spans[175.0]",
+      "status": "PASS",
+      "secs": 0.137,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_assembly_skips_unsupported_fillet_spans[180.0]",
+      "status": "PASS",
+      "secs": 0.147,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_assembly_skips_unsupported_fillet_spans[220.0]",
+      "status": "PASS",
+      "secs": 0.126,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_simple_inset_stadium_e2e",
+      "status": "PASS",
+      "secs": 6.803,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_filleted_tapered_cone_recess_recovered",
+      "status": "PASS",
+      "secs": 1.189,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_filleted_blind_pocket_with_drain_hole_recovered",
+      "status": "PASS",
+      "secs": 5.86,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_tilted_channel_and_chamfer_recovery",
+      "status": "PASS",
+      "secs": 0.186,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_chair_tray_fixes::test_chair_tray_pockets_and_cup_holder_regression",
+      "status": "PASS",
+      "secs": 73.831,
+      "detail": "",
+      "log": "logs/004_tests_test_chair_tray_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_coaxial_bores[through-expected0]",
+      "status": "PASS",
+      "secs": 5.498,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_coaxial_bores[blind-expected1]",
+      "status": "PASS",
+      "secs": 4.203,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_coaxial_bores[stepped-expected2]",
+      "status": "PASS",
+      "secs": 4.493,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_coaxial_bores[single_through-expected3]",
+      "status": "PASS",
+      "secs": 4.493,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_rotated_revolved_solids[solid-expected0]",
+      "status": "PASS",
+      "secs": 4.128,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_rotated_revolved_solids[through-expected1]",
+      "status": "PASS",
+      "secs": 6.563,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_rotated_funnel_cli",
+      "status": "PASS",
+      "secs": 23.25,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_axis_aligned_solid_cli",
+      "status": "PASS",
+      "secs": 10.468,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_cylinder_free_revolved_profiles[cone_torus-expected0]",
+      "status": "PASS",
+      "secs": 0.564,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_cylinder_free_revolved_profiles[hemisphere-expected1]",
+      "status": "PASS",
+      "secs": 1.923,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_cylinder_free_revolved_profiles[full_sphere-expected2]",
+      "status": "PASS",
+      "secs": 0.39,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_closed_internal_cavities[hollow_sphere]",
+      "status": "PASS",
+      "secs": 5.647,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_closed_internal_cavities[cylindrical]",
+      "status": "PASS",
+      "secs": 0.176,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_closed_internal_cavities[spherical]",
+      "status": "PASS",
+      "secs": 0.83,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_coaxial_nested_loops",
+      "status": "PASS",
+      "secs": 0.789,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_multifeature_spherical_segments[dome-expected0]",
+      "status": "PASS",
+      "secs": 0.304,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_multifeature_spherical_segments[zone-expected1]",
+      "status": "PASS",
+      "secs": 5.59,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_multifeature_spherical_segments[cone_cap-expected2]",
+      "status": "PASS",
+      "secs": 0.171,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_multifeature_spherical_segments[rotated_cap-expected3]",
+      "status": "PASS",
+      "secs": 5.653,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_multifeature_spherical_segments[through-expected4]",
+      "status": "PASS",
+      "secs": 8.452,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_multifeature_spherical_segments[torus_and_sphere-expected5]",
+      "status": "PASS",
+      "secs": 0.456,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_rotated_tangent_hemispheres_cli[dome-47-axis0]",
+      "status": "PASS",
+      "secs": 1.763,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_revolved::test_rotated_tangent_hemispheres_cli[capsule-79-axis1]",
+      "status": "PASS",
+      "secs": 4.793,
+      "detail": "",
+      "log": "logs/014_tests_test_revolved.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_segmentation_cleanup::test_angle_bracket_chamfer_cone_and_no_false_sphere[Easy]",
+      "status": "PASS",
+      "secs": 2.382,
+      "detail": "",
+      "log": "logs/015_tests_test_segmentation_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_segmentation_cleanup::test_angle_bracket_chamfer_cone_and_no_false_sphere[Medium]",
+      "status": "PASS",
+      "secs": 2.254,
+      "detail": "",
+      "log": "logs/015_tests_test_segmentation_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_segmentation_cleanup::test_angle_bracket_chamfer_cone_and_no_false_sphere[Hard]",
+      "status": "PASS",
+      "secs": 6.013,
+      "detail": "",
+      "log": "logs/015_tests_test_segmentation_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_segmentation_cleanup::test_angle_bracket_very_easy_no_cone_no_sphere",
+      "status": "PASS",
+      "secs": 0.923,
+      "detail": "",
+      "log": "logs/015_tests_test_segmentation_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_segmentation_cleanup::test_cone_fit_rejects_torus_and_sphere_latitude_ribbons[stl/filleted_box_all__medium.stl]",
+      "status": "PASS",
+      "secs": 2.248,
+      "detail": "",
+      "log": "logs/015_tests_test_segmentation_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_segmentation_cleanup::test_cone_fit_rejects_torus_and_sphere_latitude_ribbons[stl/football_b10_a30__medium.stl]",
+      "status": "PASS",
+      "secs": 0.529,
+      "detail": "",
+      "log": "logs/015_tests_test_segmentation_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_segmentation_cleanup::test_cone_fit_rejects_torus_and_sphere_latitude_ribbons[stl/pill_R5_L20__medium.stl]",
+      "status": "PASS",
+      "secs": 1.175,
+      "detail": "",
+      "log": "logs/015_tests_test_segmentation_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_segmentation_cleanup::test_cone_fit_rejects_torus_and_sphere_latitude_ribbons[synthetic_revolved/hollow_sphere__medium.stl]",
+      "status": "PASS",
+      "secs": 0.44,
+      "detail": "",
+      "log": "logs/015_tests_test_segmentation_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_segmentation_cleanup::test_angle_bracket_hard_hinge_fillets_and_no_spurious_cylinder",
+      "status": "PASS",
+      "secs": 1.616,
+      "detail": "",
+      "log": "logs/015_tests_test_segmentation_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_cavities::test_nonrevolved_closed_cavities[cylinder-expected0]",
+      "status": "PASS",
+      "secs": 10.803,
+      "detail": "",
+      "log": "logs/003_tests_test_cavities.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_cavities::test_nonrevolved_closed_cavities[oblique_cylinder-expected1]",
+      "status": "PASS",
+      "secs": 14.99,
+      "detail": "",
+      "log": "logs/003_tests_test_cavities.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_cavities::test_nonrevolved_closed_cavities[sphere-expected2]",
+      "status": "PASS",
+      "secs": 5.599,
+      "detail": "",
+      "log": "logs/003_tests_test_cavities.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_cavities::test_nonrevolved_closed_cavities[cone-expected3]",
+      "status": "PASS",
+      "secs": 4.42,
+      "detail": "",
+      "log": "logs/003_tests_test_cavities.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_cavities::test_nonrevolved_closed_cavities[frustum-expected4]",
+      "status": "PASS",
+      "secs": 3.631,
+      "detail": "",
+      "log": "logs/003_tests_test_cavities.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_cavities::test_nonrevolved_closed_cavities[box-expected5]",
+      "status": "PASS",
+      "secs": 1.908,
+      "detail": "",
+      "log": "logs/003_tests_test_cavities.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_cavities::test_nonrevolved_closed_cavities[through_hole-expected6]",
+      "status": "PASS",
+      "secs": 9.897,
+      "detail": "",
+      "log": "logs/003_tests_test_cavities.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_cavities::test_nonrevolved_closed_cavities[multiple-expected7]",
+      "status": "PASS",
+      "secs": 10.256,
+      "detail": "",
+      "log": "logs/003_tests_test_cavities.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_analytic_relief::test_grooves_side_face_different_dimensions",
+      "status": "PASS",
+      "secs": 0.242,
+      "detail": "",
+      "log": "logs/002_tests_test_analytic_relief.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_analytic_relief::test_grooves_arbitrary_3d_rotation",
+      "status": "PASS",
+      "secs": 0.144,
+      "detail": "",
+      "log": "logs/002_tests_test_analytic_relief.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_analytic_relief::test_lengthwise_fillet_top_face_and_rotated",
+      "status": "PASS",
+      "secs": 0.244,
+      "detail": "",
+      "log": "logs/002_tests_test_analytic_relief.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_analytic_relief::test_negative_plain_box_with_hole",
+      "status": "PASS",
+      "secs": 0.168,
+      "detail": "",
+      "log": "logs/002_tests_test_analytic_relief.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_analytic_relief::test_toroidal_fillet_top_face_full_ring",
+      "status": "PASS",
+      "secs": 0.106,
+      "detail": "",
+      "log": "logs/002_tests_test_analytic_relief.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_analytic_relief::test_toroidal_fillet_side_face_and_3d_rotated",
+      "status": "PASS",
+      "secs": 0.132,
+      "detail": "",
+      "log": "logs/002_tests_test_analytic_relief.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_clean_loop_removes_needles_and_preserves_orientation[False]",
+      "status": "PASS",
+      "secs": 0.003,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_clean_loop_removes_needles_and_preserves_orientation[True]",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_clean_loop_keeps_real_narrow_notch",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_clean_loop_clean_rectangle_is_identity",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_clean_loop_merges_duplicates_and_collinear_points",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_clean_loop_is_conservative",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_strip_needles_alias_and_environment",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_boolean_cut_with_cleaned_needle_preserves_euler",
+      "status": "PASS",
+      "secs": 0.034,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_clean_loop_preserves_subdivided_edges_on_clean_contour",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_contour_cleanup::test_rejection_logs_are_deduplicated_per_reconstruction",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/005_tests_test_contour_cleanup.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filament_feeder_fixes::test_section_slabs_recovers_shifted_stepped_bracket_with_countersink",
+      "status": "PASS",
+      "secs": 0.327,
+      "detail": "",
+      "log": "logs/007_tests_test_filament_feeder_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filament_feeder_fixes::test_section_slabs_recovers_arched_bridge_extrusion",
+      "status": "PASS",
+      "secs": 1.314,
+      "detail": "",
+      "log": "logs/007_tests_test_filament_feeder_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filament_feeder_fixes::test_filament_feeder_bodies_pure_analytic_and_euler",
+      "status": "PASS",
+      "secs": 2.779,
+      "detail": "",
+      "log": "logs/007_tests_test_filament_feeder_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_golden_outputs::test_golden_ledger_complete",
+      "status": "SKIP",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/010_tests_test_golden_outputs.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_golden_outputs::test_golden_default_output_matches_ledger",
+      "status": "SKIP",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/010_tests_test_golden_outputs.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_unit_table_matches_convert_3mf",
+      "status": "PASS",
+      "secs": 0.003,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[mm-1.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[millimeter-1.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[millimetres-None]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[cm-10.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[centimeter-10.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[in-25.4]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[inch-25.4]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[ft-304.8]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[foot-304.8]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[m-1000.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[meter-1000.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[micron-0.001]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_to_mm_factor[um-0.001]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_case_insensitive_and_unknown",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_from_mm_factor_roundtrip",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_gui_unit_choices_cover_known_units",
+      "status": "PASS",
+      "secs": 0.009,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_default_is_mm",
+      "status": "PASS",
+      "secs": 3.352,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_empty_units_arg_means_default",
+      "status": "PASS",
+      "secs": 1.716,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_units_cm_scales_input_x10",
+      "status": "PASS",
+      "secs": 1.816,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_units_inch_scales_input_x25p4",
+      "status": "PASS",
+      "secs": 1.632,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_unknown_unit_is_usage",
+      "status": "PASS",
+      "secs": 0.026,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_out_units_cm_writes_cm_numbers",
+      "status": "PASS",
+      "secs": 2.696,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_out_units_inch_writes_inch_numbers",
+      "status": "PASS",
+      "secs": 1.594,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_out_units_unknown_is_usage",
+      "status": "PASS",
+      "secs": 0.024,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_units_flag_ignored_for_3mf",
+      "status": "PASS",
+      "secs": 117.912,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_units_flag_ignored_for_step",
+      "status": "PASS",
+      "secs": 1.375,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_units::test_units_roundtrip_cm_in_cancel",
+      "status": "PASS",
+      "secs": 1.745,
+      "detail": "",
+      "log": "logs/022_tests_test_units.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_input_name_variant_e2e[plain.stl]",
+      "status": "PASS",
+      "secs": 3.75,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_input_name_variant_e2e[my part.stl]",
+      "status": "PASS",
+      "secs": 1.658,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_input_name_variant_e2e[MY PART.STL]",
+      "status": "PASS",
+      "secs": 1.687,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_input_name_variant_e2e[PaRt.StL]",
+      "status": "PASS",
+      "secs": 1.692,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_input_name_variant_e2e[chair tray .stl]",
+      "status": "PASS",
+      "secs": 1.761,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_input_name_variant_e2e[Bob's tray & (v2) #1, x.stl]",
+      "status": "PASS",
+      "secs": 1.765,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_input_name_variant_e2e[cair\\xe1 \\u2014 \\u6905\\u5b50.stl]",
+      "status": "PASS",
+      "secs": 1.756,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_leading_dash_needs_separator",
+      "status": "PASS",
+      "secs": 1.769,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_bad_input_names_are_usage[]",
+      "status": "PASS",
+      "secs": 0.06,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_bad_input_names_are_usage[part.obj]",
+      "status": "PASS",
+      "secs": 0.059,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_bad_input_names_are_usage[no_extension]",
+      "status": "PASS",
+      "secs": 0.064,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_bad_input_names_are_usage[mesh.stl.bak]",
+      "status": "PASS",
+      "secs": 0.059,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_output_dir_missing_is_usage",
+      "status": "PASS",
+      "secs": 0.06,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_output_is_directory_is_usage",
+      "status": "PASS",
+      "secs": 0.059,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_filename_robustness::test_output_path_with_spaces",
+      "status": "PASS",
+      "secs": 1.672,
+      "detail": "",
+      "log": "logs/008_tests_test_filename_robustness.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_shoulder_pad::test_shoulder_pad_analytic_detectors_and_pure_analytic_solid",
+      "status": "PASS",
+      "secs": 4.587,
+      "detail": "",
+      "log": "logs/016_tests_test_shoulder_pad.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_shoulder_pad::test_detect_cap_fillet_spec_requires_four_outer_corners",
+      "status": "PASS",
+      "secs": 0.005,
+      "detail": "",
+      "log": "logs/016_tests_test_shoulder_pad.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_flag_is_documented",
+      "status": "PASS",
+      "secs": 0.026,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args0-off]",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args1-low]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args2-low]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args3-med]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args4-med]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args5-high]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args6-high]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args7-low]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args8-off]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_level_parsing[args9-off]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_does_not_consume_fillet_levels",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_unknown_level_is_usage_error",
+      "status": "PASS",
+      "secs": 0.034,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_normalize_skip_chamfers",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_default_keeps_box_chamfers",
+      "status": "PASS",
+      "secs": 1.909,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_fillets_alone_keeps_box_chamfers",
+      "status": "PASS",
+      "secs": 2.306,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_sharpens_chamfered_box[flags0]",
+      "status": "PASS",
+      "secs": 1.966,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_sharpens_chamfered_box[flags1]",
+      "status": "PASS",
+      "secs": 1.966,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_sharpens_chamfered_box[flags2]",
+      "status": "PASS",
+      "secs": 1.93,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_sharpens_chamfered_box[flags3]",
+      "status": "PASS",
+      "secs": 1.95,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_sharpens_chamfered_box[flags4]",
+      "status": "PASS",
+      "secs": 2.336,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_skip_chamfers_api",
+      "status": "PASS",
+      "secs": 0.547,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_direct_shapes_low_rules",
+      "status": "PASS",
+      "secs": 0.134,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_direct_shapes_kept",
+      "status": "PASS",
+      "secs": 0.044,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_chamfers::test_revolved_rim_chamfer_removed_but_not_countersink",
+      "status": "PASS",
+      "secs": 0.012,
+      "detail": "",
+      "log": "logs/017_tests_test_skip_chamfers.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_funnel_cake_hard_fixes::test_dedup_cones_preserves_distinct_coaxial_cones",
+      "status": "PASS",
+      "secs": 8.052,
+      "detail": "",
+      "log": "logs/009_tests_test_funnel_cake_hard_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_funnel_cake_hard_fixes::test_hinge_short_wide_full_cylinder_fallback",
+      "status": "PASS",
+      "secs": 9.856,
+      "detail": "",
+      "log": "logs/009_tests_test_funnel_cake_hard_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_funnel_cake_hard_fixes::test_revolved_failure_only_fallback_recovers_funnel_cake_hard",
+      "status": "PASS",
+      "secs": 23.325,
+      "detail": "",
+      "log": "logs/009_tests_test_funnel_cake_hard_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_funnel_cake_hard_fixes::test_hinge_recovers_transverse_y_hole_on_funnel_cake_hard",
+      "status": "PASS",
+      "secs": 11.588,
+      "detail": "",
+      "log": "logs/009_tests_test_funnel_cake_hard_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_funnel_cake_hard_fixes::test_cone_fit_recovers_full_countersink_on_funnel_cake_hard",
+      "status": "PASS",
+      "secs": 11.69,
+      "detail": "",
+      "log": "logs/009_tests_test_funnel_cake_hard_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_funnel_cake_hard_fixes::test_funnel_cake_hard_e2e_exit_zero",
+      "status": "PASS",
+      "secs": 39.346,
+      "detail": "",
+      "log": "logs/009_tests_test_funnel_cake_hard_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_funnel_cake_hard_fixes::test_synthetic_variable_rim_revolved_solid",
+      "status": "PASS",
+      "secs": 30.888,
+      "detail": "",
+      "log": "logs/009_tests_test_funnel_cake_hard_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_funnel_cake_hard_fixes::test_uniform_rim_revolved_solid_stays_unchanged",
+      "status": "PASS",
+      "secs": 0.327,
+      "detail": "",
+      "log": "logs/009_tests_test_funnel_cake_hard_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_funnel_cake_hard_fixes::test_funnel_cake_hard_variable_rim_sectors",
+      "status": "PASS",
+      "secs": 28.629,
+      "detail": "",
+      "log": "logs/009_tests_test_funnel_cake_hard_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_unit_normalization[millimeter-20.0-20.0]",
+      "status": "PASS",
+      "secs": 0.005,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_unit_normalization[inch-1.0-25.4]",
+      "status": "PASS",
+      "secs": 0.004,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_unit_normalization[centimeter-2.5-25.0]",
+      "status": "PASS",
+      "secs": 0.002,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_unit_normalization[micron-15000.0-15.0]",
+      "status": "PASS",
+      "secs": 0.002,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_unit_normalization[meter-0.03-30.0]",
+      "status": "PASS",
+      "secs": 0.002,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_mirrored_transform_fixes_winding",
+      "status": "PASS",
+      "secs": 0.002,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_nested_component_transforms_and_local_coords",
+      "status": "PASS",
+      "secs": 0.007,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_bambu_slicer_metadata_filtering_and_plates",
+      "status": "PASS",
+      "secs": 0.007,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_prusaslicer_metadata_filtering",
+      "status": "PASS",
+      "secs": 0.002,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_production_extension_external_submodel",
+      "status": "PASS",
+      "secs": 0.002,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_cli_export_and_manifest",
+      "status": "PASS",
+      "secs": 0.004,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_stl_io_predicates",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_stl_io_reads_3mf_fixtures[4_Squares]",
+      "status": "PASS",
+      "secs": 4.903,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_stl_io_reads_3mf_fixtures[FunnelCake]",
+      "status": "PASS",
+      "secs": 1.19,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_tris_from_3mf_rounds_to_float32_grid[4_Squares]",
+      "status": "PASS",
+      "secs": 0.27,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_tris_from_3mf_rounds_to_float32_grid[FunnelCake]",
+      "status": "PASS",
+      "secs": 0.053,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_hinge_circle_gate_sees_float32_noise_floor",
+      "status": "PASS",
+      "secs": 0.007,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_convert_3mf_export_roundtrip[4_Squares]",
+      "status": "PASS",
+      "secs": 0.179,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_convert_3mf_export_roundtrip[FunnelCake]",
+      "status": "PASS",
+      "secs": 0.059,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_empty_archive_error_contract",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_cli_missing_file_clean_error",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_cli_non_zip_clean_error",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_cli_corrupt_model_xml_clean_error",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_cli_batch_continues_past_bad_file",
+      "status": "PASS",
+      "secs": 0.004,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_output_name_no_double_extension[cube.stl]",
+      "status": "PASS",
+      "secs": 0.003,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_output_name_no_double_extension[CUBE.STL]",
+      "status": "PASS",
+      "secs": 0.003,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_3mf::test_single_part_name_matching_stem_collapses",
+      "status": "PASS",
+      "secs": 0.002,
+      "detail": "",
+      "log": "logs/001_tests_test_3mf.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_planar_polyhedra::test_tetris_stl_converts_to_planar_solid[tetris_L-20-24000.0-8]",
+      "status": "PASS",
+      "secs": 1.829,
+      "detail": "",
+      "log": "logs/013_tests_test_planar_polyhedra.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_planar_polyhedra::test_tetris_stl_converts_to_planar_solid[tetris_T-28-32000.0-10]",
+      "status": "PASS",
+      "secs": 2.008,
+      "detail": "",
+      "log": "logs/013_tests_test_planar_polyhedra.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_planar_polyhedra::test_rotated_tetris_with_mixed_winding",
+      "status": "PASS",
+      "secs": 0.023,
+      "detail": "",
+      "log": "logs/013_tests_test_planar_polyhedra.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_planar_polyhedra::test_planar_fallback_rejects_open_and_curved_meshes",
+      "status": "PASS",
+      "secs": 0.005,
+      "detail": "",
+      "log": "logs/013_tests_test_planar_polyhedra.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_planar_polyhedra::test_gui_declined_message_distinguishes_empty_3mf",
+      "status": "PASS",
+      "secs": 0.009,
+      "detail": "",
+      "log": "logs/013_tests_test_planar_polyhedra.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_additive_arc_reports_missing_flat_block",
+      "status": "PASS",
+      "secs": 0.169,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_default_arc_fallback_has_no_final_gap",
+      "status": "PASS",
+      "secs": 1.271,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_final_underfilled_output_reports_gap",
+      "status": "PASS",
+      "secs": 0.058,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_final_arc_gap_when_fallback_unavailable",
+      "status": "PASS",
+      "secs": 1.114,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_matching_small_errors_and_overfill[1000.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_matching_small_errors_and_overfill[999.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_matching_small_errors_and_overfill[980.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_matching_small_errors_and_overfill[1020.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_matching_small_errors_and_overfill[3210.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_matching_small_errors_and_overfill[nan]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_invalid_input_volume[0.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_invalid_input_volume[-1.0]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_invalid_input_volume[nan]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_quiet_for_invalid_input_volume[inf]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_normal_cube_is_quiet",
+      "status": "PASS",
+      "secs": 0.061,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_matching_and_overfilled_solids_are_quiet[20.0]",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_matching_and_overfilled_solids_are_quiet[30.0]",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_overfilled_pipeline_failure_is_quiet",
+      "status": "PASS",
+      "secs": 0.058,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_successful_cavity_recovery_suppresses_final_gap",
+      "status": "PASS",
+      "secs": 0.059,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_unfilled_volume::test_diagnostic_error_preserves_exit_code",
+      "status": "PASS",
+      "secs": 0.056,
+      "detail": "",
+      "log": "logs/021_tests_test_unfilled_volume.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_tent_frame_fixes::test_tubular_joint_recovers_synthetic_3way_corner_with_blind_bores",
+      "status": "PASS",
+      "secs": 0.265,
+      "detail": "",
+      "log": "logs/020_tests_test_tent_frame_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_tent_frame_fixes::test_tubular_joint_declines_single_axis_tube",
+      "status": "PASS",
+      "secs": 0.014,
+      "detail": "",
+      "log": "logs/020_tests_test_tent_frame_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_tent_frame_fixes::test_tent_frame_fixture_pure_analytic_exit_0",
+      "status": "PASS",
+      "secs": 54.817,
+      "detail": "",
+      "log": "logs/020_tests_test_tent_frame_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_part_holder_fixes::test_near_cap_inset_contour_recovery",
+      "status": "PASS",
+      "secs": 0.157,
+      "detail": "",
+      "log": "logs/011_tests_test_part_holder_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_part_holder_fixes::test_synthetic_multibay_and_interior_pocket",
+      "status": "PASS",
+      "secs": 1.053,
+      "detail": "",
+      "log": "logs/011_tests_test_part_holder_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_part_holder_fixes::test_drop_polygon_needles_removes_thin_spikes",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/011_tests_test_part_holder_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_part_holder_fixes::test_part_holder_detects_front_lip_v_notches",
+      "status": "PASS",
+      "secs": 7.914,
+      "detail": "",
+      "log": "logs/011_tests_test_part_holder_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_part_holder_fixes::test_part_holder_multibay_and_interior_pockets",
+      "status": "PASS",
+      "secs": 199.874,
+      "detail": "",
+      "log": "logs/011_tests_test_part_holder_fixes.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_inbox_stock_files_present",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_modules_import_cleanly",
+      "status": "PASS",
+      "secs": 0.004,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_solids_static_contract",
+      "status": "PASS",
+      "secs": 4.713,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_hinge_dir_hist_index_alignment",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_cli_scripts_run_cleanly_on_stock_files[planes.py-/tmp/opencode/cadrev_after_v4/inbox/Stock_with_A3.step]",
+      "status": "PASS",
+      "secs": 6.416,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_cli_scripts_run_cleanly_on_stock_files[planes.py-/tmp/opencode/cadrev_after_v4/inbox/Stock_with_A3_v2.step]",
+      "status": "PASS",
+      "secs": 6.038,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_cli_scripts_run_cleanly_on_stock_files[cylfit.py-/tmp/opencode/cadrev_after_v4/inbox/Stock_with_A3.step]",
+      "status": "PASS",
+      "secs": 12.427,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_cli_scripts_run_cleanly_on_stock_files[cylfit.py-/tmp/opencode/cadrev_after_v4/inbox/Stock_with_A3_v2.step]",
+      "status": "PASS",
+      "secs": 10.222,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_cli_scripts_run_cleanly_on_stock_files[hinge.py-/tmp/opencode/cadrev_after_v4/inbox/Stock_with_A3.step]",
+      "status": "PASS",
+      "secs": 12.497,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_cli_scripts_run_cleanly_on_stock_files[hinge.py-/tmp/opencode/cadrev_after_v4/inbox/Stock_with_A3_v2.step]",
+      "status": "PASS",
+      "secs": 12.04,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_cli_scripts_run_cleanly_on_stock_files[solids.py-/tmp/opencode/cadrev_after_v4/inbox/Stock_with_A3.step]",
+      "status": "PASS",
+      "secs": 5.359,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_cli_scripts_run_cleanly_on_stock_files[solids.py-/tmp/opencode/cadrev_after_v4/inbox/Stock_with_A3_v2.step]",
+      "status": "PASS",
+      "secs": 5.138,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_hinge_recovers_cylinders_on_stock_v2",
+      "status": "PASS",
+      "secs": 11.984,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_main_e2e_funnel_cake_tiered_revolve[stl-fixture]",
+      "status": "PASS",
+      "secs": 15.314,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_main_e2e_funnel_cake_tiered_revolve[3mf-fixture]",
+      "status": "PASS",
+      "secs": 14.615,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_pipeline::test_exported_steps_in_out_are_valid_brep",
+      "status": "SKIP",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/012_tests_test_pipeline.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_football_medium_end_to_end",
+      "status": "PASS",
+      "secs": 12.71,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_football_coarse_recovers_exact_analytic_and_honest_fidelity",
+      "status": "PASS",
+      "secs": 11.443,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_rotated_translated_prolate_spheroid",
+      "status": "PASS",
+      "secs": 18.801,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_oblate_spheroid_axis_aligned_and_rotated[center0-axis0]",
+      "status": "PASS",
+      "secs": 24.917,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_oblate_spheroid_axis_aligned_and_rotated[center1-axis1]",
+      "status": "PASS",
+      "secs": 19.726,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_aspect_ratio_variants[5.0-35.0]",
+      "status": "PASS",
+      "secs": 0.433,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_aspect_ratio_variants[12.0-18.0]",
+      "status": "PASS",
+      "secs": 0.518,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_negative_standard_fixtures_rejected[cube_20__medium.stl]",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_negative_standard_fixtures_rejected[cyl_R10_H30__medium.stl]",
+      "status": "PASS",
+      "secs": 0.019,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_negative_standard_fixtures_rejected[cone_R10_H25__medium.stl]",
+      "status": "PASS",
+      "secs": 0.041,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_negative_standard_fixtures_rejected[pill_R5_L20__medium.stl]",
+      "status": "PASS",
+      "secs": 0.077,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_negative_elongated_box_prism_and_triaxial_ellipsoid",
+      "status": "PASS",
+      "secs": 0.087,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_spheroid_recovery::test_spheroid_out_scale_units",
+      "status": "PASS",
+      "secs": 12.003,
+      "detail": "",
+      "log": "logs/019_tests_test_spheroid_recovery.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_flag_is_documented",
+      "status": "PASS",
+      "secs": 0.026,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_default_preserves_plate_fillets",
+      "status": "PASS",
+      "secs": 70.058,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_removes_plate_edge_fillets",
+      "status": "PASS",
+      "secs": 126.385,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_removes_cylinder_rim",
+      "status": "PASS",
+      "secs": 23.522,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_removes_funnel_cake_rim_fillets",
+      "status": "PASS",
+      "secs": 25.801,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_sharpens_filleted_box",
+      "status": "PASS",
+      "secs": 21.807,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_level_parsing[args0-off]",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_level_parsing[args1-low]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_level_parsing[args2-low]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_level_parsing[args3-med]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_level_parsing[args4-med]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_level_parsing[args5-high]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_level_parsing[args6-med]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_level_parsing[args7-off]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_level_parsing[args8-low]",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_unknown_level_is_usage_error",
+      "status": "PASS",
+      "secs": 0.022,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_skip_fillets_api_levels",
+      "status": "PASS",
+      "secs": 0.003,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_med_sharpens_contour_corner_rounds_low_keeps_them",
+      "status": "PASS",
+      "secs": 0.001,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_med_removes_mesh_axis_revolved_profile_arc",
+      "status": "PASS",
+      "secs": 28.515,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_high_sharpens_revolved_parallel_shoulder_and_line_to_arc",
+      "status": "PASS",
+      "secs": 0.002,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_high_sharpens_contour_parallel_shoulder_round",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_high_removes_revolved_shoulder_fillet_med_keeps_it",
+      "status": "PASS",
+      "secs": 25.67,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "pytest",
+      "name": "tests.test_skip_fillets::test_high_falls_back_to_med_when_rejected",
+      "status": "PASS",
+      "secs": 2.325,
+      "detail": "",
+      "log": "logs/018_tests_test_skip_fillets.py.log"
+    },
+    {
+      "stage": "core",
+      "name": "twobody_cyl__fine",
+      "status": "PASS",
+      "secs": 8.1,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "plate_holes__fine",
+      "status": "PASS",
+      "secs": 7.5,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "cone_R10_H25__fine",
+      "status": "PASS",
+      "secs": 20.8,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "filleted_box_all__medium",
+      "status": "PASS",
+      "secs": 8.1,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "football_b10_a30__medium",
+      "status": "PASS",
+      "secs": 12.7,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "filleted_cyl__medium",
+      "status": "PASS",
+      "secs": 10.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "pill_R5_L20__medium",
+      "status": "PASS",
+      "secs": 5.9,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "twobody_cyl__medium",
+      "status": "PASS",
+      "secs": 5.9,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "pill_R5_L20__fine",
+      "status": "PASS",
+      "secs": 39.5,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "filleted_box_all__fine",
+      "status": "PASS",
+      "secs": 43.9,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "filleted_box4__fine",
+      "status": "PASS",
+      "secs": 6.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "cyl_R10_H30__fine",
+      "status": "PASS",
+      "secs": 5.9,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "rotated_cyl__fine",
+      "status": "PASS",
+      "secs": 5.9,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "cone_R10_H25__medium",
+      "status": "PASS",
+      "secs": 0.6,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "filleted_box_all__coarse",
+      "status": "PASS",
+      "secs": 3.4,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "plate_holes__medium",
+      "status": "PASS",
+      "secs": 5.9,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "filleted_box4__medium",
+      "status": "PASS",
+      "secs": 4.0,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "twobody_cyl__coarse",
+      "status": "PASS",
+      "secs": 5.4,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "filleted_cyl__coarse",
+      "status": "PASS",
+      "secs": 1.1,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "cyl_R10_H30__medium",
+      "status": "PASS",
+      "secs": 3.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "rotated_cyl__medium",
+      "status": "PASS",
+      "secs": 3.4,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "pill_R5_L20__coarse",
+      "status": "PASS",
+      "secs": 0.6,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "football_b10_a30__coarse",
+      "status": "PASS",
+      "secs": 5.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "prism96_R5_H40__coarse",
+      "status": "PASS",
+      "secs": 2.4,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "prism96_R5_H40__fine",
+      "status": "PASS",
+      "secs": 2.4,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "cone_R10_H25__coarse",
+      "status": "PASS",
+      "secs": 0.9,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "prism96_R5_H40__medium",
+      "status": "PASS",
+      "secs": 2.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "filleted_cyl__fine",
+      "status": "PASS",
+      "secs": 56.7,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "plate_holes__coarse",
+      "status": "PASS",
+      "secs": 4.8,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "chamfered_box__coarse",
+      "status": "PASS",
+      "secs": 0.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "chamfered_box__fine",
+      "status": "PASS",
+      "secs": 0.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "chamfered_box__medium",
+      "status": "PASS",
+      "secs": 0.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "cyl_R10_H30__coarse",
+      "status": "PASS",
+      "secs": 0.8,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "tetris_T__coarse",
+      "status": "PASS",
+      "secs": 0.4,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "filleted_box4__coarse",
+      "status": "PASS",
+      "secs": 1.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "rotated_cyl__coarse",
+      "status": "PASS",
+      "secs": 1.0,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "tetris_T__fine",
+      "status": "PASS",
+      "secs": 0.4,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "tetris_L__coarse",
+      "status": "PASS",
+      "secs": 0.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "cube_20__coarse",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "cube_20__fine",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "cube_20__medium",
+      "status": "PASS",
+      "secs": 0.0,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "tetris_L__fine",
+      "status": "PASS",
+      "secs": 0.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "tetris_T__medium",
+      "status": "PASS",
+      "secs": 0.4,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "tetris_L__medium",
+      "status": "PASS",
+      "secs": 0.3,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "football_b10_a30__fine",
+      "status": "PASS",
+      "secs": 117.9,
+      "detail": "",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "user/Chair_Tray/chair_tray",
+      "status": "FAIL",
+      "secs": 0,
+      "detail": "fixture harness check failed",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "user/Filament_Feeder_Meshbody/filament_feeder_meshbody",
+      "status": "FAIL",
+      "secs": 0,
+      "detail": "fixture harness check failed",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "user/Part_Holder/part_holder",
+      "status": "FAIL",
+      "secs": 0,
+      "detail": "fixture harness check failed",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "core",
+      "name": "user/Tent_Frame_2-375_Cuts/tent_frame_2-375_cuts",
+      "status": "FAIL",
+      "secs": 0,
+      "detail": "fixture harness check failed",
+      "log": "logs/023_test_fixtures_full.log"
+    },
+    {
+      "stage": "real",
+      "name": "3mf/4_Squares_Medium_Difficulty.3mf",
+      "status": "PASS",
+      "secs": 48.738,
+      "detail": "volume +0.0182%; max dev 0.0325 mm",
+      "log": "logs/065_3mf_4_Squares_Medium_Difficulty.3mf.log",
+      "input": "fixtures/3mf/4_Squares_Medium_Difficulty.3mf",
+      "exit": 0,
+      "gt": 708317.6127,
+      "volume": 708446.7078,
+      "rel_err_pct": 0.018225595084079234,
+      "max_dev": 0.0325,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Tent_Frame_2-375_Cuts.stl",
+      "status": "PASS",
+      "secs": 56.102,
+      "detail": "volume -0.1528%; max dev 1.7654 mm",
+      "log": "logs/072_stl_Tent_Frame_2-375_Cuts.stl.log",
+      "input": "fixtures/stl/Tent_Frame_2-375_Cuts.stl",
+      "exit": 0,
+      "gt": 1874000.0,
+      "volume": 1871137.4214,
+      "rel_err_pct": -0.1527523265741671,
+      "max_dev": 1.7654,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Chair Tray.stl",
+      "status": "PASS",
+      "secs": 58.718,
+      "detail": "volume -0.4429%; max dev 1.2338 mm",
+      "log": "logs/069_stl_Chair_Tray.stl.log",
+      "input": "fixtures/stl/Chair Tray.stl",
+      "exit": 0,
+      "gt": 763200.0,
+      "volume": 759819.9807,
+      "rel_err_pct": -0.44287464622642075,
+      "max_dev": 1.2338,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Filament_Feeder_Meshbody.stl",
+      "status": "XFAIL",
+      "secs": 61.777,
+      "detail": "fidelity gate rejected; volume +0.0559%; max dev 2.8100 mm",
+      "log": "logs/071_stl_Filament_Feeder_Meshbody.stl.log",
+      "input": "fixtures/stl/Filament_Feeder_Meshbody.stl",
+      "exit": 4,
+      "gt": 86650.0,
+      "volume": 86698.4127,
+      "rel_err_pct": 0.055871552221581966,
+      "max_dev": 2.81,
+      "registry_status": "stabilizing"
+    },
+    {
+      "stage": "plates",
+      "name": "plate_mixed_fillets__fine",
+      "status": "PASS",
+      "secs": 9.187,
+      "detail": "volume -0.0000%; max dev 0.0120 mm",
+      "log": "logs/024_plate_mixed_fillets__fine.log",
+      "input": "fixtures/synthetic_plates/plate_mixed_fillets__fine.stl",
+      "exit": 0,
+      "gt": 82086.5840131754,
+      "volume": 82086.5839,
+      "rel_err_pct": -1.3787319507757138e-07,
+      "max_dev": 0.012,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "plates",
+      "name": "plate_mixed_holes__fine",
+      "status": "PASS",
+      "secs": 5.527,
+      "detail": "volume +0.0000%; max dev 0.0100 mm",
+      "log": "logs/026_plate_mixed_holes__fine.log",
+      "input": "fixtures/synthetic_plates/plate_mixed_holes__fine.stl",
+      "exit": 0,
+      "gt": 78730.34259602589,
+      "volume": 78730.3676,
+      "rel_err_pct": 3.17590058460362e-05,
+      "max_dev": 0.01,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "plates",
+      "name": "plate_stepped_notched__fine",
+      "status": "PASS",
+      "secs": 9.087,
+      "detail": "volume -0.0000%; max dev 0.0062 mm",
+      "log": "logs/025_plate_stepped_notched__fine.log",
+      "input": "fixtures/synthetic_plates/plate_stepped_notched__fine.stl",
+      "exit": 0,
+      "gt": 54711.947012028184,
+      "volume": 54711.947,
+      "rel_err_pct": -2.1984565534881184e-08,
+      "max_dev": 0.0062,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "plates",
+      "name": "plate_blind_cone__fine",
+      "status": "PASS",
+      "secs": 11.841,
+      "detail": "volume -0.0000%; max dev 0.0109 mm",
+      "log": "logs/027_plate_blind_cone__fine.log",
+      "input": "fixtures/synthetic_plates/plate_blind_cone__fine.stl",
+      "exit": 0,
+      "gt": 81587.25684204303,
+      "volume": 81587.2568,
+      "rel_err_pct": -5.153136814161332e-08,
+      "max_dev": 0.0109,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "Stock_A3_Simple.step",
+      "status": "XFAIL",
+      "secs": 28.543,
+      "detail": "fidelity gate rejected; max dev 25.8787 mm",
+      "log": "logs/074_Stock_A3_Simple.step.log",
+      "input": "fixtures/Stock_A3_Simple.step",
+      "exit": 4,
+      "gt": null,
+      "volume": 6418.6132,
+      "rel_err_pct": null,
+      "max_dev": 25.8787,
+      "registry_status": "stabilizing"
+    },
+    {
+      "stage": "plates",
+      "name": "plate_pocket_step__fine",
+      "status": "PASS",
+      "secs": 8.734,
+      "detail": "volume -0.0000%; max dev 0.0049 mm",
+      "log": "logs/031_plate_pocket_step__fine.log",
+      "input": "fixtures/synthetic_plates/plate_pocket_step__fine.stl",
+      "exit": 0,
+      "gt": 68393.62842102151,
+      "volume": 68393.6284,
+      "rel_err_pct": -3.0736061310558576e-08,
+      "max_dev": 0.0049,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "plates",
+      "name": "plate_slot_hole__fine",
+      "status": "PASS",
+      "secs": 10.088,
+      "detail": "volume -0.0000%; max dev 0.0072 mm",
+      "log": "logs/030_plate_slot_hole__fine.log",
+      "input": "fixtures/synthetic_plates/plate_slot_hole__fine.stl",
+      "exit": 0,
+      "gt": 60700.973656735856,
+      "volume": 60700.9736,
+      "rel_err_pct": -9.346778966057275e-08,
+      "max_dev": 0.0072,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_solid__medium",
+      "status": "PASS",
+      "secs": 6.782,
+      "detail": "volume +0.0000%; max dev 0.0180 mm",
+      "log": "logs/032_tiered_solid__medium.log",
+      "input": "fixtures/synthetic_revolved/tiered_solid__medium.stl",
+      "exit": 0,
+      "gt": 31640.179564093873,
+      "volume": 31640.1799,
+      "rel_err_pct": 1.0616441853153326e-06,
+      "max_dev": 0.018,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_through_bore__medium",
+      "status": "PASS",
+      "secs": 7.182,
+      "detail": "volume +0.0000%; max dev 0.0180 mm",
+      "log": "logs/033_tiered_through_bore__medium.log",
+      "input": "fixtures/synthetic_revolved/tiered_through_bore__medium.stl",
+      "exit": 0,
+      "gt": 29048.36562488229,
+      "volume": 29048.3659,
+      "rel_err_pct": 9.471021967463305e-07,
+      "max_dev": 0.018,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "plates",
+      "name": "plate_mitered_rounds__fine",
+      "status": "PASS",
+      "secs": 27.285,
+      "detail": "volume +0.0009%; max dev 0.0166 mm",
+      "log": "logs/028_plate_mitered_rounds__fine.log",
+      "input": "fixtures/synthetic_plates/plate_mitered_rounds__fine.stl",
+      "exit": 0,
+      "gt": 96339.49745463798,
+      "volume": 96340.3466,
+      "rel_err_pct": 0.0008814093746155434,
+      "max_dev": 0.0166,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_blind_bore__medium",
+      "status": "PASS",
+      "secs": 6.629,
+      "detail": "volume +0.0000%; max dev 0.0180 mm",
+      "log": "logs/034_tiered_blind_bore__medium.log",
+      "input": "fixtures/synthetic_revolved/tiered_blind_bore__medium.stl",
+      "exit": 0,
+      "gt": 29833.763788279746,
+      "volume": 29833.7641,
+      "rel_err_pct": 1.044857284235388e-06,
+      "max_dev": 0.018,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_through_bore__medium",
+      "status": "PASS",
+      "secs": 6.882,
+      "detail": "volume +0.0000%; max dev 0.0169 mm",
+      "log": "logs/036_cylinder_through_bore__medium.log",
+      "input": "fixtures/synthetic_revolved/cylinder_through_bore__medium.stl",
+      "exit": 0,
+      "gt": 28815.887768516644,
+      "volume": 28815.8881,
+      "rel_err_pct": 1.150349273834923e-06,
+      "max_dev": 0.0169,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_stepped_bore__medium",
+      "status": "PASS",
+      "secs": 7.23,
+      "detail": "volume +0.0000%; max dev 0.0180 mm",
+      "log": "logs/035_tiered_stepped_bore__medium.log",
+      "input": "fixtures/synthetic_revolved/tiered_stepped_bore__medium.stl",
+      "exit": 0,
+      "gt": 28775.047064019986,
+      "volume": 28775.0474,
+      "rel_err_pct": 1.1676089118728519e-06,
+      "max_dev": 0.018,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_solid_rotated__medium",
+      "status": "PASS",
+      "secs": 6.832,
+      "detail": "volume +0.0000%; max dev 0.0180 mm",
+      "log": "logs/037_tiered_solid_rotated__medium.log",
+      "input": "fixtures/synthetic_revolved/tiered_solid_rotated__medium.stl",
+      "exit": 0,
+      "gt": 31640.179564093873,
+      "volume": 31640.1803,
+      "rel_err_pct": 2.325859516327604e-06,
+      "max_dev": 0.018,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_through_bore_rotated__medium",
+      "status": "PASS",
+      "secs": 7.482,
+      "detail": "volume +0.0000%; max dev 0.0180 mm",
+      "log": "logs/038_tiered_through_bore_rotated__medium.log",
+      "input": "fixtures/synthetic_revolved/tiered_through_bore_rotated__medium.stl",
+      "exit": 0,
+      "gt": 29048.36562488229,
+      "volume": 29048.3657,
+      "rel_err_pct": 2.585952948219884e-07,
+      "max_dev": 0.018,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "cone_torus__medium",
+      "status": "PASS",
+      "secs": 8.737,
+      "detail": "volume +0.0000%; max dev 0.0335 mm",
+      "log": "logs/039_cone_torus__medium.log",
+      "input": "fixtures/synthetic_revolved/cone_torus__medium.stl",
+      "exit": 0,
+      "gt": 17995.00057556129,
+      "volume": 17995.0006,
+      "rel_err_pct": 1.3580832214263068e-07,
+      "max_dev": 0.0335,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "hemisphere__medium",
+      "status": "PASS",
+      "secs": 2.671,
+      "detail": "volume +0.0000%; max dev 0.0267 mm",
+      "log": "logs/041_hemisphere__medium.log",
+      "input": "fixtures/synthetic_revolved/hemisphere__medium.stl",
+      "exit": 0,
+      "gt": 3619.114736935442,
+      "volume": 3619.1148,
+      "rel_err_pct": 1.7425409883785433e-06,
+      "max_dev": 0.0267,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "spherical_cap__medium",
+      "status": "PASS",
+      "secs": 2.57,
+      "detail": "volume -0.0000%; max dev 0.0249 mm",
+      "log": "logs/042_spherical_cap__medium.log",
+      "input": "fixtures/synthetic_revolved/spherical_cap__medium.stl",
+      "exit": 0,
+      "gt": 904.7786842338596,
+      "volume": 904.7786,
+      "rel_err_pct": -9.309885511929687e-06,
+      "max_dev": 0.0249,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "cone_torus_rotated__medium",
+      "status": "PASS",
+      "secs": 8.987,
+      "detail": "volume -0.0000%; max dev 0.0335 mm",
+      "log": "logs/040_cone_torus_rotated__medium.log",
+      "input": "fixtures/synthetic_revolved/cone_torus_rotated__medium.stl",
+      "exit": 0,
+      "gt": 17995.00057556129,
+      "volume": 17994.9997,
+      "rel_err_pct": -4.8655807876428696e-06,
+      "max_dev": 0.0335,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "hollow_sphere__medium",
+      "status": "PASS",
+      "secs": 5.327,
+      "detail": "volume -0.0007%; max dev 0.0527 mm",
+      "log": "logs/043_hollow_sphere__medium.log",
+      "input": "fixtures/synthetic_revolved/hollow_sphere__medium.stl",
+      "exit": 0,
+      "gt": 5801.4744336291515,
+      "volume": 5801.4348,
+      "rel_err_pct": -0.0006831647644902934,
+      "max_dev": 0.0527,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_cylindrical_cavity__medium",
+      "status": "PASS",
+      "secs": 6.381,
+      "detail": "volume +0.0000%; max dev 0.0104 mm",
+      "log": "logs/044_cylinder_cylindrical_cavity__medium.log",
+      "input": "fixtures/synthetic_revolved/cylinder_cylindrical_cavity__medium.stl",
+      "exit": 0,
+      "gt": 20106.192982974673,
+      "volume": 20106.193,
+      "rel_err_pct": 8.467702514355527e-08,
+      "max_dev": 0.0104,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_dome__medium",
+      "status": "PASS",
+      "secs": 2.621,
+      "detail": "volume +0.0000%; max dev 0.0273 mm",
+      "log": "logs/047_cylinder_dome__medium.log",
+      "input": "fixtures/synthetic_revolved/cylinder_dome__medium.stl",
+      "exit": 0,
+      "gt": 12666.901579274054,
+      "volume": 12666.9017,
+      "rel_err_pct": 9.530819023816242e-07,
+      "max_dev": 0.0273,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "Stock_with_A3_v2.step",
+      "status": "XFAIL",
+      "secs": 124.594,
+      "detail": "fidelity gate rejected; max dev 46.6964 mm",
+      "log": "logs/076_Stock_with_A3_v2.step.log",
+      "input": "fixtures/Stock_with_A3_v2.step",
+      "exit": 4,
+      "gt": null,
+      "volume": 11870.3542,
+      "rel_err_pct": null,
+      "max_dev": 46.6964,
+      "registry_status": "stabilizing"
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_dome_rotated__medium",
+      "status": "PASS",
+      "secs": 3.423,
+      "detail": "volume -0.0000%; max dev 0.0277 mm",
+      "log": "logs/048_cylinder_dome_rotated__medium.log",
+      "input": "fixtures/synthetic_revolved/cylinder_dome_rotated__medium.stl",
+      "exit": 0,
+      "gt": 12666.901579274054,
+      "volume": 12666.9013,
+      "rel_err_pct": -2.2047542764640214e-06,
+      "max_dev": 0.0277,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "nested_cone_torus_ring__medium",
+      "status": "PASS",
+      "secs": 9.694,
+      "detail": "volume -0.0000%; max dev 0.0838 mm",
+      "log": "logs/046_nested_cone_torus_ring__medium.log",
+      "input": "fixtures/synthetic_revolved/nested_cone_torus_ring__medium.stl",
+      "exit": 0,
+      "gt": 52125.26316416082,
+      "volume": 52125.2631,
+      "rel_err_pct": -1.230896813460621e-07,
+      "max_dev": 0.0838,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "stepped_dome_rotated__medium",
+      "status": "PASS",
+      "secs": 5.68,
+      "detail": "volume -0.0000%; max dev 0.0277 mm",
+      "log": "logs/050_stepped_dome_rotated__medium.log",
+      "input": "fixtures/synthetic_revolved/stepped_dome_rotated__medium.stl",
+      "exit": 0,
+      "gt": 13483.715669207399,
+      "volume": 13483.7153,
+      "rel_err_pct": -2.738172532111327e-06,
+      "max_dev": 0.0277,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "capsule_rotated__medium",
+      "status": "PASS",
+      "secs": 6.532,
+      "detail": "volume -0.0020%; max dev 0.0284 mm",
+      "log": "logs/049_capsule_rotated__medium.log",
+      "input": "fixtures/synthetic_revolved/capsule_rotated__medium.stl",
+      "exit": 0,
+      "gt": 16286.016316209498,
+      "volume": 16285.6935,
+      "rel_err_pct": -0.0019821680344077903,
+      "max_dev": 0.0284,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_spherical_zone__medium",
+      "status": "PASS",
+      "secs": 5.328,
+      "detail": "volume -0.0000%; max dev 0.0240 mm",
+      "log": "logs/051_cylinder_spherical_zone__medium.log",
+      "input": "fixtures/synthetic_revolved/cylinder_spherical_zone__medium.stl",
+      "exit": 0,
+      "gt": 11479.387201192309,
+      "volume": 11479.3869,
+      "rel_err_pct": -2.6237664413069333e-06,
+      "max_dev": 0.024,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "cone_spherical_cap_rotated__medium",
+      "status": "PASS",
+      "secs": 5.528,
+      "detail": "volume -0.0003%; max dev 0.0403 mm",
+      "log": "logs/052_cone_spherical_cap_rotated__medium.log",
+      "input": "fixtures/synthetic_revolved/cone_spherical_cap_rotated__medium.stl",
+      "exit": 0,
+      "gt": 15568.894192945534,
+      "volume": 15568.841,
+      "rel_err_pct": -0.00034166168049263294,
+      "max_dev": 0.0403,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "plates",
+      "name": "plate_varied_fillets__fine",
+      "status": "PASS",
+      "secs": 68.944,
+      "detail": "volume +0.0000%; max dev 0.0227 mm",
+      "log": "logs/029_plate_varied_fillets__fine.log",
+      "input": "fixtures/synthetic_plates/plate_varied_fillets__fine.stl",
+      "exit": 0,
+      "gt": 90338.9365740117,
+      "volume": 90338.9366,
+      "rel_err_pct": 2.8767545308527586e-08,
+      "max_dev": 0.0227,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "torus_fillet_spherical_dome_rotated__medium",
+      "status": "PASS",
+      "secs": 8.085,
+      "detail": "volume +0.0000%; max dev 0.0275 mm",
+      "log": "logs/053_torus_fillet_spherical_dome_rotated__medium.log",
+      "input": "fixtures/synthetic_revolved/torus_fillet_spherical_dome_rotated__medium.stl",
+      "exit": 0,
+      "gt": 14857.750086662736,
+      "volume": 14857.7503,
+      "rel_err_pct": 1.4358652042634949e-06,
+      "max_dev": 0.0275,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "cylinder_dome_through_bore_rotated__medium",
+      "status": "PASS",
+      "secs": 8.335,
+      "detail": "volume -0.0000%; max dev 0.0267 mm",
+      "log": "logs/054_cylinder_dome_through_bore_rotated__medium.log",
+      "input": "fixtures/synthetic_revolved/cylinder_dome_through_bore_rotated__medium.stl",
+      "exit": 0,
+      "gt": 11767.48089223107,
+      "volume": 11767.4807,
+      "rel_err_pct": -1.6335787679423338e-06,
+      "max_dev": 0.0267,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/5-10_arc_with_flats_extruded_low_detail.stl",
+      "status": "PASS",
+      "secs": 2.771,
+      "detail": "max dev 0.0157 mm",
+      "log": "logs/066_stl_5-10_arc_with_flats_extruded_low_detail.stl.log",
+      "input": "fixtures/stl/5-10_arc_with_flats_extruded_low_detail.stl",
+      "exit": 0,
+      "gt": null,
+      "volume": 2463.4954,
+      "rel_err_pct": null,
+      "max_dev": 0.0157,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "revolved",
+      "name": "tiered_spherical_cavity__medium",
+      "status": "PASS",
+      "secs": 27.837,
+      "detail": "volume +0.0000%; max dev 0.0308 mm",
+      "log": "logs/045_tiered_spherical_cavity__medium.log",
+      "input": "fixtures/synthetic_revolved/tiered_spherical_cavity__medium.stl",
+      "exit": 0,
+      "gt": 15335.160939722979,
+      "volume": 15335.1612,
+      "rel_err_pct": 1.6972565394199935e-06,
+      "max_dev": 0.0308,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/5-10_arc_with_flats_extruded_medium_detail.stl",
+      "status": "PASS",
+      "secs": 2.871,
+      "detail": "max dev 0.0107 mm",
+      "log": "logs/067_stl_5-10_arc_with_flats_extruded_medium_detail.stl.log",
+      "input": "fixtures/stl/5-10_arc_with_flats_extruded_medium_detail.stl",
+      "exit": 0,
+      "gt": null,
+      "volume": 2463.4954,
+      "rel_err_pct": null,
+      "max_dev": 0.0107,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/5-10_arc_with_flats_extruded_fine_detail.stl",
+      "status": "PASS",
+      "secs": 3.522,
+      "detail": "max dev 0.0052 mm",
+      "log": "logs/068_stl_5-10_arc_with_flats_extruded_fine_detail.stl.log",
+      "input": "fixtures/stl/5-10_arc_with_flats_extruded_fine_detail.stl",
+      "exit": 0,
+      "gt": null,
+      "volume": 2463.2148,
+      "rel_err_pct": null,
+      "max_dev": 0.0052,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "3mf/Funnel_Cake_Medium_Difficulty.3mf",
+      "status": "PASS",
+      "secs": 12.046,
+      "detail": "volume +0.0242%; max dev 0.0200 mm",
+      "log": "logs/064_3mf_Funnel_Cake_Medium_Difficulty.3mf.log",
+      "input": "fixtures/3mf/Funnel_Cake_Medium_Difficulty.3mf",
+      "exit": 0,
+      "gt": 364656.4332,
+      "volume": 364744.6046,
+      "rel_err_pct": 0.024179307417191067,
+      "max_dev": 0.02,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Medium_Difficulty.stl",
+      "status": "PASS",
+      "secs": 14.903,
+      "detail": "volume +0.0015%; max dev 0.0200 mm",
+      "log": "logs/062_stl_Funnel_Cake_Medium_Difficulty.stl.log",
+      "input": "fixtures/stl/Funnel_Cake_Medium_Difficulty.stl",
+      "exit": 0,
+      "gt": 364400.0,
+      "volume": 364405.312,
+      "rel_err_pct": 0.0014577387486213642,
+      "max_dev": 0.02,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Stock.stl",
+      "status": "XFAIL",
+      "secs": 8.037,
+      "detail": "declined",
+      "log": "logs/073_stl_Stock.stl.log",
+      "input": "fixtures/stl/Stock.stl",
+      "exit": 2,
+      "gt": null,
+      "volume": null,
+      "rel_err_pct": null,
+      "max_dev": null,
+      "registry_status": "stabilizing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Easy_Difficulty.stl",
+      "status": "PASS",
+      "secs": 8.892,
+      "detail": "volume -0.0014%; max dev 0.0171 mm",
+      "log": "logs/061_stl_Funnel_Cake_Easy_Difficulty.stl.log",
+      "input": "fixtures/stl/Funnel_Cake_Easy_Difficulty.stl",
+      "exit": 0,
+      "gt": 364000.0,
+      "volume": 363994.9495,
+      "rel_err_pct": -0.0013875000000033262,
+      "max_dev": 0.0171,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Very_Easy_Difficulty.stl",
+      "status": "PASS",
+      "secs": 8.386,
+      "detail": "volume -0.0108%; max dev 0.0171 mm",
+      "log": "logs/060_stl_Funnel_Cake_Very_Easy_Difficulty.stl.log",
+      "input": "fixtures/stl/Funnel_Cake_Very_Easy_Difficulty.stl",
+      "exit": 0,
+      "gt": 365500.0,
+      "volume": 365460.6499,
+      "rel_err_pct": -0.01076610123118508,
+      "max_dev": 0.0171,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Angle_Bracket_Fillet_Hard.stl",
+      "status": "PASS",
+      "secs": 12.649,
+      "detail": "volume +0.0130%; max dev 0.0182 mm",
+      "log": "logs/058_stl_Angle_Bracket_Fillet_Hard.stl.log",
+      "input": "fixtures/stl/Angle_Bracket_Fillet_Hard.stl",
+      "exit": 0,
+      "gt": 111300.0,
+      "volume": 111314.4532,
+      "rel_err_pct": 0.012985804132977145,
+      "max_dev": 0.0182,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Hard_Difficulty.stl",
+      "status": "PASS",
+      "secs": 29.139,
+      "detail": "volume +0.0031%; max dev 0.3759 mm",
+      "log": "logs/063_stl_Funnel_Cake_Hard_Difficulty.stl.log",
+      "input": "fixtures/stl/Funnel_Cake_Hard_Difficulty.stl",
+      "exit": 0,
+      "gt": 360200.0,
+      "volume": 360211.1723,
+      "rel_err_pct": 0.00310169350360259,
+      "max_dev": 0.3759,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Shoulder_Pad.stl",
+      "status": "XPASS",
+      "secs": 20.675,
+      "detail": "max dev 0.3880 mm; now passes; consider promoting to passing",
+      "log": "logs/077_stl_Shoulder_Pad.stl.log",
+      "input": "fixtures/stl/Shoulder_Pad.stl",
+      "exit": 0,
+      "gt": null,
+      "volume": 27347.8606,
+      "rel_err_pct": null,
+      "max_dev": 0.388,
+      "registry_status": "stabilizing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Angle_Bracket_Fillet_Easy.stl",
+      "status": "PASS",
+      "secs": 4.377,
+      "detail": "volume +0.0257%; max dev 0.0120 mm",
+      "log": "logs/056_stl_Angle_Bracket_Fillet_Easy.stl.log",
+      "input": "fixtures/stl/Angle_Bracket_Fillet_Easy.stl",
+      "exit": 0,
+      "gt": 109000.0,
+      "volume": 109028.0515,
+      "rel_err_pct": 0.02573532110091871,
+      "max_dev": 0.012,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Angle_Bracket_Fillet_Medium.stl",
+      "status": "PASS",
+      "secs": 6.079,
+      "detail": "volume -0.0125%; max dev 0.0120 mm",
+      "log": "logs/057_stl_Angle_Bracket_Fillet_Medium.stl.log",
+      "input": "fixtures/stl/Angle_Bracket_Fillet_Medium.stl",
+      "exit": 0,
+      "gt": 110200.0,
+      "volume": 110186.2369,
+      "rel_err_pct": -0.012489201451902437,
+      "max_dev": 0.012,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Funnel_Cake_Easiest_Difficulty.stl",
+      "status": "PASS",
+      "secs": 8.685,
+      "detail": "volume -0.0018%; max dev 0.0171 mm",
+      "log": "logs/059_stl_Funnel_Cake_Easiest_Difficulty.stl.log",
+      "input": "fixtures/stl/Funnel_Cake_Easiest_Difficulty.stl",
+      "exit": 0,
+      "gt": 366200.0,
+      "volume": 366193.5253,
+      "rel_err_pct": -0.0017680775532552362,
+      "max_dev": 0.0171,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Angle_Bracket_Fillet_Very_Easy.stl",
+      "status": "PASS",
+      "secs": 2.872,
+      "detail": "volume -0.0028%; max dev 0.0120 mm",
+      "log": "logs/055_stl_Angle_Bracket_Fillet_Very_Easy.stl.log",
+      "input": "fixtures/stl/Angle_Bracket_Fillet_Very_Easy.stl",
+      "exit": 0,
+      "gt": 107900.0,
+      "volume": 107897.0106,
+      "rel_err_pct": -0.0027705282669192254,
+      "max_dev": 0.012,
+      "registry_status": "passing"
+    },
+    {
+      "stage": "real",
+      "name": "Stock_A3_Very_Simple.step",
+      "status": "XFAIL",
+      "secs": 5.127,
+      "detail": "declined",
+      "log": "logs/075_Stock_A3_Very_Simple.step.log",
+      "input": "fixtures/Stock_A3_Very_Simple.step",
+      "exit": 2,
+      "gt": null,
+      "volume": null,
+      "rel_err_pct": null,
+      "max_dev": null,
+      "registry_status": "stabilizing"
+    },
+    {
+      "stage": "real",
+      "name": "stl/Part_Holder.stl",
+      "status": "PASS",
+      "secs": 244.295,
+      "detail": "volume -0.2392%; max dev 0.9556 mm",
+      "log": "logs/070_stl_Part_Holder.stl.log",
+      "input": "fixtures/stl/Part_Holder.stl",
+      "exit": 0,
+      "gt": 296200.0,
+      "volume": 295491.5275,
+      "rel_err_pct": -0.2391872045914836,
+      "max_dev": 0.9556,
+      "registry_status": "passing"
+    }
+  ]
+}

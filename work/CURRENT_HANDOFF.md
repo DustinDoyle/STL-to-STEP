@@ -129,10 +129,12 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > **GREEN 2/2** (436 s — his regenerated exit-0 Shoulder_Pad ledger
 > reproduces on the v4 pipeline); full pytest **GREEN 277 passed /
 > 2 skipped / 0 failed** (1270 s; = 275@`e1d2411` + v4's new toroidal
-> band tests). Extended before/after capture
-> (after=`6729f61`, same 63-fixture method) running in
-> `/tmp/opencode/cadrev_after_v4` → `work/comparison_20261229/logs_v4/`
-> (the committed snapshot records the requested window up to `2d7dd49`).
+> band tests). Extended before/after capture (after=`6729f61`, same
+> 63-fixture method) **DONE** → `work/comparison_20261229/logs_v4/` +
+> `per_part_comparison_v4.md`: 62/63 identical, Shoulder_Pad **exit
+> 4→0** (vol 27,347.860614 mm³, dev 0.3880 mm, tier XFAIL→XPASS —
+> registry promotion is Dustin's call), +2 toroidal tests PASS / 0
+> flips, live capture == his committed v4 ledger 63/63.
 >
 > Successor session (2026-12-29, night, cont. 2): **exit-4 fidelity
 > diagnostics Layers 1+2 landed** (Dustin: "make exit code 4 in the gui

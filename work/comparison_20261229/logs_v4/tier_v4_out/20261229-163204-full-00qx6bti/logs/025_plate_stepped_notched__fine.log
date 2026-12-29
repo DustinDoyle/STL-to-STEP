@@ -1,0 +1,74 @@
+main: min_fam=20 (auto: 5084 tris)
+faces=5084  unique vertices=2540  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 5084}
+adjacent face pairs: 7626
+hinges with dihedral > 0.05 deg: 3810
+dihedral percentiles (1,5,25,50,75,95,99): [0.568, 0.57, 0.574, 90.0, 90.0, 90.0, 90.0]
+unique hinge directions (pre-merge): 654   top support: [1270, 16, 12, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+unique hinge directions (post-merge 0.5 deg): 297   top support: [1270, 28, 20, 12, 12, 12, 12, 12, 12, 12, 12, 12]
+  dir=(+0.0000,+0.0000,+1.0000)  hinges=1270
+  dir=(+1.0000,+0.0000,+0.0000)  hinges=28
+  dir=(-0.0000,+1.0000,+0.0000)  hinges=20
+  dir=(+0.8670,-0.4990,+0.0000)  hinges=12
+  dir=(+0.8540,+0.5200,-0.0000)  hinges=12
+  dir=(+0.8570,-0.5160,+0.0000)  hinges=12
+  dir=(+0.8410,-0.5410,+0.0000)  hinges=12
+  dir=(+0.8270,+0.5620,-0.0000)  hinges=12
+  dir=(+0.8300,-0.5580,-0.0000)  hinges=12
+  dir=(+0.9100,+0.4140,-0.0000)  hinges=12
+  dir=(+0.9020,-0.4320,+0.0000)  hinges=12
+  dir=(+0.9020,+0.4320,+0.0000)  hinges=12
+  axis=(+0.0000,+0.0000,+1.0000)  band faces=2540  comps>=40 faces: 2
+     patch faces=  1258 verts=  1258  R=    5.0000  resid=6.942e-07  r-range=[5.000,5.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=6.577e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+1.0000,+0.0000,+0.0000)  band faces=2556  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    5.0000  resid=6.942e-07  r-range=[5.000,5.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=6.577e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(-0.0000,+1.0000,+0.0000)  band faces=2560  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    5.0000  resid=6.942e-07  r-range=[5.000,5.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=6.577e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+
+patch circle fits with rel-resid < 0.0001: 2 / 2
+distinct fitted radii: [4.0, 5.0]
+wrote 2 patches -> /tmp/cadrev_main_hc9h13oz/hinge_patches.json
+        area   faces  planes   ratio  normal
+    10942.39    2544       2  1272.0  (-0.0, -0.0, 1.0)
+     2000.00      12       4     3.0  (-0.0, 1.0, 0.0)
+     1700.90      16       6     2.7  (1.0, -0.0, -0.0)
+        0.90       4       2     2.0  (0.66812, 0.74406, 0.0)
+        0.90       4       2     2.0  (-0.66441, 0.74737, 0.0)
+        0.90       4       2     2.0  (-0.14187, 0.98989, 0.0)
+        0.90       4       2     2.0  (0.57026, 0.82146, 0.0)
+        0.90       4       2     2.0  (0.18621, 0.98251, 0.0)
+        0.90       4       2     2.0  (-0.18621, 0.98251, 0.0)
+        0.90       4       2     2.0  (-0.49854, 0.86687, 0.0)
+        0.90       4       2     2.0  (0.84222, -0.53913, -0.0)
+        0.90       4       2     2.0  (0.72882, -0.68471, 0.0)
+        0.90       4       2     2.0  (0.72882, 0.68471, -0.0)
+        0.90       4       2     2.0  (-0.5579, 0.82991, 0.0)
+        0.90       4       2     2.0  (0.9395, -0.34255, -0.0)
+        0.90       4       2     2.0  (-0.20091, 0.97961, 0.0)
+        0.90       4       2     2.0  (-0.40049, 0.9163, 0.0)
+        0.90       4       2     2.0  (0.25921, 0.96582, 0.0)
+        0.90       4       2     2.0  (-0.25921, 0.96582, 0.0)
+        0.90       4       2     2.0  (-0.06736, 0.99773, 0.0)
+
+planar-recoverable area (<=4 planes/group): 13507.0 mm^2
+faceted area (needs fitting):               1700.9 mm^2
+faceted fraction: 11.2%
+wrote 357 patches -> /tmp/cadrev_main_hc9h13oz/plane_patches.json
+faces=5084  unique vertices=2540  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 5084}
+faces=5084  unique vertices=2540  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 5084}
+main: patches cylinders=2 planes=357 spheres=0 tori=0 cones=0 -> route
+route: assemble (2 hole cylinder patch(es) -> subtractive assemble)
+source plate_stepped_notched__fine.stl: 5084 faces, 1 patch-bearing component(s)
+  component 0: base=outer contour holes=2 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=54711.9470 manifold=YES
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/025_plate_stepped_notched__fine.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=54711.9470
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: PASS volume=54711.9684 -> 54711.9470 mm3 (error 0.000%) Euler=-2 -> -2 genus=2 -> 2 topology=match deviation max=0.0062 mm (in->out 0.0062, out->in 0.0055, limit 0.6124)
+fidelity: PASS (0.028 s)
+RESULT: OK exit=0 in=/tmp/opencode/cadrev_after_v4/fixtures/synthetic_plates/plate_stepped_notched__fine.stl out=/home/dustin/cadrev/work/comparison_20261229/logs_v4/tier_v4_out/20261229-163204-full-00qx6bti/steps/025_plate_stepped_notched__fine.step solids=1 volume=54711.9470
