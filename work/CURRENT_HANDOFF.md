@@ -73,6 +73,16 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   defaults off; all 62 STEP outputs identical, zero exit-code changes.
 - runs.csv: 820 rows, 0 dups. Tracker semantics: max_dev = max over ALL
   fidelity blocks (≠ Dustin's harness, which is final-block only — G1).
+- **Golden default-output pin (NEW, Dustin request 2026-12-28):**
+  `work/golden_outputs.json` (62 fixtures, generated at `dc60b21`) +
+  `work/gen_golden.py` (regenerate) + `tests/test_golden_outputs.py`
+  (opt-in verify: `CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py`,
+  ~5 min). Pins that main.py flag-OFF output is unchanged vs the older
+  versions, so the default path can't silently diverge. **Pass criterion
+  = geometry fingerprint hash** (volume/area/faces/types/solids/
+  manifold), NOT raw STEP bytes — see gotcha G8 (OCCT serialisation
+  noise). Default pytest suite is untouched (test skips without the env
+  var). No cad-logic files modified.
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
 - GUI on-screen smoke 39/39 (`DISPLAY=:0`; script was
@@ -160,6 +170,17 @@ commit, push.
 - **G6. `DISPLAY=:0` available** for real GUI testing; no xvfb.
 - **G7. Fresh clone for self-containment checks:**
   `/tmp/opencode/fresh_clone` (clone origin/main; run pytest there).
+- **G8. STEP bytes are NOT a reliable pin — geometry is.** OCCT STEP
+  serialisation emits epsilon-level noise (e.g. `CARTESIAN_POINT`
+  `-1.23e-16` vs `0.`) that varies run-to-run AND under parallel load
+  even when the solid is identical (verified 2026-12-28 on
+  `Angle_Bracket_Fillet_Medium/Hard`: 5 sequential runs = 5 hashes;
+  geometry fingerprint identical across all). So the golden pin
+  (`work/golden_outputs.json`, `tests/test_golden_outputs.py`, opt-in
+  `CADREV_GOLDEN=1`) compares the **geometry fingerprint hash**
+  (volume/area/faces/types/solids/manifold), NOT raw bytes. Raw-byte
+  sha256 is recorded for forensics only. Never "fix" a golden mismatch
+  by re-pinning bytes — check the geometry hash first.
 
 ## 7. Pointer map (source of truth)
 

@@ -5,6 +5,20 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (golden default-output pin — Dustin: "make sure the flag-off
+version stays identical to older versions before they diverge too far"):_
+Added `work/golden_outputs.json` (62-fixture reference generated at
+`dc60b21`), `work/gen_golden.py` (regenerator), and
+`tests/test_golden_outputs.py` (opt-in verifier, `CADREV_GOLDEN=1`,
+~5 min; skips in the default suite). Key finding (gotcha G8): raw STEP
+bytes are NOT a reliable pin — OCCT serialisation emits epsilon noise
+(`-1.2e-16` vs `0.` coordinates) that varies run-to-run and under
+parallel load even when the solid is identical (Angle_Bracket_Fillet_
+Medium/Hard: 5 sequential runs = 5 hashes, geometry identical). So the
+pin compares the **geometry fingerprint hash** (volume/area/faces/
+types/solids/manifold); raw-byte sha256 is recorded for forensics only.
+No cad-logic files touched.
+
 _2026-12-28 (verification of `94b57f2` low-aggression --skip-fillets prototype):_
 (1) Dustin's `94b57f2` (`main.py --skip-fillets`: rebuilds the accepted
 reconstruction without simple constant-radius edge fillets on prismatic/
