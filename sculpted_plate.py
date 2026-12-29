@@ -712,33 +712,17 @@ def recover(in_path, out_path, hinge_json, tori, existing_solids=None, td=None):
     if base is None:
         return None, False
 
-    solid, got_cap_relief = _apply_transverse_cap_relief(
-        base, mesh, bbox, ax_idx, side, r_cap, r_vert, holes)
-    solid, n_bevels = _apply_side_bevel_reliefs(
-        solid, mesh, bbox, ax_idx, side, r_cap, r_vert)
-    if not got_cap_relief and n_bevels == 0:
-        # No sculpted reliefs were found; do not override standard assembly with
-        # a smooth-only solid.
-        return None, False
-
-    if not solid.isValid() or check_manifold(solid) != 0:
-        return None, False
-
-    own_td = None
-    if td is None:
-        own_td = tempfile.TemporaryDirectory(prefix="cadrev_sculpted_")
-        td = own_td.name
-    try:
-        cand_path = os.path.join(td, "sculpted_plate_fallback.step")
-        cq.exporters.export(solid, cand_path)
+    def _try_candidate(cand_solid, label):
+        if cand_solid is None or not cand_solid.isValid() or check_manifold(cand_solid) != 0:
+            return None, False
+        cand_path = os.path.join(td, f"sculpted_plate_{label}.step")
+        cq.exporters.export(cand_solid, cand_path)
         alt = cq.importers.importStep(cand_path).solids().vals()
         if len(alt) != 1:
             return None, False
-
         cand_pass, cand_verr, cand_dev, cand_topo = _measure_solid(in_path, alt[0])
         if not cand_topo:
             return None, False
-
         accept = False
         if cand_pass:
             accept = True
@@ -747,16 +731,69 @@ def recover(in_path, out_path, hinge_json, tori, existing_solids=None, td=None):
             # Strict improvement on BOTH volume error and surface deviation.
             if cand_verr < old_verr and cand_dev < old_dev:
                 accept = True
-
         if not accept:
             return None, False
-
         faithful = fidelity.check(in_path, alt)
         shutil.copyfile(cand_path, out_path)
-        print(f"main: accepted sculpted-plate fallback "
-              f"(cap_relief={int(got_cap_relief)}, side_bevels={n_bevels}, "
-              f"faithful={faithful})")
         return alt, faithful
+
+    own_td = None
+    if td is None:
+        own_td = tempfile.TemporaryDirectory(prefix="cadrev_sculpted_")
+        td = own_td.name
+    try:
+        # 1) Preferred pure-analytic relief path: general cylindrical groove
+        #    patterns + general lengthwise tangent fillets (and optional chamfers).
+        try:
+            import analytic_relief
+
+            planes = analytic_relief.detect_major_planes(mesh)
+            a_solid = base
+            n_grooves = 0
+            for pat in analytic_relief.detect_cylindrical_grooves(mesh, planes=planes):
+                a_solid, n_cut = analytic_relief.cut_cylindrical_grooves(a_solid, pat)
+                n_grooves += n_cut
+
+            cap_n = np.zeros(3)
+            cap_n[ax_idx] = float(side)
+            n_fillets = 0
+            for f in analytic_relief.detect_lengthwise_fillets(mesh, planes=planes):
+                if f.get("adjacent_plane") is None:
+                    continue
+                adj_n = f["adjacent_plane"]["normal"]
+                if float(np.dot(adj_n, cap_n)) > 0.5 and abs(f["radius"] - r_cap) <= 0.20 * r_cap:
+                    continue
+                cand, ok = analytic_relief.cut_lengthwise_fillet(a_solid, f)
+                if ok and cand.Volume() < a_solid.Volume() - 0.5:
+                    a_solid = cand
+                    n_fillets += 1
+
+            if n_grooves > 0 or n_fillets > 0:
+                alt, faithful = _try_candidate(a_solid, "analytic")
+                if alt is not None:
+                    print(f"main: accepted analytic sculpted-plate fallback "
+                          f"(grooves={n_grooves}, lengthwise_fillets={n_fillets}, "
+                          f"faithful={faithful})")
+                    return alt, faithful
+        except Exception as exc:
+            print(f"  sculpted_plate: analytic relief path skipped: {exc}")
+
+        # 2) Last-resort polyline/loft sculpted fallback (only when analytic
+        #    detectors found nothing or could not beat the standard baseline).
+        solid, got_cap_relief = _apply_transverse_cap_relief(
+            base, mesh, bbox, ax_idx, side, r_cap, r_vert, holes)
+        solid, n_bevels = _apply_side_bevel_reliefs(
+            solid, mesh, bbox, ax_idx, side, r_cap, r_vert)
+        if not got_cap_relief and n_bevels == 0:
+            return None, False
+
+        alt, faithful = _try_candidate(solid, "sculpted")
+        if alt is not None:
+            print(f"main: accepted sculpted-plate fallback "
+                  f"(cap_relief={int(got_cap_relief)}, side_bevels={n_bevels}, "
+                  f"faithful={faithful})")
+            return alt, faithful
+        return None, False
     finally:
         if own_td is not None:
             own_td.cleanup()

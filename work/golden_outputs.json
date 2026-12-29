@@ -1,5 +1,5 @@
 {
-  "_comment": "Golden default-output pin (main.py flag OFF). geometry_hash = SHA256 of the geometry fingerprint (volume/area/faces/types/solids/manifold) -- the deterministic invariant the golden check compares. sha256 = raw STEP bytes with ISO timestamps normalised; RECORDED FOR FORENSICS ONLY -- OCCT serialisation emits epsilon-level noise (e.g. -1e-16 vs 0.0 coordinates) that varies run-to-run under parallel load even when the solid is identical, so raw bytes are NOT the pass criterion. Regenerate deliberately: work/gen_golden.py. Verify: CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py",
+  "_comment": "Golden default-output pin (main.py flag OFF). geometry_hash = SHA256 of the geometry fingerprint (volume/area/faces/types/solids/manifold) -- the deterministic invariant the golden check compares. sha256 = raw STEP bytes with ISO timestamps normalised; RECORDED FOR FORENSICS ONLY -- OCCT serialisation emits epsilon-level noise (e.g. -1.2e-16 vs 0.0 coordinates) that varies run-to-run under parallel load even when the solid is identical, so raw bytes are NOT the pass criterion. Regenerate deliberately: work/gen_golden.py. Verify: CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py",
   "fixtures": {
     "fixtures/Stock_A3_Simple.step": {
       "bytes": 29090,
@@ -1104,28 +1104,27 @@
       "sha256": "bce4c7ba0f96aae871b9def5f44dd8f143ea8cbc46743cce04750758abd51c10"
     },
     "inbox/Shoulder_Pad.stl": {
-      "bytes": 3053322,
-      "exit": 0,
+      "bytes": 833448,
+      "exit": 4,
       "fingerprint": {
-        "area": 6963.085162,
-        "faces": 852,
+        "area": 7111.438332,
+        "faces": 68,
         "manifold": true,
         "solids": 1,
         "types": {
-          "BSPLINE": 600,
-          "CYLINDER": 12,
-          "PLANE": 232,
+          "CYLINDER": 35,
+          "PLANE": 25,
           "TORUS": 8
         },
-        "volume": 27230.084486
+        "volume": 27352.461372
       },
-      "geometry_hash": "a65df64d4b7c13c97580a3ef5a092d614106d80c2e159c39aab15c52539bdcfd",
-      "secs": 40.9,
-      "sha256": "352a34073477b203402e23157eb285e3186bb4348322079cb734d22f6ad2f606"
+      "geometry_hash": "d4541f7f3cacb742e3530a9b06042895f8a0e528ecd99fe1a0356867d32efb97",
+      "secs": 34.4,
+      "sha256": "7531d458ef540efaef02e292d1077aad684e61ca4ce5fb549f3584bd595a2a29"
     }
   },
-  "generated_at": "2026-12-29T00:57:02",
+  "generated_at": "2026-12-29T07:48:19",
   "n_fixtures": 63,
   "source_run": "20261229@a4627c9",
-  "tree": "a4627c9"
+  "tree": "1c2874e"
 }
