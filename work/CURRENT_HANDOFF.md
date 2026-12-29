@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-28 night → next agent (same lineage, possibly quantized)
+# CURRENT_HANDOFF — 2026-12-29 evening → next agent (same lineage, possibly quantized)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -65,8 +65,40 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (repo `06e910f` — re-verify, don't trust)
+## 2. Verified state at handoff (repo `94bbf22` + GUI fine-grained levels — re-verify, don't trust)
 
+> Successor session (2026-12-29, evening): fetched Dustin's two new
+> pushes — **`84f4b81`** (Chair Tray, Tent Frame, Part_Holder promoted
+> stabilizing→passing in `local_test_tiers.json`; `gen_golden.py
+> --only PATH...`) and **`94bbf22`** (Shoulder_Pad analytic corners:
+> torus-supported outer corners + exported-analytic-solid selection by
+> surface deviation; `fidelity.check` gains optional `metrics` param —
+> backward compatible; Dustin regenerated ONLY the Shoulder_Pad ledger
+> entry with his new `--only` flag). VERIFIED green at `94bbf22`:
+> **golden pin 2/2** — all 63 fixtures match exit + geometry hash, so
+> his ledger regen is valid; targeted `tests/test_shoulder_pad.py`
+> 4/4; **full overnight tier 337 PASS / 4 FAIL / 6 XFAIL / 2 SKIP**
+> (1031 s, exit 1) — the 4 FAILs are EXACTLY the known user-GT
+> harness failures (green state); reconciliation vs the old baseline:
+> 2 XPASS→PASS (the two promoted parts now expected-PASS), pytest 244
+> PASS/2 SKIP = 240 + 4 new shoulder_pad tests, Shoulder_Pad now in the
+> tier as XFAIL (dev **1.6720 mm**, improved from 2.4464; still exit 4,
+> volume +5.58% — underside bevel/grip groove unmodeled, per Dustin's
+> STATE). Promotions verified live: Part_Holder PASS (−0.2392%, 0.9556
+> mm, 239 s), Tent_Frame PASS (−0.1528%), Chair Tray PASS (−0.4429%).
+> Registry now 17 passing / 5 stabilizing (22 real parts). Also landed
+> my **GUI fine-grained fillet/chamfer levels** (Dustin request):
+> `_build_command` now emits explicit `--skip-fillets low|med|high`
+> (was: bare flag = low regardless of drop-down — Medium/High silently
+> did nothing); `FILLET_LEVEL_FLAGS` mapping; stale "stubs" text
+> corrected everywhere (help dialog, tooltip, comments); chamfer stays
+> RESERVED (pipeline has no chamfer stripping; `assemble.py` is
+> never-edit); `work/gui_smoke.py` extended → **42/42**; e2e sanity:
+> `--skip-fillets med` exit 0 with med message. Tier tracking stays
+> opt-in (`--log-run`); no tracker run by design (pin proves 62/63
+> outputs identical; the 1 changed fixture is recorded in Dustin's
+> STATE + regenerated ledger).
+>
 > Successor session (2026-12-29, cont.): Shoulder_Pad GT **skipped**
 > per Dustin (no original STEP exists) — manifest `volume_dustin: null`,
 > harness skips the volume check on null GT, tracker/tier-runner already
@@ -107,11 +139,12 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > run skipped by design (golden pin proves exit+geometry neutrality; a
 > run would add 62 dup rows).
 
-- Full pytest at `06e910f`: **240 passed / 2 skipped / 0 failed**
-  (~21 min; 227 at `fe831e8` + 13 new `test_skip_fillets` tests; skips
-  = golden-pin-without-env + environment-dependent). Collection-count
-  quirk explained: 229 collected at `fe831e8` (225 clean-tree + 4 G2
-  inbox-stock params) → 242 at HEAD.
+- Full pytest at `94bbf22` (tier pytest stage): **244 passed / 2
+  skipped / 0 failed** across 19 files (= 240 at `06e910f` + 4 new
+  `tests/test_shoulder_pad.py`; skips = golden-pin-without-env +
+  environment-dependent). Collection-count quirk explained: 229
+  collected at `fe831e8` (225 clean-tree + 4 G2 inbox-stock params) →
+  242 at `06e910f` → 246 at `94bbf22`.
   Harness `test_fixtures.py`: exit 1 with **exactly 4 known user-GT
   FAILs** (Chair_Tray rel 5.8e-3, Filament_Feeder not-watertight,
   Part_Holder not-watertight/euler −23, Tent_Frame input rel 1.4e-3),
@@ -119,33 +152,44 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   properties. **GT ruling (Dustin):** the original .step volumes are GT
   (Chair_Tray GT = 763,200 mm³; the .stl inputs are approximations —
   Chair_Tray .stl is 10× scale).
-- **Full overnight tier** (`run_local_tests.py --tier full`, 8 workers):
-  last full run was at `920b9f1`: **305 PASS / 4 FAIL / 6 XFAIL /
-  2 XPASS / 2 SKIP** (exit 1) — exact match with the `94b57f2`
-  baseline, zero regressions. At `232f9b4` Part_Holder exits 0, so its
-  XFAIL becomes a PASS: the next full tier should read **306 PASS /
-  4 FAIL / 5 XFAIL / 2 XPASS** (remaining XFAIL: Filament_Feeder,
-  Stock ×4). 2 XPASS = `Tent_Frame` + `Chair Tray` (stabilizing;
-  promotion deferred by Dustin). Promotion of Part_Holder
-  stabilizing→passing in `local_test_tiers.json` is Dustin's call.
+- **Full overnight tier** (`run_local_tests.py --tier full`, 8
+  workers): last full run at `94bbf22`: **337 PASS / 4 FAIL / 6 XFAIL
+  / 2 SKIP** (exit 1, 1031 s) — green. Reconciliation vs the `920b9f1`
+  baseline (305/4/6/2XPASS/2): the 2 XPASS became PASS because
+  `84f4b81` promoted Tent_Frame + Chair Tray to passing (now
+  expected-PASS, not xfail-expected); pytest +4 (shoulder_pad);
+  Shoulder_Pad appears as XFAIL (exit 4, dev 1.6720 mm — Dustin's
+  `94bbf22` improved it from 2.4464 but the part is still untuned:
+  volume +5.58%, underside bevel/grip groove unmodeled). Remaining 6
+  XFAIL: Filament_Feeder, Stock ×4, Shoulder_Pad. The 4 FAILs are
+  exactly the known user-GT harness failures. Registry: **17 passing /
+  5 stabilizing** (22 real parts); Part_Holder promotion DONE
+  (`84f4b81`). Medium tier may now exceed its old 5–15 min target
+  (Part_Holder ~395 s; Dustin noted this in his STATE).
+- Tier tracking is **opt-in** (`--log-run`); overnight runs without it
+  leave `work/runs.csv` untouched (by design — see G9).
 - **`94b57f2` output-value diff (verified):** ZERO changes — `--skip-fillets`
   defaults off; all 62 STEP outputs identical, zero exit-code changes.
-- runs.csv: 946 rows, 0 dups (latest run `20261229@a4627c9`, 63 rows
-  incl. Shoulder_Pad exit 4 +3.04%; GT/rel columns empty for it —
-  `volume_dustin: null`). Tracker semantics: max_dev =
+- runs.csv: 945 data rows + header, 0 dups, 17 distinct runs (latest
+  run `20261229@a4627c9`, 63 rows incl. Shoulder_Pad exit 4 +3.04%;
+  GT/rel columns empty for it — `volume_dustin: null`). No run stamped
+  `94bbf22` — tier tracking is opt-in and the golden pin proves the
+  only output change since `a4627c9` is Shoulder_Pad (already recorded
+  in Dustin's STATE + regenerated ledger). Tracker semantics: max_dev =
   max over ALL fidelity blocks (≠ Dustin's harness, which is
   final-block only — G1).
 - **Golden default-output pin (Dustin request 2026-12-28):**
-  `work/golden_outputs.json` (**regenerated at `a4627c9`** — 63
-  fixtures; Shoulder_Pad addition is the only set change since the
-  `232f9b4` regen, all other geometry hashes unchanged;
-  **re-verified green at `06e910f`**: 63/63 fixtures match on exit +
-  geometry hash, so Dustin's `f282cbd` `--skip-fillets` levels commit
-  is output-neutral at default flags and the ledger stays valid) +
+  `work/golden_outputs.json` (tree `a4627c9`, 63 fixtures; Dustin
+  regenerated ONLY the Shoulder_Pad entry at `94bbf22` via his new
+  `gen_golden.py --only PATH...`) +
   `work/gen_golden.py`
   (regenerate) + `tests/test_golden_outputs.py`
   (opt-in verify: `CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py`,
-  ~5 min). Pins that main.py flag-OFF output is unchanged vs the older
+  ~9 min under load; 2 aggregate tests loop all 63 fixtures).
+  **Re-verified green at `94bbf22` (2/2)** — Dustin's ledger regen is
+  valid; earlier re-verified at `06e910f` (63/63, `f282cbd`
+  output-neutral) and at `a4627c9`. Pins that main.py flag-OFF output
+  is unchanged vs the older
   versions, so the default path can't silently diverge. **Pass criterion
   = geometry fingerprint hash** (volume/area/faces/types/solids/
   manifold), NOT raw STEP bytes — see gotcha G8 (OCCT serialisation
@@ -153,15 +197,22 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   var). No cad-logic files modified.
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
-- GUI on-screen smoke 39/39 (`DISPLAY=:0`; script is now the committed
+- GUI on-screen smoke **42/42** (`DISPLAY=:0`; script is the committed
   `work/gui_smoke.py` — rerun if the GUI changes; it was formerly
   `/tmp` scratch). Also committed: `work/compare_step_values.py`
   (run-over-run STEP output diff; run from repo root).
-  Help lives ONLY in the menubar (`a5e0fb4`). NEW (`53a47cb`, Dustin
-  request): "Fillet / Chamfer Simplification" frame — Ignore fillets
-  checkbox + Off/Low/Med/High (Low = `--skip-fillets`, Med/High stubs)
-  and a parallel RESERVED chamfer control (no flag yet); both persisted
-  in gui_settings.json.
+  Help lives ONLY in the menubar (`a5e0fb4`). "Fillet / Chamfer
+  Simplification" frame (`53a47cb`): Ignore fillets checkbox +
+  Off/Low/Med/High and a parallel RESERVED chamfer control (no flag —
+  pipeline has no chamfer stripping); both persisted in
+  gui_settings.json. **Fine-grained level emission (this session,
+  Dustin request):** `_build_command` now emits explicit
+  `--skip-fillets low|med|high` via `FILLET_LEVEL_FLAGS` (before it
+  emitted a bare flag = low for every level, so Medium/High silently
+  did nothing); help/tooltip text corrected to the real `f282cbd`
+  semantics (Med = contour-baked outer corner rounds + revolved-profile
+  arcs; High behaves like Med until implemented). Smoke cross-validates
+  every emitted word against `main._SKIP_FILLET_WORDS`.
 - Tonight's Dustin pipeline fixes, ALL verified by me: `edbe17c`
   Part_Holder → `8a2fb30` multi-tier harness → `b044f5f`
   Filament_Feeder (section_slabs.py; −96.5%→+0.056%) → `85065c4`
@@ -178,7 +229,14 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   2.48→0.50/0.96 mm, faces 1,443→1,836, 0 BSplines; tracker diff =
   Part_Holder only, 61 fixtures unchanged) → `fe831e8` shared contour
   cleanup (`contour_cleanup.py`; **output-neutral**: golden pin 62/62
-  exit+geometry match vs the `232f9b4` ledger).
+  exit+geometry match vs the `232f9b4` ledger) → `f282cbd`
+  `--skip-fillets` levels off|low|med|high (output-neutral at default
+  off; pin 63/63) → `84f4b81` tier promotions (Chair Tray, Tent Frame,
+  Part_Holder → passing; `gen_golden.py --only`) → `94bbf22`
+  Shoulder_Pad analytic corners + counterbored holes (**dev
+  2.4464→1.6720 mm**, still exit 4; `fidelity.check` optional
+  `metrics` param; ledger regen for Shoulder_Pad only — pin 63/63
+  verifies it).
   Plus my `cf532d9` GUI night-feedback + `a5e0fb4` Help-button removal.
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
@@ -187,11 +245,11 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   skipped** per Dustin 2026-12-29 (no original STEP) — `volume_dustin:
   null`; harness `user_stl_section` patched to skip the volume check on
   null GT (tracker + tier-runner were already None-safe); mesh vol kept
-  as `volume_mesh`. First E2E exit 4 FIDELITY_FAILED (+3.043% volume vs
-  input mesh, dev 2.4464 mm, topology matches) — untuned new part, fix
-  ownership TBD.
-- Part_Holder promotion stabilizing→passing in `local_test_tiers.json`
-  (it exits 0 at `232f9b4`; registry = his harness, his call).
+  as `volume_mesh`. Fix ownership RESOLVED — Dustin's `94bbf22` added
+  analytic corners + counterbored holes (dev 2.4464→1.6720 mm), but it
+  is still exit 4 (volume +5.58% vs input mesh; underside bevel / grip
+  groove unmodeled per his STATE). Remains XFAIL in the tier; further
+  tuning is his.
 - 4 user-GT FAILs above — his ruling on whether input-mesh properties
   count as pipeline defects.
 - Fillet policy Q2/Q3/Q5 — `work/FILLETS.md` §4 (box-rule vol_tol,
@@ -271,6 +329,14 @@ commit, push.
   (volume/area/faces/types/solids/manifold), NOT raw bytes. Raw-byte
   sha256 is recorded for forensics only. Never "fix" a golden mismatch
   by re-pinning bytes — check the geometry hash first.
+- **G9. Tier tracking is opt-in** (`run_local_tests.py --log-run`);
+  overnight runs without it leave `work/runs.csv` untouched (by design
+  — a tracker run duplicates 62/63 rows when the pin proves neutrality).
+  `append_tracking` stamps `git rev-parse --short HEAD` at COMPLETION,
+  so do not commit while a tier is running or the run is mislabelled.
+  GUI fine-grained levels note: `_build_command` skips the flag when the
+  user template already contains `--skip-fillets` (any form, incl.
+  `--skip-fillets=med`).
 
 ## 7. Pointer map (source of truth)
 

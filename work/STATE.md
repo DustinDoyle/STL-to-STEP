@@ -5,6 +5,52 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (evening successor session: Dustin's `84f4b81` +
+`94bbf22` verified GREEN at `94bbf22`; GUI fine-grained fillet/chamfer
+levels landed):_
+- Fetched two new Dustin pushes: **`84f4b81`** (Chair Tray, Tent Frame,
+  Part_Holder promoted stabilizing→passing; `gen_golden.py --only
+  PATH...`) and **`94bbf22`** (Shoulder_Pad analytic corners +
+  counterbored holes; `fidelity.check` optional `metrics` param —
+  backward compatible; Dustin regenerated ONLY the Shoulder_Pad ledger
+  entry).
+- **Golden pin 2/2 at `94bbf22`** (63/63 fixtures, exit + geometry
+  hash, 549.68 s under load): Dustin's ledger regen is VALID — no
+  regen needed on my side. Targeted `tests/test_shoulder_pad.py` 4/4.
+- **Full overnight tier at `94bbf22`: 337 PASS / 4 FAIL / 6 XFAIL /
+  2 SKIP** (exit 1, 1031 s) — GREEN. The 4 FAILs are EXACTLY the known
+  user-GT harness failures (Chair_Tray, Filament_Feeder, Part_Holder,
+  Tent_Frame). Reconciliation vs the `920b9f1` baseline (305/4/6/2
+  XPASS/2): 2 XPASS→PASS (promoted parts now expected-PASS), pytest
+  244 PASS/2 SKIP = 240 + 4 new shoulder_pad tests. Promotions verified
+  live: Part_Holder PASS (−0.2392%, dev 0.9556 mm, 239 s), Tent_Frame
+  PASS (−0.1528%), Chair Tray PASS (−0.4429%). Shoulder_Pad XFAIL as
+  expected (dev 1.6720 mm, improved from 2.4464; still exit 4, volume
+  +5.58% — underside bevel/grip groove unmodeled per Dustin's STATE).
+- **GUI fine-grained fillet/chamfer levels** (Dustin request):
+  `stl_to_step_gui.py` `_build_command` previously emitted a bare
+  `--skip-fillets` (= low) for EVERY level — Medium/High silently did
+  nothing. Now emits explicit `--skip-fillets low|med|high` via new
+  `FILLET_LEVEL_FLAGS` mapping; stale "Medium/High are stubs" text
+  corrected in HELP_TEXT/tooltip/comments to the real `f282cbd`
+  semantics (Med = contour-baked outer corner rounds + mesh-axis
+  revolved-profile arcs; High behaves like Med until implemented).
+  Chamfer stays RESERVED (pipeline has no chamfer stripping;
+  `assemble.py` never-edit). `work/gui_smoke.py` extended with
+  level-word checks + cross-validation against `main._SKIP_FILLET_WORDS`
+  → **42/42**. E2E sanity: `--skip-fillets med` on
+  Angle_Bracket_Fillet_Easy → exit 0 with the med message. Tier-referencing
+  tests (`test_units.py`, `test_planar_polyhedra.py`) only touch
+  `UNIT_CHOICES`/`explain_exit_code` — unaffected.
+- runs.csv UNCHANGED (945 data rows, 0 dups, 17 runs, latest
+  `20261229@a4627c9`): tier tracking is opt-in (`--log-run`, G9) and
+  the pin proves the only output change since `a4627c9` is Shoulder_Pad
+  (already recorded in Dustin's STATE + regenerated ledger) — a tracker
+  run would add 62 dup rows. No tracker run by design.
+- Gotcha added: **G9** — `append_tracking` stamps HEAD at tier
+  COMPLETION; don't commit while a tier runs (would mislabel the run).
+  Held all commits until the tier finished for this reason.
+
 _2026-12-29 (real-part promotions and Shoulder_Pad analytic fillets):_
 - Promoted Chair Tray, Tent Frame, and Part_Holder from stabilizing to
   passing in local_test_tiers.json, adding them to the medium tier.
