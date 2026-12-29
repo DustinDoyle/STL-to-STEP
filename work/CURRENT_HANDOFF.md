@@ -65,8 +65,23 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (repo `fe831e8` — re-verify, don't trust)
+## 2. Verified state at handoff (repo `06e910f` — re-verify, don't trust)
 
+> Successor session (2026-12-29, cont.): Shoulder_Pad GT **skipped**
+> per Dustin (no original STEP exists) — manifest `volume_dustin: null`,
+> harness skips the volume check on null GT, tracker/tier-runner already
+> None-safe (`06e910f`). Dustin's **`f282cbd`** (`--skip-fillets`
+> aggression levels off|low|med|high, default off; med adds contour
+> corner rounds + mesh-axis revolved-profile arc removal; high = stub→med)
+> VERIFIED **output-neutral**: `tests/test_skip_fillets.py` 19/19 (the
+> file existed at `fe831e8` with 6 tests; f282cbd appended 13 more);
+> golden pin **2/2** — all 63 fixtures match on exit + geometry hash
+> (flag defaults off → ledger at `a4627c9` stays valid, no regen);
+> full pytest **240 passed / 2 skipped / 0 failed** (= 227@fe831e8 +
+> 13 new tests; see G2 for the +4 collection quirk); harness = exactly
+> the known 4 user-GT FAILs with Shoulder_Pad OK "(no GT (mesh vol
+> only))". Tracker run skipped by design (pin proves neutrality).
+>
 > Successor session (2026-12-28, post-reboot): §0 ritual clean;
 > **full overnight tier at `920b9f1` matched the `94b57f2` baseline
 > exactly** (305 PASS / 4 FAIL / 6 XFAIL / 2 XPASS, zero regressions).
@@ -92,9 +107,11 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > run skipped by design (golden pin proves exit+geometry neutrality; a
 > run would add 62 dup rows).
 
-- Full pytest at `fe831e8`: **227 passed / 2 skipped / 0 failed**
-  (~18.5 min; 217 at `232f9b4` + 10 new contour tests; skips =
-  golden-pin-without-env + environment-dependent).
+- Full pytest at `06e910f`: **240 passed / 2 skipped / 0 failed**
+  (~21 min; 227 at `fe831e8` + 13 new `test_skip_fillets` tests; skips
+  = golden-pin-without-env + environment-dependent). Collection-count
+  quirk explained: 229 collected at `fe831e8` (225 clean-tree + 4 G2
+  inbox-stock params) → 242 at HEAD.
   Harness `test_fixtures.py`: exit 1 with **exactly 4 known user-GT
   FAILs** (Chair_Tray rel 5.8e-3, Filament_Feeder not-watertight,
   Part_Holder not-watertight/euler −23, Tent_Frame input rel 1.4e-3),
@@ -113,16 +130,19 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   stabilizing→passing in `local_test_tiers.json` is Dustin's call.
 - **`94b57f2` output-value diff (verified):** ZERO changes — `--skip-fillets`
   defaults off; all 62 STEP outputs identical, zero exit-code changes.
-- runs.csv: 883 rows, 0 dups (latest run `20261228@232f9b4`, 62 rows;
-  diff vs `94b57f2` = Part_Holder only). Tracker semantics: max_dev =
+- runs.csv: 946 rows, 0 dups (latest run `20261229@a4627c9`, 63 rows
+  incl. Shoulder_Pad exit 4 +3.04%; GT/rel columns empty for it —
+  `volume_dustin: null`). Tracker semantics: max_dev =
   max over ALL fidelity blocks (≠ Dustin's harness, which is
   final-block only — G1).
 - **Golden default-output pin (Dustin request 2026-12-28):**
-  `work/golden_outputs.json` (**regenerated at `232f9b4`** — Part_Holder
-  entry moved intentionally with his exit 4→0 fix; all other geometry
-  hashes unchanged; **re-verified green at `fe831e8`**: 62/62 fixtures
-  match on exit + geometry hash, so the contour-cleanup commit is
-  output-neutral and the ledger stays valid) + `work/gen_golden.py`
+  `work/golden_outputs.json` (**regenerated at `a4627c9`** — 63
+  fixtures; Shoulder_Pad addition is the only set change since the
+  `232f9b4` regen, all other geometry hashes unchanged;
+  **re-verified green at `06e910f`**: 63/63 fixtures match on exit +
+  geometry hash, so Dustin's `f282cbd` `--skip-fillets` levels commit
+  is output-neutral at default flags and the ledger stays valid) +
+  `work/gen_golden.py`
   (regenerate) + `tests/test_golden_outputs.py`
   (opt-in verify: `CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py`,
   ~5 min). Pins that main.py flag-OFF output is unchanged vs the older
@@ -222,7 +242,12 @@ commit, push.
   ALL fidelity blocks; `run_local_tests.py` = final block only. E.g.
   Filament_Feeder 165.42 vs 19.00. Don't chase.
 - **G2. test_pipeline.py collects 4 more tests locally** than fresh
-  clone (parameterizes on gitignored inbox/). Expected.
+  clone (parameterizes on gitignored inbox/). Expected. Quantified
+  2026-12-29: `test_cli_scripts_run_cleanly_on_stock_files` yields
+  4×`[script-NOTSET]` on a clean tree (git worktree) vs 8 IDs when
+  `inbox/Stock_with_A3{,_v2}.step` exist on disk. This is why test
+  counts differ between the main checkout and clean worktrees
+  (229 vs 225 collected at `fe831e8`).
 - **G3. Tk menubar probing:** out-of-range indices clamp to last entry;
   entry 0 is tearoff without `-label` — enumerate exactly
   `index("end")+1` entries.

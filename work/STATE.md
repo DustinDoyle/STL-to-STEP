@@ -5,6 +5,33 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (successor session: Shoulder_Pad GT skipped `06e910f` +
+Dustin's `f282cbd` `--skip-fillets` levels verified — ALL GREEN):_
+- **GT skip for Shoulder_Pad** (Dustin 2026-12-29: no original STEP
+  exists): manifest `volume_dustin: null` (mesh vol kept as
+  `volume_mesh`); harness `user_stl_section` patched to skip the volume
+  check on null GT (prints "no GT (mesh vol only)"); tracker +
+  tier-runner were already None-safe. Pushed `06e910f` (rebased onto
+  `f282cbd`, which landed mid-push).
+- **Dustin's `f282cbd` verified green at `06e910f`:**
+  - `tests/test_skip_fillets.py` **19/19 passed** (5:00). Note: the
+    file already existed at `fe831e8` (6 tests); `f282cbd` APPENDED 88
+    lines (13 new tests) — the diff looks like a pure file addition.
+  - Golden pin `CADREV_GOLDEN=1` (63 fixtures, default flags):
+    **2/2 passed (5:43)** — all exit + geometry hashes match →
+    `f282cbd` is **output-neutral** (flag defaults off); ledger (tree
+    `a4627c9`, 63 fixtures) stays valid, no regen needed.
+  - Full pytest: **240 passed / 2 skipped / 0 failed** (20:51).
+    Count arithmetic: 229 collected at `fe831e8` (225 clean-tree + 4
+    G2 inbox-stock params) + 13 new tests = 242 at HEAD → 240/2.
+    `git diff fe831e8..HEAD -- tests/` = ONLY the test_skip_fillets
+    append; zero test loss, zero regressions.
+  - Full harness `test_fixtures.py`: **exactly the known 4 user-GT
+    FAILs** (green state); `user/Shoulder_Pad/shoulder_pad OK (no GT
+    (mesh vol only))` — null-GT path exercised in the full harness.
+  - Tracker run skipped by design (golden pin proves exit+geometry
+    neutrality; a run would add 63 dup rows — same call as `fe831e8`).
+
 _2026-12-29 (`--skip-fillets` aggression levels):_
 `--skip-fillets[=off|low|med|high]` (default off; bare `--skip-fillets` = low, before or after the positionals; `medium` = med; unknown `=level` is a usage error). Low is the previous boolean behavior. Med = Low plus contour-baked outer corner rounds (only inside the simplification rebuild, only when the faithful result was an outer-contour solid; e.g. Angle_Bracket_Fillet_Very_Easy 107,897 -> 115,314 mm3, 8 planar faces) and fillet arcs on `revolved profile (mesh axis)` profiles (e.g. cone_torus__medium 17,995 -> 16,593 mm3). An invalid or topology-changing Med component falls back to Low per component; main also falls back to Low if the Med assembly is rejected. High prints that it is not implemented and uses Med. The optional shoulder rule (arcs between parallel neighbours) is not implemented. Python API accepts False/True/level strings.
 
