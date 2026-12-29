@@ -25,13 +25,15 @@ head -40 work/STATE.md                                   # tonight's ledger: top
 If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
 > **Reboot context (this handoff was prepared 2026-12-28 before a server
-> reboot):** the worktree was clean and local == origin == `595e34e`, no
+> reboot):** the worktree was clean and local == origin == `038319c`, no
 > test/tier processes were running, and everything was committed + pushed.
-> After the reboot: `/tmp/opencode` is EPHEMERAL and may be cleared — the
-> `gui_smoke.py` script and `fresh_clone/` referenced in §2/G6/G7 may be
-> gone (rewrite as needed). `DISPLAY=:0` requires the X server to be back
-> up before any GUI on-screen smoke test (G6). The venv (`.venv/`) and the
-> repo itself persist on disk. Re-run the §0 ritual to confirm.
+> `/tmp/opencode` is EPHEMERAL and may be cleared on reboot — but the two
+> reusable dev tools that lived there are now safely committed in `work/`
+> (`work/gui_smoke.py`, `work/compare_step_values.py`). `fresh_clone/`
+> (115 MB) is intentionally NOT kept — it is a derived clone, recreated on
+> demand per G7. `DISPLAY=:0` requires the X server to be back up before
+> any GUI on-screen smoke test (G6). The venv (`.venv/`) and the repo
+> itself persist on disk. Re-run the §0 ritual to confirm.
 
 ## 1. Hard rules (invariants — do not reinterpret, do not optimize around)
 
@@ -101,8 +103,10 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   var). No cad-logic files modified.
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
-- GUI on-screen smoke 39/39 (`DISPLAY=:0`; script was
-  `/tmp/opencode/gui_smoke.py` — ephemeral, rewrite if GUI changes).
+- GUI on-screen smoke 39/39 (`DISPLAY=:0`; script is now the committed
+  `work/gui_smoke.py` — rerun if the GUI changes; it was formerly
+  `/tmp` scratch). Also committed: `work/compare_step_values.py`
+  (run-over-run STEP output diff; run from repo root).
   Help lives ONLY in the menubar (`a5e0fb4`). NEW (`53a47cb`, Dustin
   request): "Fillet / Chamfer Simplification" frame — Ignore fillets
   checkbox + Off/Low/Med/High (Low = `--skip-fillets`, Med/High stubs)
