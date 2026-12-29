@@ -38,13 +38,19 @@ UNIT_CHOICES = ("", "mm", "cm", "inch", "ft", "m", "micron")
 # High->high; the CLI accepts off|low|med|high and bare flag = low).
 # High suppresses deeply integrated blends on top of med (Dustin's
 # c49801c) and falls back to med if invalid or topology-changing.
-# Chamfer simplification is RESERVED: the control exists but the
-# pipeline does not strip chamfers yet, so no CLI flag is emitted.
-# Persisted via gui_settings.json keys "fillet_simplify"/"fillet_level"
+# Chamfer simplification (Dustin's 6e56659 --skip-chamfers, 2026-12-29):
+# same Off/Low/Medium/High control and level words (off|low|med|high,
+# bare = low; the pipeline's med/high currently run as low until
+# implemented).  Persisted via gui_settings.json keys
+# "fillet_simplify"/"fillet_level"
 # and "chamfer_simplify"/"chamfer_level".
 SIMPLIFY_LEVELS = ("Off", "Low", "Medium", "High")
 # GUI drop-down label -> main.py --skip-fillets LEVEL word.
 FILLET_LEVEL_FLAGS = {"Low": "low", "Medium": "med", "High": "high"}
+# GUI drop-down label -> main.py --skip-chamfers LEVEL word (Dustin's
+# 6e56659; same word set as --skip-fillets, validated by
+# main.extract_skip_chamfers against _SKIP_FILLET_WORDS).
+CHAMFER_LEVEL_FLAGS = {"Low": "low", "Medium": "med", "High": "high"}
 
 # Help dialog content (Dustin 2026-12-28: "useful info, or even
 # placeholders for future info").  Keep sections short; the dialog is
@@ -94,10 +100,13 @@ FILLET / CHAMFER SIMPLIFICATION
   suppresses deeply integrated blends (tubular-joint gusset
   fillets/washouts and gusset edge rounds, parallel-edge 90 deg
   shoulder rounds, line-to-arc revolved fillet blends), falling back
-  to Medium if invalid or topology-changing.  "Ignore chamfers" is
-  RESERVED -- the control is present and remembered, but the
-  pipeline does not strip chamfers yet, so it emits no flag.  Both
-  choices are remembered between sessions (gui_settings.json).
+  to Medium if invalid or topology-changing.  "Ignore chamfers"
+  (main.py --skip-chamfers <level>; Dustin's 6e56659) removes simple
+  convex edge chamfer strips and conical rim chamfers -- its
+  Medium/High currently run as Low until implemented.  Countersinks,
+  concave chamfers, cones, tapers, wedges and fillets are kept by
+  both.  All choices are remembered between sessions
+  (gui_settings.json).
 
 FILE NAMES & PATHS
   Names with spaces, unicode, shell metacharacters, apostrophes or
@@ -448,8 +457,9 @@ class STLToSTEPGui:
         # 2026-12-29 fine-grained emission): Low->low, Medium->med,
         # High->high (High suppresses deeply integrated blends on top of
         # med, c49801c, with med fallback).
-        # Chamfer control is RESERVED: wired and persisted, but no CLI
-        # flag is emitted (the pipeline does not strip chamfers yet).
+        # Chamfer control: same level words as fillets; Dustin's
+        # 6e56659 --skip-chamfers (post-process chamfer removal).  Its
+        # med/high currently run as low until implemented.
         simp_frame = ttk.LabelFrame(self.root, text="Fillet / Chamfer Simplification")
         simp_frame.pack(fill="x", **pad)
         self._syncing_simplify = False
@@ -509,10 +519,13 @@ class STLToSTEPGui:
         self.chamfer_level_box.grid(row=1, column=2, sticky="w", padx=6, pady=4)
         self.chamfer_level_box.bind("<<ComboboxSelected>>", self._on_chamfer_level)
         ToolTip(self.chamfer_level_box,
-                "RESERVED: chamfer removal is not yet implemented in the\n"
-                "pipeline -- chamfers are always kept today.  This control\n"
-                "is wired and remembered but emits no CLI flag yet; setting\n"
-                "it has no effect until pipeline support lands.")
+                "How aggressively simple chamfers are removed from the\n"
+                "reconstruction (main.py --skip-chamfers <level>).\n"
+                "Low = convex planar edge chamfer strips + conical rim\n"
+                "chamfers.  Medium/High currently run as Low until\n"
+                "implemented.  Countersinks, concave chamfers, cones,\n"
+                "tapers, wedges and fillets are kept; an invalid\n"
+                "simplification falls back to the faithful result.")
 
         simp_frame.columnconfigure(3, weight=1)
 
@@ -1094,17 +1107,20 @@ class STLToSTEPGui:
             cmd = f"{cmd} --out-units {out_units}"
         # Fillet/chamfer simplification (Dustin 2026-12-28; fine-grained
         # level emission 2026-12-29).  The drop-down level maps to an
-        # explicit main.py --skip-fillets word (Low->low, Medium->med,
-        # High->high; High suppresses deeply integrated blends on top of
-        # med with med fallback, c49801c).  The
-        # flag is skipped when the template already carries it.  Chamfer
-        # simplification is RESERVED: the pipeline does not strip chamfers
-        # yet, so no flag is emitted for it.
+        # explicit main.py word (Low->low, Medium->med, High->high;
+        # High suppresses deeply integrated blends on top of
+        # med with med fallback, c49801c).  The flags are skipped when
+        # the template already carries them.  Chamfer emission uses
+        # Dustin's 6e56659 --skip-chamfers (same word set; its med/high
+        # currently run as low until implemented).
         if self.fillet_simplify_var.get() and self.fillet_level_var.get() != "Off":
             if "--skip-fillets" not in cmd:
                 level = FILLET_LEVEL_FLAGS.get(self.fillet_level_var.get(), "low")
                 cmd = f"{cmd} --skip-fillets {level}"
-        # (chamfer: reserved -- no --skip-chamfers support in main.py yet.)
+        if self.chamfer_simplify_var.get() and self.chamfer_level_var.get() != "Off":
+            if "--skip-chamfers" not in cmd:
+                level = CHAMFER_LEVEL_FLAGS.get(self.chamfer_level_var.get(), "low")
+                cmd = f"{cmd} --skip-chamfers {level}"
         return cmd
 
     def _run_worker(self, dest: Path):

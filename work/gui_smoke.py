@@ -192,19 +192,23 @@ try:
 
     # _build_command: fillet flag emitted with the explicit level word
     # (Dustin 2026-12-29 fine-grained emission: Low->low, Medium->med,
-    # High->high), absent for Off; chamfer is RESERVED -> never a flag
+    # High->high), absent for Off; with the chamfer checkbox OFF no
+    # --skip-chamfers flag is emitted either (6e56659 made it live)
     app.cmd_var.set("python main.py {input} {output}")
     app.units_var.set("")
     app.out_units_var.set("")
+    app.chamfer_simplify_var.set(False)
+    app.chamfer_level_var.set("Off")
     for level, word in (("Low", "low"), ("Medium", "med"), ("High", "high")):
         app.fillet_simplify_var.set(True)
         app.fillet_level_var.set(level)
         cmd = app._build_command(dummy_in, dummy_out)
         check(f"fillet {level} appends --skip-fillets {word}",
               f"--skip-fillets {word}" in cmd, cmd)
-        check(f"fillet {level} emits no chamfer flag", "chamfer" not in cmd.lower(), cmd)
+        check(f"fillet {level} emits no chamfer flag (checkbox off)",
+              "--skip-chamfers" not in cmd, cmd)
     # the level word must be one main.py's --skip-fillets accepts
-    from main import _SKIP_FILLET_WORDS  # noqa: E402
+    from main import _SKIP_FILLET_WORDS, extract_skip_chamfers  # noqa: E402
     for level in ("Low", "Medium", "High"):
         app.fillet_simplify_var.set(True)
         app.fillet_level_var.set(level)
@@ -221,13 +225,35 @@ try:
     app.chamfer_simplify_var.set(True)
     app.chamfer_level_var.set("Medium")
     cmd = app._build_command(dummy_in, dummy_out)
-    check("chamfer enabled (reserved) still emits no flag",
-          "chamfer" not in cmd.lower(), cmd)
-    # no double-append when the template already carries the flag
+    # Dustin's 6e56659 --skip-chamfers: the control is live now (was
+    # RESERVED) -- emits its own flag alongside the fillet one
+    check("chamfer Medium emits --skip-chamfers med (6e56659)",
+          "--skip-chamfers med" in cmd and "--skip-fillets low" in cmd, cmd)
+    # every chamfer level word round-trips through main.extract_skip_chamfers
+    for level, word in (("Low", "low"), ("Medium", "med"), ("High", "high")):
+        app.chamfer_level_var.set(level)
+        cmd = app._build_command(dummy_in, dummy_out)
+        emitted = cmd.split("--skip-chamfers ", 1)[1].split()[0] if "--skip-chamfers " in cmd else ""
+        check(f"chamfer {level} appends --skip-chamfers {word}",
+              emitted == word, cmd)
+        check(f"chamfer {level} word accepted by extract_skip_chamfers",
+              extract_skip_chamfers(["--skip-chamfers", emitted])[1] == word,
+              f"emitted={emitted!r}")
+    app.chamfer_simplify_var.set(False)
+    app.chamfer_level_var.set("Off")
+    cmd = app._build_command(dummy_in, dummy_out)
+    check("chamfer Off emits no flag", "--skip-chamfers" not in cmd, cmd)
+    # no double-append when the template already carries the flags
     app.cmd_var.set("python main.py --skip-fillets {input} {output}")
     cmd = app._build_command(dummy_in, dummy_out)
     check("no double --skip-fillets when template has it",
           cmd.count("--skip-fillets") == 1, cmd)
+    app.chamfer_simplify_var.set(True)
+    app.chamfer_level_var.set("Low")
+    app.cmd_var.set("python main.py --skip-chamfers low {input} {output}")
+    cmd = app._build_command(dummy_in, dummy_out)
+    check("no double --skip-chamfers when template has it",
+          cmd.count("--skip-chamfers") == 1, cmd)
     # reset to inert state before destroy (settings are not saved on direct
     # destroy, but keep widget state clean for the next run)
     app.fillet_simplify_var.set(False)
