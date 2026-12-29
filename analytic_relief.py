@@ -198,6 +198,70 @@ def _slice_envelope(mesh, u, v, n, u_val, v_samples):
     return out
 
 
+
+def _shoulder_model_rms(v_pts, w_pts, vc, wc, R, w_ridge, rf):
+    """RMS error of (v_pts, w_pts) against trough circle(R) + tangent edge fillet(rf) + ridge(w_ridge)."""
+    dv_abs = np.abs(v_pts - vc)
+    if rf <= 1e-6:
+        dw = w_ridge - wc
+        if dw >= R:
+            return float("inf")
+        v_sharp = math.sqrt(max(R * R - dw * dw, 0.0))
+        w_mod = np.where(
+            dv_abs <= v_sharp,
+            wc - np.sqrt(np.maximum(R * R - dv_abs * dv_abs, 0.0)),
+            w_ridge,
+        )
+        return float(np.sqrt(np.mean((w_pts - w_mod) ** 2)))
+    wf = w_ridge - rf
+    dw = wf - wc
+    sum_r = R + rf
+    if abs(dw) >= sum_r - 1e-4:
+        return float("inf")
+    dv_f = math.sqrt(sum_r * sum_r - dw * dw)
+    dv_t = (R / sum_r) * dv_f
+    w_mod = np.empty_like(w_pts)
+    m_tr = dv_abs <= dv_t
+    m_fl = (dv_abs > dv_t) & (dv_abs < dv_f)
+    m_rg = dv_abs >= dv_f
+    w_mod[m_tr] = wc - np.sqrt(np.maximum(R * R - dv_abs[m_tr] ** 2, 0.0))
+    w_mod[m_fl] = wf + np.sqrt(np.maximum(rf * rf - (dv_abs[m_fl] - dv_f) ** 2, 0.0))
+    w_mod[m_rg] = w_ridge
+    return float(np.sqrt(np.mean((w_pts - w_mod) ** 2)))
+
+
+def _fit_groove_edge_fillet(v_pts, w_pts, vc, wc, R, w_ridge, max_rf):
+    """Fit a tangent shoulder fillet radius rf along the edges of a cylindrical groove.
+
+    Returns (rf, e_best, e0_sharp) if a genuine fillet is present, else (None, e_best, e0_sharp).
+    """
+    if len(v_pts) < 8 or max_rf < 0.12:
+        return None, float("inf"), float("inf")
+    e0 = _shoulder_model_rms(v_pts, w_pts, vc, wc, R, w_ridge, 0.0)
+    if not np.isfinite(e0):
+        return None, e0, e0
+    grid = np.linspace(0.08, max_rf, 45)
+    errs = [_shoulder_model_rms(v_pts, w_pts, vc, wc, R, w_ridge, float(r)) for r in grid]
+    best_i = int(np.argmin(errs))
+    r_lo = float(grid[max(0, best_i - 1)])
+    r_hi = float(grid[min(len(grid) - 1, best_i + 1)])
+    gr = 0.6180339887498949
+    for _ in range(18):
+        m1 = r_hi - gr * (r_hi - r_lo)
+        m2 = r_lo + gr * (r_hi - r_lo)
+        if (_shoulder_model_rms(v_pts, w_pts, vc, wc, R, w_ridge, m1)
+                < _shoulder_model_rms(v_pts, w_pts, vc, wc, R, w_ridge, m2)):
+            r_hi = m2
+        else:
+            r_lo = m1
+    r_best = 0.5 * (r_lo + r_hi)
+    e_best = _shoulder_model_rms(v_pts, w_pts, vc, wc, R, w_ridge, r_best)
+    if (r_best >= 0.12 and e_best <= max(0.04, 0.10 * r_best)
+            and e_best <= 0.45 * e0 and (e0 - e_best) >= 0.025):
+        return float(r_best), float(e_best), float(e0)
+    return None, float(e_best), float(e0)
+
+
 def detect_cylindrical_grooves(mesh, planes=None, min_arc_deg=60.0):
     """Detect general partially-cylindrical groove cuts on any planar host face.
 
@@ -514,7 +578,80 @@ def detect_cylindrical_grooves(mesh, planes=None, min_arc_deg=60.0):
             else:
                 g_u_lo, g_u_hi = u_lo, u_hi
 
+            # Detect optional edge fillets along the groove shoulders using the median profile.
+            half_win = 0.48 * pitch if pitch is not None else min(2.5 * r_med, 0.25 * v_span)
+            max_rf = min(1.5 * r_med, 0.45 * (pitch if pitch is not None else 4.0 * r_med))
+            rf_vals = []
+            rf_errs = []
+            rf_e0s = []
+            for g in kept:
+                gmask = valid & (np.abs(v_samples - g["v_center"]) <= half_win)
+                rf, eb, e0 = _fit_groove_edge_fillet(
+                    v_samples[gmask], med[gmask],
+                    g["v_center"], g["w_center"], r_med, g["w_ridge"], max_rf,
+                )
+                g["edge_fillet_radius"] = rf
+                if rf is not None:
+                    rf_vals.append(rf)
+                    rf_errs.append(eb)
+                    rf_e0s.append(e0)
+            edge_fillet_radius = None
+            if rf_vals and len(rf_vals) >= max(1, (len(kept) + 1) // 2):
+                edge_fillet_radius = float(np.median(rf_vals))
+
+            # Measure the host surface that the ridges between grooves lie on:
+            # coplanar with outer host plane, a flat recessed offset plane, or
+            # a large-radius cylindrical crown/dish.
+            ridge_surface = {"type": "host_plane", "offset": float(d_host), "recess": 0.0, "rms": 0.0}
+            if len(kept) >= 2:
+                rp_v_list, rp_w_list = [], []
+                for gi in range(len(kept) - 1):
+                    v0_g = float(kept[gi]["v_center"])
+                    v1_g = float(kept[gi + 1]["v_center"])
+                    vm = 0.5 * (v0_g + v1_g)
+                    half_gap = max(0.25, 0.35 * ((v1_g - v0_g) - 2.0 * r_med))
+                    rm = valid & (np.abs(v_samples - vm) <= half_gap)
+                    if np.count_nonzero(rm) >= 2:
+                        w_hi_r = float(med[rm].max())
+                        rtop = rm & (med >= w_hi_r - 0.015)
+                        rp_v_list.append(v_samples[rtop])
+                        rp_w_list.append(med[rtop])
+                if rp_v_list:
+                    rp_v = np.concatenate(rp_v_list)
+                    rp_w = np.concatenate(rp_w_list)
+                    w_plane = float(np.median(rp_w))
+                    rms_plane = float(np.sqrt(np.mean((rp_w - w_plane) ** 2)))
+                    recess = float(d_host - w_plane)
+                    if recess > 0.05:
+                        pat_span = float(kept[-1]["v_center"] - kept[0]["v_center"])
+                        use_cyl = False
+                        if len(kept) >= 4 and len(rp_v) >= 6:
+                            fit_rs = _fit_circle_2d(rp_v, rp_w)
+                            if fit_rs is not None:
+                                vc_s, wc_s, R_s, rms_arc = fit_rs
+                                if (2.0 * pat_span <= R_s <= 10.0 * pat_span
+                                        and rms_arc <= 0.45 * rms_plane
+                                        and (rms_plane - rms_arc) >= 0.03):
+                                    ridge_surface = {
+                                        "type": "cylinder",
+                                        "v_center": float(vc_s),
+                                        "w_center": float(wc_s),
+                                        "radius": float(R_s),
+                                        "offset": w_plane,
+                                        "recess": recess,
+                                        "rms": float(rms_arc),
+                                    }
+                                    use_cyl = True
+                        if not use_cyl:
+                            ridge_surface = {
+                                "type": "plane",
+                                "offset": w_plane,
+                                "recess": recess,
+                                "rms": rms_plane,
+                            }
+
             patterns.append({
+                "ridge_surface": ridge_surface,
                 "host_normal": n.copy(),
                 "host_offset": float(d_host),
                 "ridge_offset": float(np.median([g["w_ridge"] for g in kept])),
@@ -525,6 +662,10 @@ def detect_cylindrical_grooves(mesh, planes=None, min_arc_deg=60.0):
                 "radius": float(r_med),
                 "pitch": pitch,
                 "count": len(kept),
+                "edge_fillet_radius": edge_fillet_radius,
+                "edge_fillet_count": len(rf_vals),
+                "edge_fillet_rms": float(np.median(rf_errs)) if rf_errs else None,
+                "edge_fillet_sharp_rms": float(np.median(rf_e0s)) if rf_e0s else None,
                 "grooves": kept,
             })
 
@@ -543,8 +684,69 @@ def detect_cylindrical_grooves(mesh, planes=None, min_arc_deg=60.0):
     return deduped
 
 
-def cut_cylindrical_grooves(solid, pattern, extend=2.0, use_pattern_radius=True):
-    """Subtract detected cylindrical grooves from a CadQuery Solid using pure analytic cylinders."""
+def _solve_fillet_to_line(vc, wc, R, rf, w_line, side_sgn):
+    """Exact 2D tangent fillet (radius rf) between trough circle (vc, wc, R) and horizontal line w=w_line."""
+    wf = w_line - rf
+    dw = wf - wc
+    sr = R + rf
+    if abs(dw) >= sr - 0.05:
+        return None
+    dv = math.sqrt(sr * sr - dw * dw)
+    vf = vc + side_sgn * dv
+    pt_t = (vc + side_sgn * (R / sr) * dv, wc + (R / sr) * dw)
+    pt_r = (vf, w_line)
+    va = _unit([pt_r[0] - vf, pt_r[1] - wf])
+    vb = _unit([pt_t[0] - vf, pt_t[1] - wf])
+    vm = _unit(va + vb)
+    pt_m = (vf + rf * vm[0], wf + rf * vm[1])
+    return pt_r, pt_m, pt_t
+
+
+def _solve_fillet_to_surface(vc, wc, R, rf, surf, side_sgn):
+    """Exact 2D tangent fillet (radius rf) between trough circle (vc, wc, R) and ridge_surface."""
+    if surf["type"] != "cylinder":
+        return _solve_fillet_to_line(vc, wc, R, rf, float(surf["offset"]), side_sgn)
+    vc_s = float(surf["v_center"])
+    wc_s = float(surf["w_center"])
+    R_s = float(surf["radius"])
+    is_dish = wc_s > wc
+    r1 = R + rf
+    r2 = (R_s - rf) if is_dish else (R_s + rf)
+    dx = vc_s - vc
+    dy = wc_s - wc
+    d = math.hypot(dx, dy)
+    if d < 1e-6 or d >= r1 + r2 - 1e-4 or d <= abs(r1 - r2) + 1e-4:
+        return None
+    a = (r1 * r1 - r2 * r2 + d * d) / (2.0 * d)
+    h2 = r1 * r1 - a * a
+    if h2 <= 1e-12:
+        return None
+    h = math.sqrt(h2)
+    xm = vc + a * dx / d
+    ym = wc + a * dy / d
+    c1 = (xm + h * (-dy / d), ym + h * (dx / d))
+    c2 = (xm - h * (-dy / d), ym - h * (dx / d))
+    vf, wf = c1 if (c1[0] - vc) * side_sgn > (c2[0] - vc) * side_sgn else c2
+    t_g = _unit([vf - vc, wf - wc])
+    pt_t = (vc + R * t_g[0], wc + R * t_g[1])
+    t_s = _unit([vf - vc_s, wf - wc_s])
+    pt_r = (vc_s + R_s * t_s[0], wc_s + R_s * t_s[1])
+    va = _unit([pt_r[0] - vf, pt_r[1] - wf])
+    vb = _unit([pt_t[0] - vf, pt_t[1] - wf])
+    vm = _unit(va + vb)
+    pt_m = (vf + rf * vm[0], wf + rf * vm[1])
+    return pt_r, pt_m, pt_t
+
+
+def cut_cylindrical_grooves(solid, pattern, extend=2.0, use_pattern_radius=True,
+                            include_edge_fillets=True):
+    """Subtract detected cylindrical grooves from a CadQuery Solid using pure analytic surfaces.
+
+    When edge_fillet_radius is present (and include_edge_fillets=True), extrudes
+    an analytic 2D profile with the circular trough arc and both tangent circular
+    shoulder-fillet arcs (pure CYLINDER + PLANE faces, zero BSPLINEs). Otherwise
+    subtracts plain analytic cylinders.
+    """
     import cadquery as cq
     from reconstruct import check_manifold
 
@@ -555,19 +757,145 @@ def cut_cylindrical_grooves(solid, pattern, extend=2.0, use_pattern_radius=True)
     u_start = u_lo - float(extend)
     length = (u_hi - u_lo) + 2.0 * float(extend)
     r_pat = float(pattern["radius"])
+    rf_pat = pattern.get("edge_fillet_radius") if include_edge_fillets else None
+    d_host = float(pattern["host_offset"])
+    pitch = pattern.get("pitch")
+
+    # When grooves have edge fillets and their interior ridges sit on a recovered
+    # recessed host surface (offset plane or large-radius cylinder), build ONE
+    # continuous pure-analytic 2D profile spanning the whole pattern so fillets
+    # blend tangentially into the ridge surface with ZERO vertical step faces.
+    ridge_surf = pattern.get("ridge_surface") or {"type": "host_plane", "offset": d_host}
+    gs_sorted = sorted(pattern["grooves"], key=lambda g: float(g["v_center"]))
+    if (rf_pat is not None and rf_pat >= 0.10 and len(gs_sorted) >= 2
+            and ridge_surf.get("type") in ("plane", "cylinder")):
+        rf = float(rf_pat)
+        segs = []
+        ok_cont = True
+        for gi, g in enumerate(gs_sorted):
+            r = r_pat if use_pattern_radius else float(g["radius"])
+            vc = float(g["v_center"])
+            wc = float(g["w_center"])
+            left = (_solve_fillet_to_line(vc, wc, r, rf, d_host, -1.0)
+                    if gi == 0 else _solve_fillet_to_surface(vc, wc, r, rf, ridge_surf, -1.0))
+            right = (_solve_fillet_to_line(vc, wc, r, rf, d_host, +1.0)
+                     if gi == len(gs_sorted) - 1 else _solve_fillet_to_surface(vc, wc, r, rf, ridge_surf, +1.0))
+            if left is None or right is None:
+                ok_cont = False
+                break
+            pr_L, pm_L, pt_L = left
+            pr_R, pm_R, pt_R = right
+            if gi > 0 and pr_L[0] <= segs[-1][6][0] + 0.02:
+                ok_cont = False
+                break
+            segs.append((pr_L, pm_L, pt_L, (vc, wc - r), pt_R, pm_R, pr_R))
+
+        if ok_cont and segs:
+            y_dir = np.cross(u, v)
+            y_sgn = 1.0 if float(np.dot(y_dir, n)) > 0.0 else -1.0
+            plane = cq.Plane(
+                origin=cq.Vector(*(u_start * u)),
+                xDir=cq.Vector(*v),
+                normal=cq.Vector(*u),
+            )
+            w_out = d_host + max(2.0, r_pat)
+            wp = (cq.Workplane(plane)
+                  .moveTo(segs[0][0][0], y_sgn * w_out)
+                  .lineTo(segs[0][0][0], y_sgn * segs[0][0][1]))
+            for gi, (pr_L, pm_L, pt_L, pm_B, pt_R, pm_R, pr_R) in enumerate(segs):
+                if gi > 0:
+                    prev_pr_R = segs[gi - 1][6]
+                    if ridge_surf["type"] == "plane":
+                        wp = wp.lineTo(pr_L[0], y_sgn * pr_L[1])
+                    else:
+                        vm = 0.5 * (prev_pr_R[0] + pr_L[0])
+                        sgn_s = -1.0 if ridge_surf["w_center"] > d_host else 1.0
+                        wm = ridge_surf["w_center"] + sgn_s * math.sqrt(
+                            max(ridge_surf["radius"] ** 2 - (vm - ridge_surf["v_center"]) ** 2, 0.0))
+                        wp = wp.threePointArc((vm, y_sgn * wm), (pr_L[0], y_sgn * pr_L[1]))
+                wp = wp.threePointArc((pm_L[0], y_sgn * pm_L[1]), (pt_L[0], y_sgn * pt_L[1]))
+                wp = wp.threePointArc((pm_B[0], y_sgn * pm_B[1]), (pt_R[0], y_sgn * pt_R[1]))
+                wp = wp.threePointArc((pm_R[0], y_sgn * pm_R[1]), (pr_R[0], y_sgn * pr_R[1]))
+            wp = wp.lineTo(segs[-1][6][0], y_sgn * w_out).close()
+            try:
+                tool = wp.extrude(length).val()
+                cand = solid.cut(tool)
+                sols = cand.Solids() if isinstance(cand, cq.Compound) else [cand]
+                best = max(sols, key=lambda s: s.Volume()) if sols else None
+                if best is not None and best.isValid() and check_manifold(best) == 0:
+                    return best, len(gs_sorted)
+            except Exception:
+                pass
 
     cur = solid
     n_cut = 0
     for g in pattern["grooves"]:
         r = r_pat if use_pattern_radius else float(g["radius"])
-        origin = float(g["v_center"]) * v + float(g["w_center"]) * n + u_start * u
-        plane = cq.Plane(
-            origin=cq.Vector(*origin),
-            xDir=cq.Vector(*v),
-            normal=cq.Vector(*u),
-        )
-        cyl = cq.Workplane(plane).circle(r).extrude(length).val()
-        cand = cur.cut(cyl)
+        vc = float(g["v_center"])
+        wc = float(g["w_center"])
+        tool = None
+        if rf_pat is not None and rf_pat >= 0.10:
+            rf = float(rf_pat)
+            w_ridge = float(g.get("w_ridge", d_host))
+            if abs(d_host - w_ridge) <= 0.05:
+                w_ridge = d_host
+            else:
+                w_ridge = min(d_host, w_ridge)
+            wf = w_ridge - rf
+            dw = wf - wc
+            sum_r = r + rf
+            if abs(dw) < sum_r - 0.05:
+                dv = math.sqrt(sum_r * sum_r - dw * dw)
+                # Ensure adjacent shoulder fillets never overlap
+                if pitch is None or dv <= 0.48 * float(pitch):
+                    vf_L = vc - dv
+                    vf_R = vc + dv
+                    t_frac = r / sum_r
+                    pt_L = (vc - t_frac * dv, wc + t_frac * dw)
+                    pt_R = (vc + t_frac * dv, wc + t_frac * dw)
+                    pr_L = (vf_L, w_ridge)
+                    pr_R = (vf_R, w_ridge)
+                    aL1 = math.atan2(pr_L[1] - wf, pr_L[0] - vf_L)
+                    aL2 = math.atan2(pt_L[1] - wf, pt_L[0] - vf_L)
+                    aLm = 0.5 * (aL1 + aL2)
+                    pm_L = (vf_L + rf * math.cos(aLm), wf + rf * math.sin(aLm))
+                    pm_B = (vc, wc - r)
+                    aR1 = math.atan2(pt_R[1] - wf, pt_R[0] - vf_R)
+                    aR2 = math.atan2(pr_R[1] - wf, pr_R[0] - vf_R)
+                    if aR1 < 0.0:
+                        aR1 += 2.0 * math.pi
+                    if aR2 < 0.0:
+                        aR2 += 2.0 * math.pi
+                    aRm = 0.5 * (aR1 + aR2)
+                    pm_R = (vf_R + rf * math.cos(aRm), wf + rf * math.sin(aRm))
+                    w_out = max(d_host, w_ridge) + max(2.0, r)
+                    plane = cq.Plane(
+                        origin=cq.Vector(*(u_start * u)),
+                        xDir=cq.Vector(*v),
+                        normal=cq.Vector(*u),
+                    )
+                    # Note: cq.Plane(origin, xDir=v, normal=u) has yDir = u x v = -n!
+                    # Check sign of yDir . n so local Y aligns with +n:
+                    y_dir = np.cross(u, v)
+                    y_sgn = 1.0 if float(np.dot(y_dir, n)) > 0.0 else -1.0
+                    tool = (cq.Workplane(plane)
+                            .moveTo(pr_L[0], y_sgn * w_out)
+                            .lineTo(pr_L[0], y_sgn * pr_L[1])
+                            .threePointArc((pm_L[0], y_sgn * pm_L[1]), (pt_L[0], y_sgn * pt_L[1]))
+                            .threePointArc((pm_B[0], y_sgn * pm_B[1]), (pt_R[0], y_sgn * pt_R[1]))
+                            .threePointArc((pm_R[0], y_sgn * pm_R[1]), (pr_R[0], y_sgn * pr_R[1]))
+                            .lineTo(pr_R[0], y_sgn * w_out)
+                            .close()
+                            .extrude(length).val())
+        if tool is None:
+            origin = vc * v + wc * n + u_start * u
+            plane = cq.Plane(
+                origin=cq.Vector(*origin),
+                xDir=cq.Vector(*v),
+                normal=cq.Vector(*u),
+            )
+            tool = cq.Workplane(plane).circle(r).extrude(length).val()
+        cand = cur.cut(tool)
         sols = cand.Solids() if isinstance(cand, cq.Compound) else [cand]
         if len(sols) == 1 and sols[0].isValid() and check_manifold(sols[0]) == 0:
             cur = sols[0]

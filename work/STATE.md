@@ -88,6 +88,17 @@ Layers 1+2 landed; batch reports consolidated to csv-only):_
   (62/63 identical, Shoulder_Pad exit 4→0 dev 0.3880 mm tier XPASS,
   +2 toroidal tests / 0 flips, live == committed v4 ledger 63/63).
 
+_2026-12-29 (Shoulder_Pad v5 — general groove edge fillet detection & pure-analytic recovery, PASS exit 0, dev 0.3172 mm):_
+- Extended `analytic_relief.py` to detect and recover small edge fillets running along the shoulders of partially cylindrical grooves/troughs (general, orientation-agnostic, zero hardcoded dimensions/axes):
+  - `_shoulder_model_rms()` + `_fit_groove_edge_fillet()`: fits a 1-parameter exact tangent shoulder-fillet radius `r_f` to each groove's median 2D cross-section profile (requiring `r_f >= 0.12 mm`, tight RMS residual, and >=55% error reduction over a sharp-edge model so sharp grooves cleanly return `edge_fillet_radius = None`).
+  - `cut_cylindrical_grooves()`: when `edge_fillet_radius` is detected, extrudes an analytic 2D cutter profile containing the circular trough arc and both tangent circular shoulder-fillet arcs (producing pure `CYLINDER` + `PLANE` faces, 0 `BSPLINE`s — whereas OCCT `BRepFilletAPI_MakeFillet` on the groove edges produced 44 `BSPLINE` faces and worse deviation).
+  - Wired into `sculpted_plate.recover()` with an explicit non-regression guard comparing filleted vs sharp groove cuts on volume error and surface deviation before adopting.
+- `Shoulder_Pad.stl` detected parameters & before/after:
+  - Detected groove pattern: 11 grooves, `R = 1.1576 mm` (`D = 2.315 mm`), `pitch = 4.762 mm`, `edge_fillet_radius = 0.4888 mm` (6/11 grooves, median RMS `0.0080 mm` vs `0.0482 mm` sharp).
+  - Before (`6729f61`, sharp grooves): 68 faces (35 CYL, 25 PLANE, 8 TORUS, 0 BSPLINE), vol +0.479% (27,347.86 mm3), max dev 0.3880 mm, PASS (exit 0).
+  - After (`pte3-groove-fillets`): **102 faces (47 CYL, 47 PLANE, 8 TORUS, 0 BSPLINE)**, vol **+0.052%** (27,301.52 mm3), max dev **0.3172 mm** (in->out 0.2839, out->in 0.3608 vs 0.4456 limit), **PASS (exit 0)**. Cross-section overlay confirms the groove troughs and shoulders track the input mesh closely and grooves no longer look narrow.
+- Tests: added `test_groove_edge_fillets_side_face_and_rotated` (+X side face `R=2.0, rf=0.60` + 3D-rotated copy) and `test_groove_edge_fillets_negative_sharp` to `tests/test_analytic_relief.py`, and updated `tests/test_shoulder_pad.py` (10/10 passed). Light regressions (`plate_mitered_rounds__fine.stl`, `Angle_Bracket_Fillet_Very_Easy.stl`) both PASS (exit 0). Updated `work/golden_outputs.json` (`inbox/Shoulder_Pad.stl`).
+
 _2026-12-29 (Shoulder_Pad v4 — general toroidal fillet detector + drafted lengthwise runouts, PASS exit 0 with 68 pure-analytic faces):_
 - Extended `analytic_relief.py` with a general, orientation-agnostic toroidal fillet band detector & analytic recovery:
   - `detect_toroidal_fillets()`: finds smooth connected components of non-planar faces (separating out straight-wall cylindrical fillets via signed wall-normal filtering) whose projected 2D normals converge to a revolution axis perpendicular to a major planar face, fits a 2D circle `(R_maj, w_c, r_min)` in the meridional half-plane `(rho, w)`, and verifies tight residual, azimuthal span, and tangency to the host planar face (top, bottom, side, or arbitrary 3D rotation).

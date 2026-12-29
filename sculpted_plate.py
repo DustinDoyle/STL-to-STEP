@@ -748,11 +748,32 @@ def recover(in_path, out_path, hinge_json, tori, existing_solids=None, td=None):
             import analytic_relief
 
             planes = analytic_relief.detect_major_planes(mesh)
+            groove_pats = analytic_relief.detect_cylindrical_grooves(mesh, planes=planes)
             a_solid = base
             n_grooves = 0
-            for pat in analytic_relief.detect_cylindrical_grooves(mesh, planes=planes):
-                a_solid, n_cut = analytic_relief.cut_cylindrical_grooves(a_solid, pat)
-                n_grooves += n_cut
+            n_groove_fillets = 0
+            for pat in groove_pats:
+                if pat.get("edge_fillet_radius"):
+                    fil_solid, n_fil = analytic_relief.cut_cylindrical_grooves(
+                        a_solid, pat, include_edge_fillets=True)
+                    sharp_solid, n_sh = analytic_relief.cut_cylindrical_grooves(
+                        a_solid, pat, include_edge_fillets=False)
+                    use_fil = False
+                    if n_fil == n_sh and n_fil > 0:
+                        _, v_sh, d_sh, t_sh = _measure_solid(in_path, sharp_solid)
+                        _, v_fl, d_fl, t_fl = _measure_solid(in_path, fil_solid)
+                        if t_fl and (not t_sh or (v_fl <= v_sh + 1e-4 and d_fl <= d_sh + 1e-4)):
+                            use_fil = True
+                    if use_fil:
+                        a_solid = fil_solid
+                        n_grooves += n_fil
+                        n_groove_fillets += n_fil
+                    else:
+                        a_solid = sharp_solid
+                        n_grooves += n_sh
+                else:
+                    a_solid, n_cut = analytic_relief.cut_cylindrical_grooves(a_solid, pat)
+                    n_grooves += n_cut
 
             cap_n = np.zeros(3)
             cap_n[ax_idx] = float(side)
@@ -796,7 +817,7 @@ def recover(in_path, out_path, hinge_json, tori, existing_solids=None, td=None):
                 alt, faithful = _try_candidate(a_solid, "analytic")
                 if alt is not None:
                     print(f"main: accepted analytic sculpted-plate fallback "
-                          f"(grooves={n_grooves}, lengthwise_fillets={n_fillets}, toroidal_fillets={n_toroidal}, "
+                          f"(grooves={n_grooves}, groove_fillets={n_groove_fillets}, lengthwise_fillets={n_fillets}, toroidal_fillets={n_toroidal}, "
                           f"faithful={faithful})")
                     return alt, faithful
         except Exception as exc:

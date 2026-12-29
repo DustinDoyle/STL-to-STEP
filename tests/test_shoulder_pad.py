@@ -101,6 +101,8 @@ def test_shoulder_pad_analytic_detectors_and_pure_analytic_solid(shoulder, tmp_p
     assert gp["count"] == 11
     assert 1.10 <= gp["radius"] <= 1.22
     assert gp["pitch"] is not None and abs(gp["pitch"] - 4.762) < 0.05
+    assert gp["edge_fillet_radius"] is not None
+    assert 0.35 <= gp["edge_fillet_radius"] <= 0.60
 
     solid, n_cut = analytic_relief.cut_cylindrical_grooves(base, gp)
     assert n_cut == 11
@@ -132,7 +134,15 @@ def test_shoulder_pad_analytic_detectors_and_pure_analytic_solid(shoulder, tmp_p
     assert counts["TORUS"] == 8
     assert counts["CYLINDER"] >= 20
     assert counts["PLANE"] >= 15
-    assert len(out.Faces()) < 100
+    assert len(out.Faces()) <= 90
+    # Verify zero vertical step faces beside the grooves (z in [14.4, 15.05] with ~0 y-span)
+    v_steps = [
+        f for f in out.Faces()
+        if f.geomType() == "PLANE"
+        and f.BoundingBox().zmin > 14.4 and f.BoundingBox().zmax < 15.05
+        and (f.BoundingBox().ymax - f.BoundingBox().ymin) < 0.05
+    ]
+    assert len(v_steps) == 0
 
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     radii = [BRepAdaptor_Surface(f.wrapped).Cylinder().Radius()

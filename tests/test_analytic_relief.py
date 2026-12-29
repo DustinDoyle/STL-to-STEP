@@ -193,3 +193,124 @@ def test_toroidal_fillet_side_face_and_3d_rotated(tmp_path):
     assert abs(tr["minor_radius"] - 3.0) < 0.15
     expected_n = R_mat @ np.array([1.0, 0.0, 0.0])
     assert float(np.dot(tr["tangent_plane"]["normal"], expected_n)) > 0.98
+
+
+def test_groove_edge_fillets_side_face_and_rotated(tmp_path):
+    """Filleted grooves on +X side face (R=2.0, rf=0.60, count=4, pitch=8.0) and 3D-rotated."""
+    from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+
+    base = cq.Workplane("XY").box(18.0, 48.0, 24.0).val()
+    solid = base
+    R = 2.0
+    rf_true = 0.60
+    for y in (-12.0, -4.0, 4.0, 12.0):
+        cyl = cq.Workplane("XY", origin=(9.0, y, -16.0)).circle(R).extrude(32.0).val()
+        solid = solid.cut(cyl)
+
+    # Fillet the 8 straight groove edges on the +X face
+    g_edges = [
+        e for e in solid.Edges()
+        if e.BoundingBox().xmin > 8.9 and e.BoundingBox().xmax < 9.1
+        and (e.BoundingBox().zmax - e.BoundingBox().zmin) > 20.0
+        and abs(e.BoundingBox().ymin) < 20.0
+    ]
+    assert len(g_edges) == 8
+    mk = BRepFilletAPI_MakeFillet(solid.wrapped)
+    for e in g_edges:
+        mk.Add(rf_true, e.wrapped)
+    mk.Build()
+    assert mk.IsDone()
+    filleted = cq.Shape.cast(mk.Shape())
+
+    mesh = _solid_to_mesh(filleted, tmp_path, "side_filleted_grooves.stl")
+    pats = analytic_relief.detect_cylindrical_grooves(mesh)
+    assert len(pats) >= 1
+    pat = pats[0]
+    assert pat["count"] == 4
+    assert abs(pat["radius"] - R) < 0.08
+    assert pat["edge_fillet_radius"] is not None
+    assert abs(pat["edge_fillet_radius"] - rf_true) < 0.08
+
+    # Analytic recovery produces pure PLANE + CYLINDER (0 BSPLINE) and matches volume
+    rec, n_cut = analytic_relief.cut_cylindrical_grooves(base, pat, include_edge_fillets=True)
+    assert n_cut == 4
+    assert all(f.geomType() in ("PLANE", "CYLINDER") for f in rec.Faces())
+    verr = abs(rec.Volume() - filleted.Volume()) / filleted.Volume()
+    assert verr < 0.005
+
+    # Arbitrarily 3D-rotated copy
+    R_mat = _rot_matrix(rx_deg=25.0, ry_deg=-15.0, rz_deg=35.0)
+    T = np.eye(4)
+    T[:3, :3] = R_mat
+    T[:3, 3] = [8.0, -4.0, 5.0]
+    mesh_rot = mesh.copy()
+    mesh_rot.apply_transform(T)
+    pats_rot = analytic_relief.detect_cylindrical_grooves(mesh_rot)
+    assert len(pats_rot) >= 1
+    assert pats_rot[0]["count"] == 4
+    assert pats_rot[0]["edge_fillet_radius"] is not None
+    assert abs(pats_rot[0]["edge_fillet_radius"] - rf_true) < 0.08
+
+
+def test_groove_edge_fillets_negative_sharp(tmp_path):
+    """Negative case: sharp-edged grooves must report edge_fillet_radius is None."""
+    solid = cq.Workplane("XY").box(24.0, 48.0, 16.0).val()
+    for y in (-12.0, -4.0, 4.0, 12.0):
+        cyl = cq.Workplane("YZ", origin=(-15.0, y, 8.0)).circle(2.0).extrude(30.0).val()
+        solid = solid.cut(cyl)
+    mesh = _solid_to_mesh(solid, tmp_path, "sharp_grooves.stl")
+    pats = analytic_relief.detect_cylindrical_grooves(mesh)
+    assert len(pats) >= 1
+    assert pats[0]["count"] == 4
+    assert pats[0]["edge_fillet_radius"] is None
+
+
+def test_groove_edge_fillets_recessed_ridge_plane(tmp_path):
+    """Filleted grooves sitting on a recessed offset ridge plane (no vertical step walls)."""
+    base = cq.Workplane("XY").box(24.0, 56.0, 16.0).val()
+    # Build a ground-truth solid with a 0.35 mm recessed ridge pad (z=7.65 vs top z=8.0)
+    # and 4 filleted grooves (R=1.5, rf=0.45, pitch=7.0) whose fillets blend smoothly into z=7.65.
+    R, rf, d_host, w_rec = 1.5, 0.45, 8.0, 7.65
+    ys = [-10.5, -3.5, 3.5, 10.5]
+    segs = []
+    for i, yc in enumerate(ys):
+        wc = w_rec - 0.1
+        left = (analytic_relief._solve_fillet_to_line(yc, wc, R, rf, d_host, -1.0)
+                if i == 0 else analytic_relief._solve_fillet_to_line(yc, wc, R, rf, w_rec, -1.0))
+        right = (analytic_relief._solve_fillet_to_line(yc, wc, R, rf, d_host, +1.0)
+                 if i == len(ys) - 1 else analytic_relief._solve_fillet_to_line(yc, wc, R, rf, w_rec, +1.0))
+        segs.append((left[0], left[1], left[2], (yc, wc - R), right[2], right[1], right[0]))
+    plane = cq.Plane(origin=cq.Vector(-14.0, 0.0, 0.0), xDir=cq.Vector(0, 1, 0), normal=cq.Vector(1, 0, 0))
+    wp = cq.Workplane(plane).moveTo(segs[0][0][0], 10.0).lineTo(*segs[0][0])
+    for i, (pr_L, pm_L, pt_L, pm_B, pt_R, pm_R, pr_R) in enumerate(segs):
+        if i > 0:
+            wp = wp.lineTo(*pr_L)
+        wp = wp.threePointArc(pm_L, pt_L).threePointArc(pm_B, pt_R).threePointArc(pm_R, pr_R)
+    tool = wp.lineTo(segs[-1][6][0], 10.0).close().extrude(28.0).val()
+    truth = base.cut(tool)
+
+    mesh = _solid_to_mesh(truth, tmp_path, "recessed_filleted_grooves.stl")
+    pats = analytic_relief.detect_cylindrical_grooves(mesh)
+    assert len(pats) >= 1
+    pat = pats[0]
+    assert pat["count"] == 4
+    assert abs(pat["radius"] - R) < 0.08
+    assert pat["edge_fillet_radius"] is not None
+    assert abs(pat["edge_fillet_radius"] - rf) < 0.08
+    rs = pat["ridge_surface"]
+    assert rs["type"] == "plane"
+    assert abs(rs["offset"] - w_rec) < 0.04
+    assert rs["recess"] > 0.25
+
+    rec, n_cut = analytic_relief.cut_cylindrical_grooves(base, pat, include_edge_fillets=True)
+    assert n_cut == 4
+    assert all(f.geomType() in ("PLANE", "CYLINDER") for f in rec.Faces())
+    # Verify zero vertical step faces beside the grooves (z in [7.4, 8.05] with tiny y-span)
+    v_steps = [
+        f for f in rec.Faces()
+        if f.geomType() == "PLANE"
+        and f.BoundingBox().zmin > 7.4 and f.BoundingBox().zmax < 8.05
+        and (f.BoundingBox().ymax - f.BoundingBox().ymin) < 0.05
+    ]
+    assert len(v_steps) == 0
+    assert abs(rec.Volume() - truth.Volume()) / truth.Volume() < 0.003
