@@ -5,6 +5,56 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (night successor session: exit-4 fidelity diagnostics
+Layers 1+2 landed; batch reports consolidated to csv-only):_
+- Dustin's request: "make exit code 4 in the gui more useful" — the
+  per-body fidelity numbers `fidelity.check()` prints existed only in
+  transient stdout; the GUI captured and discarded them. Implemented
+  `work/PLAN_exit4_useful.md` **Layers 1+2** (GUI-only; no pipeline
+  changes → no golden-pin/tier re-verification, by design):
+  - **Layer 1:** new `fidelity_summary(stdout)` helper in
+    `stl_to_step_gui.py` parses fidelity.py's per-body lines (volume
+    in→out + error %, Euler/topology, deviation vs. limit), body-count
+    mismatch, unmatched/extra solids, unfilled-volume deficit, and the
+    `--skip-fillets/-chamfers` "deviation at omitted … is intentional"
+    context into ONE line. Exit-4 Note becomes `Exit 4: fidelity gate
+    failed — <summary>`, mid-clipped to ≤140 chars (`_clip_middle`).
+    Best-effort: any format drift → None → the generic exit-code
+    message, so the GUI can never crash on pipeline stdout.
+  - **Layer 2:** each result record gains `fidelity_summary` +
+    `fidelity_lines` (raw `fidelity:`/`WARNING: fidelity`/`RESULT:`/
+    `main: --skip` stdout lines, " | "-joined, capped 2000 chars);
+    recorded for every run (PASS numbers are QA data) but displayed
+    only for exit 4.
+  - **Reports consolidated to csv-only** (Dustin's call: "having only
+    a .csv created would be cleaner"; grep confirmed nothing in the
+    repo reads these files — the GUI is the only writer): the
+    redundant `.md` table and near-redundant `.json` (batch metadata
+    only) are dropped; the csv gains the two fidelity columns;
+    `extrasaction="ignore"` so an unexpected record key can never
+    crash batch completion. `stl_to_step_gui.md` + Help text updated.
+- Regexes verified against the real source formats (fidelity.py:295-379,
+  main.py:476-494 / 604-632 / 686-687 / 1016-1018), including inf/nan
+  field tolerance. One plan correction found during implementation:
+  the "keeps exit 0" skip marker only prints on exit-0 runs
+  (main.py:483-491), so the reliable intentional-deviation marker is
+  "deviation at omitted … is intentional" (main.py:477, 605).
+- VERIFIED: `work/gui_smoke.py` **109/109** (was 77; +32 checks:
+  parser single/multi/worst-of/mismatch/unmatched/extra/unfilled/
+  skip-context/garbage/empty/all-PASS/inf, `fidelity_lines` join+cap,
+  `_clip_middle`, the REAL `_run_worker` end-to-end via a fake Popen +
+  recorded `_update_row` — parsed note ≤140 chars, unparseable exit 4
+  → generic note + empty csv cells, csv-only output, Options-off);
+  `tests/test_units.py` + `tests/test_planar_polyhedra.py` **33
+  passed** (the GUI-source-reading tests). Full pytest / golden pin /
+  tier NOT re-run by design — GUI-only change, plan §3 scopes pin/tier
+  re-verification to pipeline changes.
+- **Layer 3 deferred** (pending Dustin's sign-off): machine-readable
+  `reason=` tokens on main.py's RESULT line would touch his files
+  (main.py/fidelity.py) + `run_local_tests.py` RESULT_RE + the
+  skip-fillets/chamfers tests; Layers 1+2 deliver ~90% of the value
+  with zero pipeline risk.
+
 _2026-12-29 (Shoulder_Pad v4 — general toroidal fillet detector + drafted lengthwise runouts, PASS exit 0 with 68 pure-analytic faces):_
 - Extended `analytic_relief.py` with a general, orientation-agnostic toroidal fillet band detector & analytic recovery:
   - `detect_toroidal_fillets()`: finds smooth connected components of non-planar faces (separating out straight-wall cylindrical fillets via signed wall-normal filtering) whose projected 2D normals converge to a revolution axis perpendicular to a major planar face, fits a 2D circle `(R_maj, w_c, r_min)` in the meridional half-plane `(rho, w)`, and verifies tight residual, azimuthal span, and tangency to the host planar face (top, bottom, side, or arbitrary 3D rotation).

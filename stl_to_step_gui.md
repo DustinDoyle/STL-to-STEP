@@ -64,10 +64,16 @@ with the pipeline's own `DECLINED: …` line in the snippet column.
 
 ## Reports
 
-Each batch writes three files to the destination folder, stamped
-`conversion_report_<YYYYmmdd_HHMMSS>`: `.csv` (full stderr snippet per
-file), `.json` (machine-readable), `.md` (table). The on-screen snippet
-is truncated to 240 chars; the CSV keeps the full text.
+Each batch writes one CSV file to the destination folder, stamped
+`conversion_report_<YYYYmmdd_HHMMSS>.csv`: one row per input file with
+the full stderr snippet, plus two fidelity columns —
+`fidelity_summary` (one-line digest of a fidelity-gate failure: worst
+body's volume error, deviation vs. limit, topology mismatch, body-count
+mismatch, net volume deficit) and `fidelity_lines` (the raw fidelity /
+RESULT stdout lines, joined with " | ", capped ~2000 chars). The
+on-screen note is clipped mid-string to ~140 chars; the CSV keeps the
+full text. (Earlier versions also wrote a redundant `.md` table and a
+`.json` copy; both were dropped 2026-12-29 — nothing consumed them.)
 
 ## 3MF / STEP inputs
 

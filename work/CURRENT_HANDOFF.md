@@ -65,8 +65,33 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (repo `6e56659` + GUI folder memory + chamfer wiring — re-verify, don't trust)
+## 2. Verified state at handoff (exit-4 diagnostics Layers 1+2 + csv-only reports on top of the `6e56659` baseline — re-verify, don't trust)
 
+> Successor session (2026-12-29, night, cont. 2): **exit-4 fidelity
+> diagnostics Layers 1+2 landed** (Dustin: "make exit code 4 in the gui
+> more useful") per `work/PLAN_exit4_useful.md` — GUI-only, no pipeline
+> changes (no pin/tier re-verification, by design). New
+> `fidelity_summary()` parses fidelity.py's stdout into a one-line
+> digest (volume error, deviation vs. limit, topology, body-count
+> mismatch, unmatched/extra solids, unfilled-volume deficit,
+> --skip intentional-deviation context) → exit-4 Note `Exit 4:
+> fidelity gate failed — <summary>` (mid-clipped ≤140 chars via
+> `_clip_middle`); result records gain `fidelity_summary` +
+> `fidelity_lines` (raw lines, " | "-joined, cap 2000; recorded for
+> every run, displayed only for exit 4). **Batch reports consolidated
+> to csv-only** (Dustin's call; grep-verified nothing reads them):
+> .md/.json writers dropped, csv gains the two fidelity columns,
+> `extrasaction="ignore"` for robustness. Regexes verified against
+> fidelity.py:295-379 + main.py:476-494/604-632/686-687/1016-1018
+> (inf/nan-tolerant fields); one plan correction: the "keeps exit 0"
+> skip marker only prints on exit-0 runs — the reliable marker is
+> "deviation at omitted … is intentional" (main.py:477, 605).
+> VERIFIED: `work/gui_smoke.py` **109/109** (was 77; +32 incl. the
+> real `_run_worker` end-to-end via fake Popen + recorded
+> `_update_row`), `test_units.py` + `test_planar_polyhedra.py` **33
+> passed**. **Layer 3 deferred** pending Dustin's sign-off (RESULT-line
+> `reason=` tokens touch his files + run_local_tests.py RESULT_RE).
+>
 > Successor session (2026-12-29, night, cont.): Dustin's **`6e56659`**
 > — `--skip-chamfers[=off|low|med|high]` (default off; bare = low;
 > unknown `=level` exits 3; parsed by `extract_skip_chamfers` before
@@ -259,7 +284,7 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   var). No cad-logic files modified.
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
-- GUI on-screen smoke **77/77** (`DISPLAY=:0`; script is the committed
+- GUI on-screen smoke **109/109** (`DISPLAY=:0`; script is the committed
   `work/gui_smoke.py` — rerun if the GUI changes; it was formerly
   `/tmp` scratch). Also committed: `work/compare_step_values.py`
   (run-over-run STEP output diff; run from repo root).
@@ -285,7 +310,15 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   dialogs reopen in the last folder (`_dialog_initialdir` precedence:
   last_folder → dest → cwd → None). 27 new smoke checks incl. a
   patched-SETTINGS_PATH restore phase + a no-write guard on Dustin's
-  real settings file.
+  real settings file. **Exit-4 diagnostics + csv-only reports
+  (2026-12-29, this session):** +32 smoke checks — parser one-liners vs
+  synthetic fidelity stdout (worst-of, mismatch, unmatched/extra,
+  unfilled deficit, skip context, garbage/empty/all-PASS → None,
+  inf/nan fields), `fidelity_lines` join+cap, `_clip_middle`, the real
+  `_run_worker` end-to-end via fake Popen + recorded `_update_row`
+  (parsed note ≤140 chars; unparseable exit 4 → generic note + empty
+  csv cells), csv-only report with `fidelity_summary`/`fidelity_lines`
+  columns + Options-off.
 - Tonight's Dustin pipeline fixes, ALL verified by me: `edbe17c`
   Part_Holder → `8a2fb30` multi-tier harness → `b044f5f`
   Filament_Feeder (section_slabs.py; −96.5%→+0.056%) → `85065c4`
@@ -317,7 +350,8 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   default off output-neutral — pin 2/2; 48 chamfer+fillet tests).
   Plus my `cf532d9` GUI night-feedback + `a5e0fb4` Help-button
   removal + `bd37818` fine-grained fillet-level emission + folder
-  memory (`6cb366b`) + chamfer wiring (this session).
+  memory (`6cb366b`) + chamfer wiring (`c1acf7a`) + exit-4 diagnostics
+  Layers 1+2 + csv-only reports (this session).
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
 

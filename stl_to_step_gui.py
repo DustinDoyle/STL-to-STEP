@@ -123,8 +123,12 @@ BATCH REPORTS & COLLISION POLICY
   "If file exists" picks the collision policy (Ask / Auto-increment /
   Overwrite / Skip); both it and the unit choices are remembered
   between sessions (gui_settings.json).  Options menu: "Write batch
-  log files" toggles the per-batch csv/json/md reports in the
-  destination folder (the on-screen table is unaffected).
+  log files" toggles the per-batch csv report in the
+  destination folder (the on-screen table is unaffected).  For a
+  fidelity-gate failure (exit 4) the csv's fidelity_summary column
+  carries a one-line digest (volume error, deviation vs. limit,
+  topology, body-count mismatch, volume deficit) and fidelity_lines
+  keeps the raw fidelity stdout lines.
 
 --- FUTURE / PLACEHOLDER SECTIONS (not implemented yet) ---
   * Unit auto-detection heuristics (bbox plausibility vs. typical
@@ -193,6 +197,177 @@ def explain_exit_code(code, template, stdout=None):
                     "or was terminated (exception/signal)")
         expl = f"conversion command failed (exit code {code})"
     return f"Exit {code}: {expl}"
+
+
+# -----------------------------------------------------------------------------
+# Exit-4 (fidelity gate) diagnostics
+#
+# fidelity.check() prints rich per-body numbers to main.py's stdout (volume
+# in->out + error %, Euler/genus/topology, deviation max vs limit, body-count
+# mismatch, unmatched/extra solids, unfilled-volume deficit) and main.py's
+# RESULT line.  The GUI captures that stdout but used to discard it, so an
+# exit 4 only showed a generic message.  fidelity_summary() turns the block
+# into a one-line human summary for the batch Note column and the CSV report
+# (Dustin 2026-12-29; work/PLAN_exit4_useful.md Layers 1-2).  Parsing is
+# best-effort: format drift makes it return None and the caller falls back to
+# its generic exit-code message, so the GUI can never crash on pipeline
+# output.  Patterns mirror run_local_tests.py's RESULT_RE / "deviation max=".
+# Numeric fields use \S+ rather than [\d.]+ so pathological "inf"/"nan"
+# renderings (fidelity.py formats volumes/deviations with :.4f, but verr can
+# be inf for zero-volume inputs) still parse; _fidelity_fnum sorts those last.
+_FIDELITY_BODY_RE = re.compile(
+    r"fidelity: body (\d+) -> solid (\d+): (FAIL|PASS) "
+    r"volume=(\S+) -> (\S+) mm3 \(error ([^%)]+)%\) "
+    r"Euler=(-?\d+) -> (-?\d+) genus=(\S+) -> (\S+) "
+    r"topology=(\w+) deviation max=(\S+) mm "
+    r"\(in->out \S+, out->in \S+, limit (\S+)\)")
+_FIDELITY_HEADER_RE = re.compile(r"fidelity: input bodies=(\d+) output solids=(\d+)")
+_FIDELITY_UNMATCHED_RE = re.compile(r"fidelity body \d+: no matching output solid")
+_FIDELITY_EXTRA_RE = re.compile(r"fidelity solid \d+: extra output solid")
+_FIDELITY_UNFILLED_RE = re.compile(
+    r"WARNING: unfilled volume \([^)]*\): ([\d.]+) mm3 \(([\d.]+)% of input\)")
+
+
+def _fidelity_fnum(text):
+    """float for a fidelity number field; 'inf'/'nan'/garbage -> +inf (sorts
+    last in worst-of comparisons instead of corrupting them)."""
+    try:
+        v = float(text)
+    except ValueError:
+        return float("inf")
+    if v != v or v == float("inf") or v == float("-inf"):
+        return float("inf")
+    return v
+
+
+def fidelity_summary(stdout_text):
+    """One-line summary of a fidelity gate failure parsed from main.py stdout,
+    or None when there is nothing notable / nothing parseable.
+
+    Examples (exit 4):
+      "volume 1.566% (763200.00 -> 751234.50 mm3), deviation 3.4210 mm
+       > 0.2500 mm limit, topology mismatch (Euler -2 -> 0)"
+      "2/3 bodies failed; worst (body 1): volume ..."
+      "body count mismatch (input 3 -> output 2), ..."
+    Returns None for clean passes and unparseable output; the caller then
+    keeps its generic exit-code message (Note) or an empty CSV cell.
+    """
+    if not stdout_text or "fidelity" not in stdout_text:
+        return None
+    try:
+        bodies, header = [], None
+        unmatched = extra = 0
+        unfilled, skip_ctx = None, False
+        for line in stdout_text.splitlines():
+            m = _FIDELITY_BODY_RE.search(line)
+            if m:
+                bodies.append({
+                    "idx": int(m.group(1)), "status": m.group(3),
+                    "vol_in": float(m.group(4)), "vol_out": float(m.group(5)),
+                    "vol_err": m.group(6),
+                    "euler_in": int(m.group(7)), "euler_out": int(m.group(8)),
+                    "topo": m.group(11), "dev": m.group(12),
+                    "dev_limit": m.group(13),
+                })
+                continue
+            hm = _FIDELITY_HEADER_RE.search(line)
+            if hm:
+                header = (int(hm.group(1)), int(hm.group(2)))
+                continue
+            if _FIDELITY_UNMATCHED_RE.search(line):
+                unmatched += 1
+                continue
+            if _FIDELITY_EXTRA_RE.search(line):
+                extra += 1
+                continue
+            um = _FIDELITY_UNFILLED_RE.search(line)
+            if um:
+                unfilled = (float(um.group(1)), float(um.group(2)))
+                continue
+            # --skip-fillets/--skip-chamfers context: main.py prints
+            # "...deviation at omitted fillets/chamfers is intentional"
+            # (main.py:477, 605) whenever the fidelity check runs on a
+            # skipped-simplification build — the marker for "this deviation
+            # is intentional", on both exit-0 and exit-4 runs.
+            if "deviation at omitted" in line:
+                skip_ctx = True
+        if not bodies and header is None and unfilled is None \
+                and not unmatched and not extra:
+            return None
+        parts = []
+        if header and header[0] != header[1]:
+            parts.append(f"body count mismatch (input {header[0]} -> "
+                         f"output {header[1]})")
+        failed = [b for b in bodies if b["status"] == "FAIL"]
+        if failed:
+            if len(failed) > 1:
+                worst = max(failed, key=lambda b: (_fidelity_fnum(b["dev"]),
+                                                   _fidelity_fnum(b["vol_err"])))
+                head = (f"{len(failed)}/{len(bodies)} bodies failed; worst "
+                        f"(body {worst['idx']}): ")
+            else:
+                worst, head = failed[0], ""
+            seg = [f"volume {worst['vol_err']}% "
+                   f"({worst['vol_in']:,.2f} -> {worst['vol_out']:,.2f} mm3)"]
+            if _fidelity_fnum(worst["dev"]) > _fidelity_fnum(worst["dev_limit"]):
+                seg.append(f"deviation {worst['dev']} mm > "
+                           f"{worst['dev_limit']} mm limit")
+            if worst["topo"] != "match":
+                seg.append(f"topology mismatch (Euler {worst['euler_in']} -> "
+                           f"{worst['euler_out']})")
+            parts.append(head + ", ".join(seg))
+        if unmatched:
+            parts.append(f"{unmatched} input bod"
+                         f"{'y' if unmatched == 1 else 'ies'} without a "
+                         f"matching solid")
+        if extra:
+            parts.append(f"{extra} extra output solid"
+                         f"{'s' if extra != 1 else ''}")
+        if unfilled:
+            parts.append(f"net volume deficit {unfilled[0]:,.2f} mm3 "
+                         f"({unfilled[1]:.2f}% of input)")
+        if not parts:
+            return None  # every parsed body passed -> clean run, nothing notable
+        summary = "; ".join(parts)
+        if skip_ctx and failed:
+            summary = "intentional simplification deviation: " + summary
+        return summary
+    except Exception:
+        return None
+
+
+# Fidelity-related stdout lines kept verbatim in the batch report CSV
+# (per-body numbers, warnings, the RESULT line, and --skip context lines).
+_FIDELITY_LINE_PREFIXES = ("fidelity:", "WARNING: fidelity", "RESULT:",
+                           "main: --skip")
+
+
+def fidelity_lines(stdout_text, cap=2000):
+    """Join fidelity-related stdout lines with " | " (one flat, greppable
+    line for the CSV cell), capped at ~cap chars; "" when there are none.
+
+    Raw context complementing fidelity_summary(): per-body PASS lines on
+    clean runs (useful QA volume data), WARNING lines, main.py's RESULT
+    line, and --skip-fillets/--skip-chamfers context lines.
+    """
+    if not stdout_text:
+        return ""
+    picked = [ln.strip() for ln in stdout_text.splitlines()
+              if ln.strip().startswith(_FIDELITY_LINE_PREFIXES)]
+    if not picked:
+        return ""
+    return " | ".join(picked)[:cap]
+
+
+def _clip_middle(text, limit=140):
+    """Truncate text mid-string with "…" so both the head (worst body's
+    numbers) and the tail (context) stay visible; unchanged if it fits.
+    Used for the batch-table Note column; the CSV report keeps full text."""
+    if len(text) <= limit:
+        return text
+    keep = limit - 1  # room for the ellipsis itself
+    head = keep // 2
+    return text[:head] + "…" + text[-(keep - head):]
 
 
 # -----------------------------------------------------------------------------
@@ -421,8 +596,8 @@ class STLToSTEPGui:
         self.dest_entry.grid(row=0, column=1, sticky="ew", padx=6, pady=4)
         ttk.Button(out_frame, text="Browse…", command=self._browse_dest).grid(row=0, column=2, padx=6, pady=4)
         ToolTip(self.dest_entry,
-                "Folder the converted .step files and the batch reports\n"
-                "(csv/json/md) are written to.  Defaults to <repo>/output_step;\n"
+                "Folder the converted .step files and the batch report\n"
+                "(csv) are written to.  Defaults to <repo>/output_step;\n"
                 "remembered between sessions (gui_settings.json).")
 
         ttk.Label(out_frame, text="If file exists:").grid(row=0, column=3, sticky="e", padx=6, pady=4)
@@ -1164,6 +1339,8 @@ class STLToSTEPGui:
                         "output_bytes": 0,
                         "exit_code": None,
                         "stderr_snippet": "Skipped due to existing file",
+                        "fidelity_summary": None,
+                        "fidelity_lines": "",
                     }
                     results.append(rec)
                     self._update_row(iid, "Skipped", "0.00", "-", "-", "File exists")
@@ -1211,6 +1388,13 @@ class STLToSTEPGui:
             out_bytes = out_path.stat().st_size if out_path.exists() else 0
             stderr_snippet = " ".join(stderr_text.strip().split())[:240]
 
+            # Fidelity diagnostics (work/PLAN_exit4_useful.md Layer 2):
+            # parsed one-liner + raw stdout lines, recorded for every run
+            # (PASS numbers are QA data; mostly empty) but only surfaced in
+            # the Note column for the fidelity-gate failure (exit 4).
+            fsum = fidelity_summary(stdout_text)
+            fid_lines = fidelity_lines(stdout_text)
+
             if self.stop_event.is_set():
                 status = "CANCELLED"
             elif exit_code == 0:
@@ -1227,6 +1411,8 @@ class STLToSTEPGui:
                 "output_bytes": out_bytes,
                 "exit_code": exit_code,
                 "stderr_snippet": stderr_snippet,
+                "fidelity_summary": fsum,
+                "fidelity_lines": fid_lines,
             })
 
             if status == "OK":
@@ -1234,10 +1420,18 @@ class STLToSTEPGui:
             else:
                 # Plain-English explanation of the exit code in the note
                 # column itself (Dustin 2026-12-28), followed by the raw
-                # stderr snippet when there is one.
-                expl = explain_exit_code(exit_code, self.cmd_var.get(), stdout_text)
-                if expl is None:  # e.g. exit 0 but the batch was cancelled
-                    expl = f"conversion command ended (exit code {exit_code})"
+                # stderr snippet when there is one.  For the fidelity-gate
+                # failure (exit 4) the captured stdout's per-body numbers
+                # lead the note when they parse (Dustin 2026-12-29); the
+                # note stays ~140 chars (mid-clipped), the CSV keeps the
+                # full summary + raw lines.
+                if exit_code == 4 and fsum:
+                    expl = _clip_middle(f"Exit 4: fidelity gate failed — {fsum}")
+                else:
+                    expl = explain_exit_code(exit_code, self.cmd_var.get(),
+                                             stdout_text)
+                    if expl is None:  # e.g. exit 0 but the batch was cancelled
+                        expl = f"conversion command ended (exit code {exit_code})"
                 note = (expl if not stderr_snippet
                         else f"{expl}  |  stderr: {stderr_snippet}")
             self._update_row(
@@ -1251,7 +1445,7 @@ class STLToSTEPGui:
             self._update_progress(idx, total)
 
         total_elapsed = round(time.perf_counter() - batch_start, 3)
-        report_paths = self._write_reports(dest, stamp, results, total_elapsed)
+        report_paths = self._write_reports(dest, stamp, results)
 
         def finish():
             self.run_btn.config(state="normal")
@@ -1291,55 +1485,30 @@ class STLToSTEPGui:
         pct = (done / total) * 100 if total else 0
         self.root.after(0, lambda: self.progress_var.set(pct))
 
-    def _write_reports(self, dest: Path, stamp: str, results: list[dict], total_elapsed: float) -> list[Path]:
+    def _write_reports(self, dest: Path, stamp: str, results: list[dict]) -> list[Path]:
         if not self.write_reports_var.get():
             return []  # Options > Write batch log files is off
         base = dest / f"conversion_report_{stamp}"
         csv_path = base.with_suffix(".csv")
-        json_path = base.with_suffix(".json")
-        md_path = base.with_suffix(".md")
 
-        # CSV
+        # Single CSV report per batch (Dustin 2026-12-29: csv-only — nothing
+        # in the repo reads these files, so the .md table (redundant with the
+        # CSV) and the .json (batch metadata only) were dropped).  The new
+        # fidelity_summary/fidelity_lines columns keep the exit-4 diagnostics
+        # (work/PLAN_exit4_useful.md Layer 2).  extrasaction="ignore" so an
+        # unexpected record key can never crash batch completion.
         fields = [
             "input_file", "output_file", "status", "duration_s",
             "input_bytes", "output_bytes", "exit_code", "stderr_snippet",
+            "fidelity_summary", "fidelity_lines",
         ]
         with csv_path.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fields)
+            writer = csv.DictWriter(f, fieldnames=fields,
+                                    extrasaction="ignore")
             writer.writeheader()
             writer.writerows(results)
 
-        # JSON
-        payload = {
-            "timestamp": stamp,
-            "total_files": len(results),
-            "total_duration_s": total_elapsed,
-            "command_template": self.cmd_var.get().strip(),
-            "results": results,
-        }
-        json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-
-        # Markdown
-        lines = [
-            f"# STL-to-STEP Conversion Report ({stamp})",
-            "",
-            f"- **Command:** `{self.cmd_var.get().strip()}`",
-            f"- **Total Files:** {len(results)}",
-            f"- **Total Time:** {total_elapsed:.3f}s",
-            "",
-            "| File | Status | Time (s) | In (B) | Out (B) | Exit | Note |",
-            "| :--- | :---: | :---: | :---: | :---: | :---: | :--- |",
-        ]
-        for r in results:
-            name = Path(r["input_file"]).name
-            note = (r["stderr_snippet"] or Path(r["output_file"]).name).replace("|", "/")
-            lines.append(
-                f"| {name} | {r['status']} | {r['duration_s']} | {r['input_bytes']} | "
-                f"{r['output_bytes']} | {r['exit_code']} | {note} |"
-            )
-        md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-        return [csv_path, json_path, md_path]
+        return [csv_path]
 
 
 def _is_wsl() -> bool:

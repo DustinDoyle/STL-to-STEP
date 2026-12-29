@@ -1,4 +1,20 @@
-# PLAN (not implemented): useful exit-code-4 feedback in the GUI
+# PLAN: useful exit-code-4 feedback in the GUI
+
+**STATUS (2026-12-29): Layers 1+2 IMPLEMENTED** — GUI-only, verified
+(`work/gui_smoke.py` 109/109; `test_units.py` + `test_planar_polyhedra.py`
+33 passed). `fidelity_summary()` / `fidelity_lines()` / `_clip_middle()`
+live in `stl_to_step_gui.py`; the exit-4 Note leads with the parsed
+digest. Deviations from the draft below: **(a)** batch reports
+consolidated to **csv-only** per Dustin ("having only a .csv created
+would be cleaner"; grep-verified nothing in the repo reads them) — the
+.json/.md writers are gone and the csv gains `fidelity_summary` +
+`fidelity_lines` columns; **(b)** the skip-context marker is
+"deviation at omitted … is intentional" (main.py:477, 605), NOT the
+"keeps exit 0" line — that one only prints on exit-0 runs
+(main.py:483-491) and so can never accompany FIDELITY_FAILED;
+**(c)** numeric regex fields are `\S+` + inf/nan-tolerant parsing.
+**Layer 3 NOT implemented** — pending Dustin's sign-off (touches
+main.py/fidelity.py + run_local_tests.py RESULT_RE + skip tests).
 
 _Drafted 2026-12-29 at Dustin's request: "make exit code 4 in the gui more
 useful to the end user — what info is reasonably available (volume

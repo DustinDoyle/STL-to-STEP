@@ -1,9 +1,12 @@
 """On-screen smoke test for stl_to_step_gui (Dustin 2026-12-28 directive:
 GUI help/Options menu + unit-of-measure handling; Dustin 2026-12-29:
-folder memory). Builds the real window on DISPLAY=:0, asserts the new
-controls exist, exercises _build_command flag-append logic, folder
-memory (dialogs reopen in the last folder; working dir + destination
-folder persist), then destroys without saving settings."""
+folder memory + exit-4 fidelity diagnostics). Builds the real window on
+DISPLAY=:0, asserts the new controls exist, exercises _build_command
+flag-append logic, folder memory (dialogs reopen in the last folder;
+working dir + destination folder persist), the exit-4 fidelity parser /
+note / csv-only report (work/PLAN_exit4_useful.md Layers 1-2), then
+destroys without saving settings."""
+import csv
 import json
 import os
 import shutil
@@ -455,6 +458,268 @@ try:
 finally:
     gui.SETTINGS_PATH = orig_settings_path
     shutil.rmtree(tmp_root, ignore_errors=True)
+
+# --- exit-4 fidelity diagnostics (work/PLAN_exit4_useful.md Layers 1-2) ---
+# Synthetic stdout blocks match fidelity.py/main.py's exact line formats
+# (verified 2026-12-29 against fidelity.py:295-379 and main.py:476-494,
+# 604-632, 686-687, 1016-1018).
+
+ONE_BODY_FAIL = (
+    "fidelity: input bodies=1 output solids=1\n"
+    "fidelity: body 0 -> solid 0: FAIL volume=763200.0000 -> 751234.5000 mm3 "
+    "(error 1.566%) Euler=-2 -> 0 genus=1 -> 0 topology=MISMATCH "
+    "deviation max=3.4210 mm (in->out 3.4100, out->in 3.4210, limit 0.2500)\n"
+    "WARNING: fidelity body 0: surface deviation 3.4210 mm > 0.2500 mm\n"
+    "fidelity: FAIL (1.234 s)\n"
+    "RESULT: FIDELITY_FAILED exit=4 in=/x/in.stl out=/x/out.step solids=1 "
+    "volume=751234.5000 (output retained for inspection)\n"
+)
+EXPECTED_ONE = ("volume 1.566% (763,200.00 -> 751,234.50 mm3), "
+                "deviation 3.4210 mm > 0.2500 mm limit, "
+                "topology mismatch (Euler -2 -> 0)")
+
+_s = gui.fidelity_summary(ONE_BODY_FAIL)
+check("summary: single FAIL body -> full one-liner", _s == EXPECTED_ONE, repr(_s))
+
+MULTI = (
+    "fidelity: input bodies=3 output solids=3\n"
+    "fidelity: body 0 -> solid 0: PASS volume=100.0000 -> 100.0010 mm3 "
+    "(error 0.001%) Euler=2 -> 2 genus=0 -> 0 topology=match "
+    "deviation max=0.0010 mm (in->out 0.0010, out->in 0.0010, limit 0.2500)\n"
+    "fidelity: body 1 -> solid 1: FAIL volume=500.0000 -> 490.0000 mm3 "
+    "(error 2.000%) Euler=0 -> 0 genus=1 -> 1 topology=match "
+    "deviation max=1.1000 mm (in->out 1.0000, out->in 1.1000, limit 0.2500)\n"
+    "fidelity: body 2 -> solid 2: FAIL volume=900.0000 -> 850.0000 mm3 "
+    "(error 5.556%) Euler=0 -> 2 genus=1 -> 0 topology=MISMATCH "
+    "deviation max=0.3000 mm (in->out 0.2000, out->in 0.3000, limit 0.2500)\n"
+    "fidelity: FAIL (2.000 s)\n"
+)
+_s = gui.fidelity_summary(MULTI)
+check("summary: multi-body -> N/M failed header",
+      _s is not None and _s.startswith("2/3 bodies failed; worst (body 1):"),
+      repr(_s))
+check("summary: worst body = max deviation (not max volume error)",
+      _s is not None and "deviation 1.1000 mm" in _s, repr(_s))
+
+MISMATCH = (
+    "fidelity: input bodies=3 output solids=2\n"
+    "WARNING: fidelity body-count mismatch: input=3 output=2\n"
+    "fidelity: body 0 -> solid 0: PASS volume=10.0000 -> 10.0000 mm3 "
+    "(error 0.000%) Euler=2 -> 2 genus=0 -> 0 topology=match "
+    "deviation max=0.0000 mm (in->out 0.0000, out->in 0.0000, limit 0.2500)\n"
+    "fidelity: body 1 -> solid 1: PASS volume=20.0000 -> 20.0000 mm3 "
+    "(error 0.000%) Euler=2 -> 2 genus=0 -> 0 topology=match "
+    "deviation max=0.0000 mm (in->out 0.0000, out->in 0.0000, limit 0.2500)\n"
+    "WARNING: fidelity body 2: no matching output solid "
+    "(input volume=30.0000 mm3, Euler=2)\n"
+    "fidelity: FAIL (1.000 s)\n"
+)
+_s = gui.fidelity_summary(MISMATCH)
+check("summary: body-count mismatch + unmatched body",
+      _s == ("body count mismatch (input 3 -> output 2); "
+             "1 input body without a matching solid"), repr(_s))
+
+EXTRA = (
+    "fidelity: input bodies=1 output solids=2\n"
+    "fidelity: body 0 -> solid 0: PASS volume=10.0000 -> 10.0000 mm3 "
+    "(error 0.000%) Euler=2 -> 2 genus=0 -> 0 topology=match "
+    "deviation max=0.0000 mm (in->out 0.0000, out->in 0.0000, limit 0.2500)\n"
+    "WARNING: fidelity solid 1: extra output solid "
+    "(output volume=5.0000 mm3, Euler=2)\n"
+    "fidelity: FAIL (1.000 s)\n"
+)
+_s = gui.fidelity_summary(EXTRA)
+check("summary: extra output solid (+ inherent count mismatch)",
+      _s == "body count mismatch (input 1 -> output 2); 1 extra output solid",
+      repr(_s))
+
+UNFILLED = (
+    "fidelity: input bodies=1 output solids=1\n"
+    "fidelity: body 0 -> solid 0: FAIL volume=76250.0000 -> 75015.4322 mm3 "
+    "(error 1.619%) Euler=2 -> 2 genus=0 -> 0 topology=match "
+    "deviation max=0.3000 mm (in->out 0.2000, out->in 0.3000, limit 0.2500)\n"
+    "WARNING: unfilled volume (final output): 1234.5678 mm3 "
+    "(1.619% of input); input=76250.0000 mm3 output=75015.4322 mm3; "
+    "output contains less material than the input. No additional fill applied.\n"
+    "RESULT: FIDELITY_FAILED exit=4 in=/x/in.stl out=/x/out.step solids=1 "
+    "volume=75015.4322 (output retained for inspection)\n"
+)
+_s = gui.fidelity_summary(UNFILLED)
+check("summary: unfilled-volume deficit token",
+      _s is not None
+      and "net volume deficit 1,234.57 mm3 (1.62% of input)" in _s, repr(_s))
+
+SKIP_CTX = (
+    "main: --skip-fillets applied; sharp edges replace simple "
+    "constant-radius fillets\n"
+    "main: --skip-fillets fidelity below is measured against the filleted "
+    "input; deviation at omitted fillets is intentional\n"
+    + ONE_BODY_FAIL
+)
+_s = gui.fidelity_summary(SKIP_CTX)
+check("summary: --skip-fillets context -> intentional-deviation prefix",
+      _s is not None and _s.startswith("intentional simplification deviation: "),
+      repr(_s))
+
+check("summary: empty stdout -> None", gui.fidelity_summary("") is None)
+check("summary: None stdout -> None", gui.fidelity_summary(None) is None)
+check("summary: garbage stdout -> None", gui.fidelity_summary("hello world\n") is None)
+check("summary: all-PASS bodies -> None (clean run)",
+      gui.fidelity_summary(MULTI.replace("FAIL", "PASS")
+                           .replace("MISMATCH", "match")) is None)
+check("summary: inf/nan numeric fields parse (no crash)",
+      gui.fidelity_summary(
+          "fidelity: body 0 -> solid 0: FAIL volume=0.0000 -> 5.0000 mm3 "
+          "(error inf%) Euler=2 -> 2 genus=0 -> 0 topology=match "
+          "deviation max=inf mm (in->out inf, out->in inf, limit 0.2500)")
+      is not None)
+
+_fl = gui.fidelity_lines(ONE_BODY_FAIL)
+check("lines: fidelity + RESULT lines kept, ' | '-joined",
+      _fl.startswith("fidelity: input bodies=1")
+      and "RESULT: FIDELITY_FAILED" in _fl and " | " in _fl, _fl[:80])
+check("lines: non-fidelity stdout excluded",
+      "processing" not in gui.fidelity_lines("processing...\n" + ONE_BODY_FAIL))
+check("lines: capped at 2000 chars",
+      len(gui.fidelity_lines(ONE_BODY_FAIL * 60)) <= 2000)
+check("lines: empty/None stdout -> ''",
+      gui.fidelity_lines("") == "" and gui.fidelity_lines(None) == "")
+
+check("clip: short text unchanged", gui._clip_middle("abc") == "abc")
+_clipped = gui._clip_middle("A" * 60 + "MID" + "B" * 137)
+check("clip: limit chars with mid ellipsis",
+      len(_clipped) == 140 and "…" in _clipped, str(len(_clipped)))
+check("clip: head and tail preserved",
+      _clipped.startswith("A" * 60) and _clipped.endswith("B" * 70))
+
+# End-to-end: a fake Popen + recorded _update_row drive the REAL
+# _run_worker, so note composition and csv writing run for real without a
+# pipeline.  finish() is deferred via root.after(0, ...) and the event loop
+# is never pumped, so no modal fires.
+work_dir = Path(tempfile.mkdtemp(prefix="gui_smoke_exit4_"))
+try:
+    in_file = work_dir / "fake_part.stl"
+    in_file.write_bytes(b"solid smoke\nendsolid smoke\n")
+    dest_dir = work_dir / "dest"
+    dest_dir.mkdir()
+
+    saved_files = app.files
+    saved_cmd = app.cmd_var.get()
+    saved_wr = app.write_reports_var.get()
+    notes = []
+    orig_update_row = app._update_row
+    orig_popen = gui.subprocess.Popen
+
+    class _FakePopenFail:
+        returncode = 4
+
+        def __init__(self, args, **kwargs):
+            pass
+
+        def communicate(self):
+            return ONE_BODY_FAIL, ""
+
+    class _FakePopenGarbage:
+        returncode = 4
+
+        def __init__(self, args, **kwargs):
+            pass
+
+        def communicate(self):
+            return "total garbage\n", ""
+
+    try:
+        app.files = [in_file]
+        app.cmd_var.set("fakecmd")
+        app.write_reports_var.set(True)
+        app._update_row = lambda iid, status, t, ok, ex, note: notes.append(
+            (iid, status, ex, note))
+
+        gui.subprocess.Popen = _FakePopenFail
+        app._run_worker(dest_dir)
+        check("worker: exit-4 note leads with parsed fidelity numbers",
+              bool(notes) and notes[-1][3].startswith(
+                  "Exit 4: fidelity gate failed — volume 1.566%"),
+              repr(notes[-1][3]) if notes else "no rows")
+        check("worker: note clipped to <=140 chars",
+              bool(notes) and len(notes[-1][3]) <= 140,
+              str(len(notes[-1][3])) if notes else "-")
+        check("worker: row records ERROR + exit 4",
+              bool(notes) and notes[-1][1] == "ERROR" and notes[-1][2] == "4")
+
+        csvs = sorted(dest_dir.glob("conversion_report_*.csv"))
+        check("report: exactly one csv written", len(csvs) == 1, str(len(csvs)))
+        check("report: no json/md sidecars (csv-only consolidation)",
+              not list(dest_dir.glob("conversion_report_*.json"))
+              and not list(dest_dir.glob("conversion_report_*.md")))
+        if csvs:
+            with csvs[0].open(newline="", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+            check("report: fidelity columns present",
+                  bool(rows) and "fidelity_summary" in rows[0]
+                  and "fidelity_lines" in rows[0],
+                  str(list(rows[0].keys())) if rows else "no rows")
+            check("report: csv keeps the FULL (unclipped) summary",
+                  bool(rows) and rows[0]["fidelity_summary"] == EXPECTED_ONE,
+                  repr(rows[0]["fidelity_summary"]) if rows else "-")
+            check("report: raw fidelity lines captured in csv",
+                  bool(rows) and "RESULT: FIDELITY_FAILED"
+                  in rows[0]["fidelity_lines"])
+
+        # exit 4 with unparseable stdout -> generic note + empty cells
+        notes2 = []
+        dest2 = work_dir / "dest2"
+        dest2.mkdir()
+        app._update_row = lambda iid, status, t, ok, ex, note: notes2.append(
+            (iid, status, ex, note))
+        gui.subprocess.Popen = _FakePopenGarbage
+        app._run_worker(dest2)
+        check("worker: unparseable exit-4 falls back to generic note",
+              bool(notes2) and notes2[-1][3].startswith(
+                  "Exit 4: fidelity gate failure —"),
+              repr(notes2[-1][3]) if notes2 else "no rows")
+        csvs2 = sorted(dest2.glob("conversion_report_*.csv"))
+        if csvs2:
+            with csvs2[0].open(newline="", encoding="utf-8") as f:
+                rows2 = list(csv.DictReader(f))
+            check("report: empty fidelity cells when nothing parses",
+                  bool(rows2) and rows2[0]["fidelity_summary"] == ""
+                  and rows2[0]["fidelity_lines"] == "")
+
+        # _write_reports direct: schema uniformity + unknown-key robustness
+        dest3 = work_dir / "dest3"
+        dest3.mkdir()
+        fake_results = [{
+            "input_file": "/a/b.stl", "output_file": "/a/b.step",
+            "status": "SKIPPED", "duration_s": 0.0, "input_bytes": 10,
+            "output_bytes": 0, "exit_code": None,
+            "stderr_snippet": "Skipped due to existing file",
+            "fidelity_summary": None, "fidelity_lines": "",
+            "surprise_key": "must be ignored",
+        }]
+        paths = app._write_reports(dest3, "20261229_000000", fake_results)
+        check("report: skipped-style record -> one csv, unknown key ignored",
+              len(paths) == 1
+              and paths[0].name == "conversion_report_20261229_000000.csv",
+              str(paths))
+        if paths:
+            with paths[0].open(newline="", encoding="utf-8") as f:
+                rows3 = list(csv.DictReader(f))
+            check("report: None summary -> empty cell, row intact",
+                  bool(rows3) and rows3[0]["fidelity_summary"] == ""
+                  and rows3[0]["fidelity_lines"] == ""
+                  and rows3[0]["status"] == "SKIPPED")
+        app.write_reports_var.set(False)
+        check("report: Options toggle off -> no files",
+              app._write_reports(dest3, "20261229_999999", fake_results) == [])
+    finally:
+        app._update_row = orig_update_row
+        gui.subprocess.Popen = orig_popen
+        app.files = saved_files
+        app.cmd_var.set(saved_cmd)
+        app.write_reports_var.set(saved_wr)
+finally:
+    shutil.rmtree(work_dir, ignore_errors=True)
 
 check("real gui_settings.json untouched by smoke",
       (gui.SETTINGS_PATH.read_bytes() if gui.SETTINGS_PATH.exists() else None)
