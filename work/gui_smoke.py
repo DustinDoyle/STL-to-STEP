@@ -1,9 +1,14 @@
 """On-screen smoke test for stl_to_step_gui (Dustin 2026-12-28 directive:
-GUI help/Options menu + unit-of-measure handling). Builds the real window
-on DISPLAY=:0, asserts the new controls exist, exercises _build_command
-flag-append logic, then destroys without saving settings."""
+GUI help/Options menu + unit-of-measure handling; Dustin 2026-12-29:
+folder memory). Builds the real window on DISPLAY=:0, asserts the new
+controls exist, exercises _build_command flag-append logic, folder
+memory (dialogs reopen in the last folder; working dir + destination
+folder persist), then destroys without saving settings."""
+import json
 import os
+import shutil
 import sys
+import tempfile
 import tkinter as tk
 from pathlib import Path
 
@@ -16,6 +21,12 @@ from tkinter import ttk  # noqa: E402
 import stl_to_step_gui as gui  # noqa: E402
 
 failures = []
+
+# Dustin's real settings file must never be touched by this script
+# (it destroys without saving; folder-memory checks use a patched
+# SETTINGS_PATH).  Snapshot for a final no-write assertion.
+REAL_SETTINGS_BYTES = (gui.SETTINGS_PATH.read_bytes()
+                       if gui.SETTINGS_PATH.exists() else None)
 
 
 def check(name, cond, detail=""):
@@ -227,9 +238,201 @@ try:
     # settings persistence keys are read at init (in_units/out_units validated)
     check("settings path is repo-local", gui.SETTINGS_PATH == REPO / "gui_settings.json")
 
+    # --- folder memory (Dustin 2026-12-29: 'Add Files' defaults to the
+    # folder it was pointing at at close; working dir + destination
+    # folder persist between sessions) ---
+    orig_settings_path = gui.SETTINGS_PATH
+    orig_cwd, orig_dest = app.cwd_var.get(), app.dest_var.get()
+    orig_last = app._last_dialog_dir
+    tmp_root = Path(tempfile.mkdtemp(dir="/tmp/opencode", prefix="gui_smoke_foldermem_"))
+    other_dir = tmp_root / "other"
+    other_dir.mkdir()
+    try:
+        # _saved_dir: saved value wins; blank/missing/non-string -> default
+        gui.SETTINGS_PATH = tmp_root / "s1.json"
+        gui.SETTINGS_PATH.write_text(json.dumps(
+            {"cwd": str(tmp_root), "dest": "   ", "num": 123}), encoding="utf-8")
+        check("_saved_dir returns saved folder",
+              app._saved_dir("cwd", "fallback") == str(tmp_root))
+        check("_saved_dir blank -> default",
+              app._saved_dir("dest", "fallback") == "fallback")
+        check("_saved_dir missing key -> default",
+              app._saved_dir("nope", "fallback") == "fallback")
+        check("_saved_dir non-string -> default",
+              app._saved_dir("num", "fallback") == "fallback")
+
+        # _dialog_initialdir precedence: last_folder -> dest -> cwd -> None
+        app._last_dialog_dir = str(tmp_root / "gone")   # invalid: skipped
+        app.dest_var.set(str(tmp_root))
+        app.cwd_var.set(str(REPO))
+        check("_dialog_initialdir skips invalid last folder -> dest",
+              app._dialog_initialdir() == str(tmp_root), str(app._dialog_initialdir()))
+        app._last_dialog_dir = str(other_dir)
+        check("_dialog_initialdir prefers last folder",
+              app._dialog_initialdir() == str(other_dir), str(app._dialog_initialdir()))
+        app._last_dialog_dir = ""
+        check("_dialog_initialdir falls back to dest",
+              app._dialog_initialdir() == str(tmp_root))
+        app.dest_var.set("")
+        check("_dialog_initialdir falls back to cwd",
+              app._dialog_initialdir() == str(REPO))
+        app.cwd_var.set("")
+        check("_dialog_initialdir None when nothing valid",
+              app._dialog_initialdir() is None)
+
+        # _add_files: passes initialdir, remembers the chosen folder,
+        # enqueues; cancel changes nothing
+        fake_dir = tmp_root / "picked"
+        fake_dir.mkdir()
+        fake_stl = fake_dir / "part_001.stl"
+        fake_stl.write_bytes(b"solid smoke\nendsolid smoke\n")
+        calls, enqueued = [], []
+
+        def fake_open(**kwargs):
+            calls.append(kwargs)
+            return (str(fake_stl),)
+
+        def fake_open_cancel(**kwargs):
+            calls.append(kwargs)
+            return ()
+
+        def fake_enqueue(paths):
+            enqueued.append(list(paths))
+            return len(paths)
+
+        orig_open, orig_enqueue = gui.filedialog.askopenfilenames, app._enqueue_paths
+        try:
+            gui.filedialog.askopenfilenames = fake_open
+            app._enqueue_paths = fake_enqueue
+            app._last_dialog_dir = str(tmp_root)
+            app._add_files()
+            check("_add_files passes initialdir",
+                  calls and calls[0].get("initialdir") == str(tmp_root), str(calls))
+            check("_add_files enqueues selection",
+                  enqueued == [[str(fake_stl)]], str(enqueued))
+            check("_add_files remembers chosen folder",
+                  app._last_dialog_dir == str(fake_dir), app._last_dialog_dir)
+
+            calls.clear()
+            enqueued.clear()
+            gui.filedialog.askopenfilenames = fake_open_cancel
+            app._last_dialog_dir = str(fake_dir)
+            app._add_files()
+            check("_add_files cancel changes nothing",
+                  bool(calls) and not enqueued and app._last_dialog_dir == str(fake_dir),
+                  f"calls={len(calls)} enqueued={enqueued} last={app._last_dialog_dir}")
+        finally:
+            gui.filedialog.askopenfilenames = orig_open
+            app._enqueue_paths = orig_enqueue
+
+        # _browse_cwd/_browse_dest: initialdir + set var + remember; cancel inert
+        browse_calls = []
+        orig_dir = gui.filedialog.askdirectory
+
+        def fake_browse(**kwargs):
+            browse_calls.append(kwargs)
+            return str(fake_dir)
+
+        try:
+            gui.filedialog.askdirectory = fake_browse
+            app._last_dialog_dir = str(tmp_root)
+            app.cwd_var.set("")
+            app._browse_cwd()
+            check("_browse_cwd sets var and remembers folder",
+                  app.cwd_var.get() == str(fake_dir) and app._last_dialog_dir == str(fake_dir),
+                  f"cwd={app.cwd_var.get()} last={app._last_dialog_dir}")
+            app.dest_var.set("")
+            app._browse_dest()
+            check("_browse_dest sets var and remembers folder",
+                  app.dest_var.get() == str(fake_dir) and app._last_dialog_dir == str(fake_dir),
+                  f"dest={app.dest_var.get()} last={app._last_dialog_dir}")
+            check("browse dialogs pass initialdir",
+                  len(browse_calls) == 2 and all(c.get("initialdir") for c in browse_calls),
+                  str(browse_calls))
+
+            browse_calls.clear()
+            before_cwd, before_dest = app.cwd_var.get(), app.dest_var.get()
+            before_last = app._last_dialog_dir
+            gui.filedialog.askdirectory = lambda **kw: ""
+            app._browse_cwd()
+            app._browse_dest()
+            check("browse cancel changes nothing",
+                  app.cwd_var.get() == before_cwd and app.dest_var.get() == before_dest
+                  and app._last_dialog_dir == before_last and not browse_calls)
+        finally:
+            gui.filedialog.askdirectory = orig_dir
+
+        # _save_settings persists cwd/dest/last_folder
+        gui.SETTINGS_PATH = tmp_root / "s2.json"
+        app.cwd_var.set(str(fake_dir))
+        app.dest_var.set(str(tmp_root))
+        app._last_dialog_dir = str(REPO)
+        app._save_settings()
+        saved = json.loads(gui.SETTINGS_PATH.read_text(encoding="utf-8"))
+        check("_save_settings writes cwd", saved.get("cwd") == str(fake_dir),
+              repr(saved.get("cwd")))
+        check("_save_settings writes dest", saved.get("dest") == str(tmp_root),
+              repr(saved.get("dest")))
+        check("_save_settings writes last_folder", saved.get("last_folder") == str(REPO),
+              repr(saved.get("last_folder")))
+    finally:
+        gui.SETTINGS_PATH = orig_settings_path
+        app.cwd_var.set(orig_cwd)
+        app.dest_var.set(orig_dest)
+        app._last_dialog_dir = orig_last
+        shutil.rmtree(tmp_root, ignore_errors=True)
+
     root.update()
 finally:
     root.destroy()  # direct destroy: no WM close handler, settings untouched
+
+# --- Phase B: settings-restore path (fresh app instance, patched
+# SETTINGS_PATH -> init must restore cwd/dest/last_folder, or fall back
+# to the documented defaults when absent) ---
+orig_settings_path = gui.SETTINGS_PATH
+tmp_root = Path(tempfile.mkdtemp(dir="/tmp/opencode", prefix="gui_smoke_foldermem2_"))
+dir_a, dir_b, dir_c = (tmp_root / n for n in ("cwd", "dest", "last"))
+for d in (dir_a, dir_b, dir_c):
+    d.mkdir()
+root2 = tk.Tk()
+try:
+    try:
+        gui.SETTINGS_PATH = tmp_root / "restore.json"
+        gui.SETTINGS_PATH.write_text(json.dumps(
+            {"cwd": str(dir_a), "dest": str(dir_b), "last_folder": str(dir_c)}),
+            encoding="utf-8")
+        app2 = gui.STLToSTEPGui(root2)
+        root2.update_idletasks()
+        check("restored cwd from settings", app2.cwd_var.get() == str(dir_a),
+              app2.cwd_var.get())
+        check("restored dest from settings", app2.dest_var.get() == str(dir_b),
+              app2.dest_var.get())
+        check("restored last_folder from settings", app2._last_dialog_dir == str(dir_c),
+              repr(app2._last_dialog_dir))
+    finally:
+        root2.destroy()
+
+    root2 = tk.Tk()
+    try:
+        gui.SETTINGS_PATH = tmp_root / "empty.json"
+        gui.SETTINGS_PATH.write_text("{}", encoding="utf-8")
+        app3 = gui.STLToSTEPGui(root2)
+        root2.update_idletasks()
+        check("default cwd without settings",
+              app3.cwd_var.get() == str(REPO), app3.cwd_var.get())
+        check("default dest without settings",
+              app3.dest_var.get() == str(REPO / "output_step"), app3.dest_var.get())
+        check("default last_folder without settings", app3._last_dialog_dir == "",
+              repr(app3._last_dialog_dir))
+    finally:
+        root2.destroy()
+finally:
+    gui.SETTINGS_PATH = orig_settings_path
+    shutil.rmtree(tmp_root, ignore_errors=True)
+
+check("real gui_settings.json untouched by smoke",
+      (gui.SETTINGS_PATH.read_bytes() if gui.SETTINGS_PATH.exists() else None)
+      == REAL_SETTINGS_BYTES)
 
 print()
 if failures:

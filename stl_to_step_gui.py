@@ -18,8 +18,11 @@ from tkinter import filedialog, messagebox, ttk
 # -----------------------------------------------------------------------------
 DEFAULT_CMD_TEMPLATE = 'python main.py "{input}" "{output}"'
 
-# UI preferences (batch-table column widths) persisted here between runs,
-# next to this script.  Git-ignored (see .gitignore).
+# UI preferences (batch-table column widths, folder memory) persisted
+# here between runs, next to this script.  Git-ignored (see .gitignore).
+# Folder memory (Dustin 2026-12-29): keys "cwd" (working dir), "dest"
+# (destination folder) and "last_folder" (where the file/folder
+# dialogs were last pointed; the dialogs reopen there next session).
 SETTINGS_PATH = Path(__file__).resolve().parent / "gui_settings.json"
 # "If file exists" collision policies (Dustin 2026-12-28: remembered
 # between sessions via gui_settings.json key "collision_policy").
@@ -33,10 +36,10 @@ UNIT_CHOICES = ("", "mm", "cm", "inch", "ft", "m", "micron")
 # Fine-grained emission (Dustin 2026-12-29): the level maps to an
 # explicit main.py --skip-fillets word (Low->low, Medium->med,
 # High->high; the CLI accepts off|low|med|high and bare flag = low).
-# The pipeline treats "high" like "med" until a higher-aggression
-# implementation lands.  Chamfer simplification is RESERVED: the
-# control exists but the pipeline does not strip chamfers yet, so no
-# CLI flag is emitted.
+# High suppresses deeply integrated blends on top of med (Dustin's
+# c49801c) and falls back to med if invalid or topology-changing.
+# Chamfer simplification is RESERVED: the control exists but the
+# pipeline does not strip chamfers yet, so no CLI flag is emitted.
 # Persisted via gui_settings.json keys "fillet_simplify"/"fillet_level"
 # and "chamfer_simplify"/"chamfer_level".
 SIMPLIFY_LEVELS = ("Off", "Low", "Medium", "High")
@@ -82,13 +85,16 @@ UNITS (Input units / Output units drop-downs)
 FILLET / CHAMFER SIMPLIFICATION
   "Ignore fillets" (checkbox + Off/Low/Medium/High) rebuilds the
   accepted reconstruction without simple fillets (main.py
-  --skip-fillets <level>); holes, pockets, chamfers and integrated
-  blends are always kept, and a faithful pass keeps exit 0 because
+  --skip-fillets <level>); holes, pockets, steps and chamfers are
+  always kept, and a faithful pass keeps exit 0 because
   the extra deviation is intentional.  Low omits simple
   constant-radius edge fillets on prismatic and revolved parts.
   Medium additionally sharpens contour-baked outer corner rounds and
-  mesh-axis revolved profile fillet arcs.  High is not yet
-  implemented and behaves like Medium.  "Ignore chamfers" is
+  mesh-axis revolved profile fillet arcs.  High additionally
+  suppresses deeply integrated blends (tubular-joint gusset
+  fillets/washouts and gusset edge rounds, parallel-edge 90 deg
+  shoulder rounds, line-to-arc revolved fillet blends), falling back
+  to Medium if invalid or topology-changing.  "Ignore chamfers" is
   RESERVED -- the control is present and remembered, but the
   pipeline does not strip chamfers yet, so it emits no flag.  Both
   choices are remembered between sessions (gui_settings.json).
@@ -100,6 +106,9 @@ FILE NAMES & PATHS
   dash needs the POSIX "--" separator on the command line; the GUI's
   queue never produces that case.  The output directory must exist
   (a missing one is a clean USAGE error, not a silent decline).
+  Add Files / Browse dialogs reopen in the folder they were last
+  pointed at, and the Working dir + Destination folder entries are
+  restored on next start (gui_settings.json).
 
 BATCH REPORTS & COLLISION POLICY
   "If file exists" picks the collision policy (Ask / Auto-increment /
@@ -287,6 +296,12 @@ class STLToSTEPGui:
         self.active_proc: subprocess.Popen | None = None
         self.worker_thread: threading.Thread | None = None
 
+        # Folder memory (Dustin 2026-12-29): the folder the file/folder
+        # dialogs pointed at when the app was closed; restored here,
+        # updated by _add_files/_browse_* and persisted on close.
+        last_folder = self._load_settings().get("last_folder", "")
+        self._last_dialog_dir = last_folder if isinstance(last_folder, str) else ""
+
         self._build_ui()
 
     def _build_ui(self):
@@ -311,8 +326,11 @@ class STLToSTEPGui:
 
         ttk.Label(cfg_frame, text="Working dir (main.py folder):").grid(row=1, column=0, sticky="w", padx=6, pady=4)
         # Default to the folder this script lives in (= repo root, where
-        # main.py is), not wherever python happened to be launched from.
-        self.cwd_var = tk.StringVar(value=str(Path(__file__).resolve().parent))
+        # main.py is), not wherever python happened to be launched from;
+        # remembered between sessions via gui_settings.json key "cwd"
+        # (Dustin 2026-12-29).
+        self.cwd_var = tk.StringVar(value=self._saved_dir(
+            "cwd", str(Path(__file__).resolve().parent)))
         self.cwd_entry = ttk.Entry(cfg_frame, textvariable=self.cwd_var)
         self.cwd_entry.grid(row=1, column=1, columnspan=4, sticky="ew", padx=6, pady=4)
         ttk.Button(cfg_frame, text="Browse…", command=self._browse_cwd).grid(row=1, column=5, padx=6, pady=4)
@@ -385,14 +403,18 @@ class STLToSTEPGui:
         out_frame.pack(fill="x", **pad)
 
         ttk.Label(out_frame, text="Destination folder:").grid(row=0, column=0, sticky="w", padx=6, pady=4)
-        # Defaults next to the script (deterministic), like Working dir.
-        self.dest_var = tk.StringVar(value=str(Path(__file__).resolve().parent / "output_step"))
+        # Defaults next to the script (deterministic), like Working dir;
+        # remembered between sessions via gui_settings.json key "dest"
+        # (Dustin 2026-12-29).
+        self.dest_var = tk.StringVar(value=self._saved_dir(
+            "dest", str(Path(__file__).resolve().parent / "output_step")))
         self.dest_entry = ttk.Entry(out_frame, textvariable=self.dest_var)
         self.dest_entry.grid(row=0, column=1, sticky="ew", padx=6, pady=4)
         ttk.Button(out_frame, text="Browse…", command=self._browse_dest).grid(row=0, column=2, padx=6, pady=4)
         ToolTip(self.dest_entry,
                 "Folder the converted .step files and the batch reports\n"
-                "(csv/json/md) are written to.  Defaults to <repo>/output_step.")
+                "(csv/json/md) are written to.  Defaults to <repo>/output_step;\n"
+                "remembered between sessions (gui_settings.json).")
 
         ttk.Label(out_frame, text="If file exists:").grid(row=0, column=3, sticky="e", padx=6, pady=4)
         # Remembered between sessions via gui_settings.json (Dustin
@@ -424,7 +446,8 @@ class STLToSTEPGui:
         # feature, kept in sync (checked <=> level != "Off").  The fillet
         # level maps to an explicit main.py --skip-fillets word (Dustin
         # 2026-12-29 fine-grained emission): Low->low, Medium->med,
-        # High->high (pipeline treats high like med for now).
+        # High->high (High suppresses deeply integrated blends on top of
+        # med, c49801c, with med fallback).
         # Chamfer control is RESERVED: wired and persisted, but no CLI
         # flag is emitted (the pipeline does not strip chamfers yet).
         simp_frame = ttk.LabelFrame(self.root, text="Fillet / Chamfer Simplification")
@@ -458,8 +481,12 @@ class STLToSTEPGui:
                 "and revolved parts.\n"
                 "Medium = Low plus contour-baked outer corner rounds and\n"
                 "mesh-axis revolved profile fillet arcs.\n"
-                "High = not yet implemented; behaves like Medium.\n"
-                "Holes, pockets, chamfers and integrated blends are kept;\n"
+                "High = Medium plus deeply integrated blends suppressed\n"
+                "(tubular-joint gusset fillets/washouts and edge rounds,\n"
+                "parallel-edge 90 deg shoulder rounds, line-to-arc revolved\n"
+                "fillet blends); falls back to Medium if invalid or\n"
+                "topology-changing.\n"
+                "Holes, pockets, steps and chamfers are kept;\n"
                 "a faithful pass keeps exit 0 (deviation intentional).")
 
         self.chamfer_simplify_var = tk.BooleanVar(value=bool(saved.get("chamfer_simplify", False)))
@@ -492,7 +519,12 @@ class STLToSTEPGui:
         # --- Queue Controls ---
         btn_bar = ttk.Frame(self.root)
         btn_bar.pack(fill="x", padx=8, pady=2)
-        ttk.Button(btn_bar, text="Add Files…", command=self._add_files).pack(side="left", padx=(0, 6))
+        add_btn = ttk.Button(btn_bar, text="Add Files…", command=self._add_files)
+        add_btn.pack(side="left", padx=(0, 6))
+        ToolTip(add_btn,
+                "Multi-select input files (stl/step/stp/3mf).\n"
+                "Opens in the folder it was last pointed at and\n"
+                "remembers it between sessions.")
         ttk.Button(btn_bar, text="Paste Paths…", command=self._paste_paths_dialog).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Remove Selected", command=self._remove_selected).pack(side="left", padx=(0, 6))
         ttk.Button(btn_bar, text="Clear All", command=self._clear_files).pack(side="left")
@@ -581,6 +613,46 @@ class STLToSTEPGui:
             return {}
         return settings if isinstance(settings, dict) else {}
 
+    def _saved_dir(self, key: str, default: str) -> str:
+        """Remembered folder for `key` (gui_settings.json) between
+        sessions (Dustin 2026-12-29); the default when absent, blank or
+        not a string.  Existence is NOT checked here: the fields stay
+        visible and editable, and the dialogs validate via
+        _dialog_initialdir."""
+        saved = self._load_settings().get(key)
+        if isinstance(saved, str) and saved.strip():
+            return saved.strip()
+        return default
+
+    def _dialog_initialdir(self) -> str | None:
+        """Folder the file/folder dialogs should open in (Dustin
+        2026-12-29): the folder they were last pointed at (persisted as
+        "last_folder"), else the destination folder, else the working
+        dir; None when none of those is an existing directory."""
+        for candidate in (self._last_dialog_dir, self.dest_var.get(), self.cwd_var.get()):
+            candidate = str(candidate or "").strip()
+            if not candidate:
+                continue
+            try:
+                path = Path(candidate).expanduser()
+                if path.is_dir():
+                    return str(path)
+            except (OSError, ValueError):
+                continue
+        return None
+
+    def _remember_dialog_dir(self, folder) -> None:
+        """Track the folder the file/folder dialogs should reopen in
+        (persisted on close as gui_settings.json "last_folder")."""
+        folder = str(folder or "").strip()
+        if not folder:
+            return
+        try:
+            if Path(folder).is_dir():
+                self._last_dialog_dir = folder
+        except (OSError, ValueError):
+            pass
+
     def _save_settings(self):
         try:
             settings = self._load_settings()
@@ -596,6 +668,12 @@ class STLToSTEPGui:
             settings["fillet_level"] = self.fillet_level_var.get()
             settings["chamfer_simplify"] = bool(self.chamfer_simplify_var.get())
             settings["chamfer_level"] = self.chamfer_level_var.get()
+            # Folder memory (Dustin 2026-12-29): working dir,
+            # destination folder and the folder the file/folder dialogs
+            # were last pointed at (dialogs reopen there next session).
+            settings["cwd"] = self.cwd_var.get().strip()
+            settings["dest"] = self.dest_var.get().strip()
+            settings["last_folder"] = self._last_dialog_dir
             if self.root.state() == "normal":
                 geometry = _read_window_geometry(self.root)
                 if geometry is not None:
@@ -659,19 +737,26 @@ class STLToSTEPGui:
             self._syncing_simplify = False
 
     def _browse_cwd(self):
-        d = filedialog.askdirectory(title="Select the folder containing main.py (repo root)")
+        d = filedialog.askdirectory(
+            title="Select the folder containing main.py (repo root)",
+            initialdir=self._dialog_initialdir())
         if d:
             self.cwd_var.set(d)
+            self._remember_dialog_dir(d)
 
     def _browse_dest(self):
-        d = filedialog.askdirectory(title="Select output folder for .step files and reports")
+        d = filedialog.askdirectory(
+            title="Select output folder for .step files and reports",
+            initialdir=self._dialog_initialdir())
         if d:
             self.dest_var.set(d)
+            self._remember_dialog_dir(d)
 
     def _add_files(self):
         paths = filedialog.askopenfilenames(
             parent=self.root,
             title="Select Input File(s)",
+            initialdir=self._dialog_initialdir(),
             filetypes=[("Mesh/CAD inputs", "*.stl *.step *.stp *.3mf"),
                        ("STL files", "*.stl"),
                        ("STEP files", "*.step *.stp"),
@@ -691,6 +776,9 @@ class STLToSTEPGui:
                     paths = (paths,)
         selected = [str(p) for p in paths if p]
         if selected:
+            # Folder memory (Dustin 2026-12-29): the next dialog opens
+            # where the user was just looking.
+            self._remember_dialog_dir(Path(selected[0]).parent)
             self._enqueue_paths(selected)
 
     def _on_ctrl_v(self, _event=None):
@@ -1007,7 +1095,8 @@ class STLToSTEPGui:
         # Fillet/chamfer simplification (Dustin 2026-12-28; fine-grained
         # level emission 2026-12-29).  The drop-down level maps to an
         # explicit main.py --skip-fillets word (Low->low, Medium->med,
-        # High->high; the pipeline treats high like med for now).  The
+        # High->high; High suppresses deeply integrated blends on top of
+        # med with med fallback, c49801c).  The
         # flag is skipped when the template already carries it.  Chamfer
         # simplification is RESERVED: the pipeline does not strip chamfers
         # yet, so no flag is emitted for it.
