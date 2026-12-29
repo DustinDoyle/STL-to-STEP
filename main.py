@@ -147,6 +147,49 @@ def extract_skip_fillets(argv):
     return rest, level
 
 
+def _is_skip_chamfers_option(tok):
+    """True for --skip-chamfers, --skip-chamfers=LEVEL, or an unambiguous
+    prefix such as --skip-c (prefixes shared with --skip-fillets do not match)."""
+    name = tok.split("=", 1)[0]
+    return (name.startswith("--skip-") and len(name) > len("--skip-")
+            and "--skip-chamfers".startswith(name)
+            and not "--skip-fillets".startswith(name))
+
+
+def extract_skip_chamfers(argv):
+    """Pull --skip-chamfers[=LEVEL] out of argv. -> (remaining argv, level).
+
+    Mirrors extract_skip_fillets: bare --skip-chamfers means low, a following
+    token is the level only when it is exactly off/low/med/medium/high, and an
+    unknown level given with '=' is a usage error.
+    """
+    level = "off"
+    rest = []
+    i = 0
+    while i < len(argv):
+        tok = argv[i]
+        if tok == "--":
+            rest.extend(argv[i:])
+            break
+        if tok.startswith("--") and _is_skip_chamfers_option(tok):
+            if "=" in tok:
+                value = tok.split("=", 1)[1].strip().lower()
+                if value not in _SKIP_FILLET_WORDS:
+                    _usage("argument --skip-chamfers: invalid level "
+                           f"{tok.split('=', 1)[1]!r} (choose from off, low, med, high)")
+            else:
+                value = "low"
+                if i + 1 < len(argv) and argv[i + 1].lower() in _SKIP_FILLET_WORDS:
+                    value = argv[i + 1].lower()
+                    i += 1
+            level = "med" if value == "medium" else value
+            i += 1
+            continue
+        rest.append(tok)
+        i += 1
+    return rest, level
+
+
 def parse_args(argv):
     argv, skip_level = extract_skip_fillets(list(argv))
     p = _Parser(prog="main.py", add_help=False,
@@ -175,6 +218,16 @@ def parse_args(argv):
                         "line-to-arc revolved fillet blends), falling back to med "
                         "if invalid or topology changes. Holes, pockets, steps and "
                         "chamfers are kept")
+    p.add_argument("--skip-chamfers", nargs="?", const="low", default="off",
+                   metavar="LEVEL",
+                   help="omit simple chamfers so the STEP is easier to edit: "
+                        "off|low|med|high (default off; bare --skip-chamfers = low). "
+                        "low removes convex planar edge chamfers (and corner chamfer "
+                        "facets) on prismatic parts and convex conical rim chamfers on "
+                        "revolved parts; med and high are not yet implemented and "
+                        "behave like low. Countersinks, hole-mouth cones, tapers, "
+                        "cones, concave chamfers and structural angled faces are kept. "
+                        "May be combined with --skip-fillets")
     p.add_argument("--units", default="", metavar="U",
                    help="unit of STL input coordinates (mm|cm|inch|ft|m|"
                         "micron; default mm). 3MF/STEP carry their own "
@@ -442,8 +495,147 @@ def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
         return code
 
 
+def _apply_skip_chamfers(in_path, out_path, code, fidelity_check=True,
+                        out_scale=1.0, level="low"):
+    """Remove simple convex chamfers from the already validated output.
+
+    Runs after the faithful pipeline (and after --skip-fillets when both are
+    requested).  The result is kept only when it is a valid manifold with the
+    same solid count and topology; otherwise the previous output is kept.
+    The exit code is the one of the faithful run.
+    """
+    import cadquery as cq
+    import chamfers
+    import fidelity
+    from reconstruct import check_manifold
+
+    level = chamfers.normalize_skip_chamfers(level)
+    if level == "off":
+        return code
+    if level in ("med", "high"):
+        print(f"main: --skip-chamfers={level} is not yet implemented; using low")
+    print(f"main: --skip-chamfers level={level}")
+    out_path = os.path.abspath(out_path)
+    in_path = os.path.abspath(in_path)
+    if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
+        return code
+    try:
+        current = cq.importers.importStep(out_path).solids().vals()
+    except Exception as exc:
+        print(f"main: --skip-chamfers skipped: {exc}")
+        return code
+    if not current:
+        return code
+    current_mm = current
+    if out_scale != 1.0:
+        current_mm = [x.scale(1.0 / out_scale) for x in current]
+
+    result = []
+    total = {"strips": 0, "corners": 0, "cones": 0}
+    try:
+        for s in current_mm:
+            new, counts = chamfers.simplify_solid(s)
+            if counts.get("failed"):
+                print("main: --skip-chamfers: chamfer removal failed; "
+                      "keeping the previous output")
+                return code
+            for k in total:
+                total[k] += int(counts.get(k, 0) or 0)
+            result.append(new)
+    except Exception as exc:
+        print(f"main: --skip-chamfers skipped: {exc}")
+        return code
+    if not any(total.values()):
+        print("main: --skip-chamfers: no simple chamfers were omitted")
+        return code
+    if len(result) != len(current_mm) or not all(
+            x.isValid() and check_manifold(x) == 0 for x in result):
+        print("main: --skip-chamfers: simplified result is not a valid "
+              "manifold; keeping the previous output")
+        return code
+    changed = False
+    for a, b in zip(current_mm, result):
+        try:
+            ba = fidelity._solid_body(a.copy())
+            bb = fidelity._solid_body(b.copy())
+        except Exception:
+            print("main: --skip-chamfers: could not compare simplified result; "
+                  "keeping the previous output")
+            return code
+        if ba["euler"] != bb["euler"] or ba["closed"] != bb["closed"]:
+            print("main: --skip-chamfers: simplified topology differs; "
+                  "keeping the previous output")
+            return code
+        diag = float(ba.get("diag") or 0.0) or 1.0
+        try:
+            d1 = fidelity._distances(fidelity._sample(ba), bb)
+            d2 = fidelity._distances(fidelity._sample(bb), ba)
+            dev = float(max(d1.max(), d2.max()))
+        except Exception:
+            dev = abs(a.Volume() - b.Volume())
+        if dev > max(5.0, 0.25 * diag):
+            print("main: --skip-chamfers: simplified result differs too much "
+                  f"from the previous output (deviation {dev:.4f} mm); "
+                  "keeping the previous output")
+            return code
+        if dev > 1e-4 or abs(a.Volume() - b.Volume()) > max(1e-4, 1e-6 * abs(a.Volume())):
+            changed = True
+        if _solid_stats([a]) != _solid_stats([b]):
+            changed = True
+    if not changed:
+        print("main: --skip-chamfers: no simple chamfers were omitted")
+        return code
+
+    export_solids = result
+    if out_scale != 1.0:
+        export_solids = [x.scale(out_scale) for x in result]
+    comp = cq.Compound.makeCompound(export_solids)
+    cq.exporters.export(comp, out_path)
+    vol = sum(x.Volume() for x in export_solids)
+    parts = []
+    if total["strips"]:
+        parts.append(f"{total['strips']} planar edge chamfer(s)")
+    if total["corners"]:
+        parts.append(f"{total['corners']} corner chamfer facet(s)")
+    if total["cones"]:
+        parts.append(f"{total['cones']} conical rim chamfer(s)")
+    print("main: --skip-chamfers applied; omitted " + ", ".join(parts))
+    if fidelity_check:
+        print("main: --skip-chamfers fidelity below is measured against the "
+              "chamfered input; deviation at omitted chamfers is intentional")
+        work = in_path
+        tmp3mf = None
+        try:
+            if os.path.splitext(in_path)[1].lower() == ".3mf":
+                import io3mf
+                import stl_io
+                tmp3mf = tempfile.TemporaryDirectory(prefix="cadrev_skip_chamfers_")
+                work = os.path.join(tmp3mf.name, "input.stl")
+                verts, faces = io3mf.load(in_path)
+                stl_io.write_binary_stl(work, verts, faces)
+            ok = fidelity.check(work, result)
+        except Exception as exc:
+            ok = False
+            print(f"main: --skip-chamfers fidelity report skipped: {exc}")
+        finally:
+            if tmp3mf is not None:
+                tmp3mf.cleanup()
+        if code == EXIT_OK:
+            print("main: --skip-chamfers keeps exit 0 because the faithful "
+                  "reconstruction passed before simplification"
+                  + ("" if ok else "; the simplified solid intentionally omits chamfers"))
+            print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
+                  f"solids={len(export_solids)} volume={vol:.4f} (--skip-chamfers)")
+            return EXIT_OK
+    print(f"RESULT: {'OK' if code == EXIT_OK else 'FIDELITY_FAILED'} "
+          f"exit={code} in={in_path} out={out_path} "
+          f"solids={len(export_solids)} volume={vol:.4f} (--skip-chamfers)")
+    return code
+
+
 def run(in_path, out_path, min_fam=None, fidelity_check=True,
-        in_scale=1.0, out_scale=1.0, skip_fillets=False):
+        in_scale=1.0, out_scale=1.0, skip_fillets=False,
+        skip_chamfers=False):
     diagnostics = {}
     token = _gap_diagnostics.set(diagnostics)
     try:
@@ -479,6 +671,12 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True,
                     effective_in, out_path, min_fam, code,
                     fidelity_check=fidelity_check, out_scale=out_scale,
                     level=skip_fillets)
+            if (skip_chamfers and skip_chamfers != "off"
+                    and code in (EXIT_OK, EXIT_FIDELITY)):
+                code = _apply_skip_chamfers(
+                    effective_in, out_path, code,
+                    fidelity_check=fidelity_check, out_scale=out_scale,
+                    level=skip_chamfers)
         finally:
             if units_td is not None:
                 units_td.cleanup()
@@ -839,9 +1037,12 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    argv, chamfer_level = extract_skip_chamfers(list(argv))
     in_path, out_path, min_fam, in_scale, out_scale, skip_level = parse_args(argv)
     try:
         extra = {"skip_fillets": skip_level} if skip_level != "off" else {}
+        if chamfer_level != "off":
+            extra["skip_chamfers"] = chamfer_level
         if "--no-fidelity-check" in argv:
             return run(in_path, out_path, min_fam, fidelity_check=False,
                       in_scale=in_scale, out_scale=out_scale, **extra)

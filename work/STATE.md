@@ -5,6 +5,12 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (`--skip-chamfers` implemented):_
+- `--skip-chamfers[=off|low|med|high]` (default off; bare = low; `medium` = med; unknown `=level` exits 3). Python API: `main.run(..., skip_chamfers=False|True|level)`. Parsed by `extract_skip_chamfers` in `main.py` before `parse_args`, so `parse_args` keeps its return signature.
+- Post-process in new `chamfers.py`, run by `main._apply_skip_chamfers` after the faithful pipeline (and after `--skip-fillets` when both are given). Low removes convex planar edge chamfer strips between two larger planar supports (support normals 60-135 deg apart, strip area <= 0.6x the smaller support), corner chamfer facets bounded only by such strips, and convex conical rim chamfers (short cone between an external coaxial cylinder and a perpendicular end plane, radius shrinking toward the end). Removal uses `BRepAlgoAPI_Defeaturing`. Kept: countersinks / hole-mouth cones, concave chamfers (e.g. Funnel Cake z50-52 step chamfer), cones, tapers, wedges, polygon sides, fillets.
+- Med/High are stubs that log "not yet implemented" and run Low. Result must be valid, manifold, same solid count, same Euler/closed state, deviation <= max(5 mm, 0.25 diag); otherwise the previous output is kept. Exit code follows the faithful run.
+- Results: chamfered_box__medium 10 -> 6 faces, 47,000 -> 48,000 mm3; rotated copy same; Funnel_Cake_Medium 22 -> 21 faces (2 -> 1 CONE), 364,405.31 -> 364,711.01 mm3; with --skip-fillets=high too: 19 faces, 364,317.09 mm3. filleted_box_all, plate_varied_fillets, Angle_Bracket_Fillet_Very_Easy unchanged by --skip-chamfers. tests/test_skip_chamfers.py added. GUI untouched.
+
 _2026-12-29 (`--skip-fillets=high` implemented):_
 - Replaced the `high` stub with deeply integrated blend suppression on top of `med`:
   1. `tubular_joint.py` (`recover_component(..., skip_fillets=True)`): omits concave gusset-to-tube cylindrical fillets / rolling-ball washouts / corner spheres and full-round gusset edge blends while keeping arms, hub, gusset webs, interior slots, diagonal holes and coaxial bores (auto-retries keeping gusset edge rounds if needed). On `Tent_Frame_2-375_Cuts.stl`: Med 234 faces (70 TORUS, 1,871,137.42 mm3) -> High 45 faces (0 TORUS, 1,790,959.91 mm3, exact Euler -2, valid manifold, exit 0).

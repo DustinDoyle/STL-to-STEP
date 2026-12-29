@@ -68,6 +68,17 @@ Requires Python 3.12 and: `cadquery==2.8.0`, `OCP==7.9.3.1`, `trimesh`,
 # because the extra deviation is intentional.
 .venv/bin/python main.py --skip-fillets <input> <output.step>
 
+# omit simple chamfers so the STEP is easier to edit.
+# Levels: --skip-chamfers[=off|low|med|high]; bare --skip-chamfers = low.
+# low removes convex planar edge chamfers (and the corner chamfer facets
+# between them) on prismatic parts and convex conical rim chamfers on
+# revolved parts. med and high are not yet implemented and behave like low.
+# Countersinks, hole-mouth cones, tapers, cones, concave chamfers and
+# structural angled faces are kept. May be combined with --skip-fillets
+# (fillets are simplified first, then chamfers). The faithful result is
+# kept if the simplified solid is invalid or its topology changes.
+.venv/bin/python main.py --skip-chamfers <input> <output.step>
+
 # regenerate the fixture ground truth
 .venv/bin/python make_fixtures.py
 ```
