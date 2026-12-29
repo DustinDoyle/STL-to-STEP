@@ -97,8 +97,10 @@ Run these from the repository root in WSL:
 | Tier | Target | Contents |
 |---|---|---|
 | `smoke` | under 2–3 minutes | Fast pytest tests (7 files, excluding two slow individual tests), 6 coarse core fixtures, 3 synthetic plates, and 3 fast passing real parts |
-| `medium` | 5–15 minutes | All pytest tests, all 15 core shapes at medium detail, all 8 synthetic plates, 5 synthetic revolved fixtures, and all 14 passing real parts |
-| `full` | overnight | All pytest tests, the complete `test_fixtures.py` suite (45 core STL cases across coarse, medium, and fine), all 8 synthetic plates, all 23 synthetic revolved fixtures, and all 22 real parts |
+| `medium` | may exceed the previous 5–15 minutes | All pytest tests, all 15 core shapes at medium detail, all 8 synthetic plates, 5 synthetic revolved fixtures, and all 17 passing real parts |
+| `full` | overnight | All pytest tests, the complete `test_fixtures.py` suite (45 core STL cases across coarse, medium, and fine), all 8 synthetic plates, all 23 synthetic revolved fixtures, and all 22 registered real parts (17 passing, 5 stabilizing), plus automatically discovered stabilizing parts |
+
+Part_Holder takes about 395 seconds, so the medium tier may exceed its previous 5–15 minute target.
 
 The tiers are configured in `local_test_tiers.json`. Smoke's
 `pytest_deselect` list defers slow pytest files and individual tests to

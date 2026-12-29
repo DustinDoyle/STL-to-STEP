@@ -1288,6 +1288,251 @@ def _apply_primitives(base, bosses, bbox, triples, spheres, tori, report,
     return base, n_ops
 
 
+def _prepare_torus_cap_fillets(remaining_fillets, tori, bbox):
+    """Detect cap-perimeter fillets evidenced by 4 convex quarter-tori.
+
+    When a rectangular plate/block has 4 axial corner fillets (radius R_vert)
+    and a cap perimeter fillet (radius R_cap < R_vert) rolling around them,
+    the axial corner cylinders terminate at R_cap from the cap plane and 4
+    convex quarter-tori (major = R_vert - R_cap, minor = R_cap) sit at the
+    corners.  Cutting the axial fillets only to their truncated span leaves
+    overhanging sharp corner blocks on the cap.
+
+    Returns (updated_fillets, cap_specs), where each cap_spec is
+    (ax_idx, side, r_cap).  The matched axial corner fillets are copied with
+    their axial_span extended to the cap plane, and any horizontal fillets on
+    that same cap plane with radius ~ r_cap are omitted so native OCCT
+    OuterWire filleting produces all 4 straight fillets and all 4 corner tori
+    as exact analytic surfaces in one manifold operation.
+    """
+    if bbox is None or not remaining_fillets or not tori or len(tori) < 4:
+        return remaining_fillets, []
+    bmin = np.asarray(bbox[:3], dtype=float)
+    bmax = np.asarray(bbox[3:], dtype=float)
+
+    groups = defaultdict(list)
+    for t in tori:
+        if t.get("orientation") != "convex":
+            continue
+        if t.get("full_major") or t.get("full_minor"):
+            continue
+        u_span = float(t.get("major_span_deg", t.get("u_span_deg", 0.0)))
+        v_span = float(t.get("minor_span_deg", t.get("v_span_deg", 0.0)))
+        if not (70.0 <= u_span <= 110.0 and 70.0 <= v_span <= 110.0):
+            continue
+        r_maj = float(t.get("major_radius", 0.0))
+        r_min = float(t.get("minor_radius", 0.0))
+        if r_maj <= 1e-6 or r_min <= 1e-6:
+            continue
+        ax = unit(t["axis"])
+        ax_idx = int(np.argmax(np.abs(ax)))
+        if abs(float(ax[ax_idx])) < 0.999:
+            continue
+        c = np.asarray(t["center"], dtype=float)
+        tol_z = max(0.05, 0.02 * r_min)
+        side = None
+        if abs(c[ax_idx] - (bmax[ax_idx] - r_min)) <= tol_z:
+            side = 1
+        elif abs(c[ax_idx] - (bmin[ax_idx] + r_min)) <= tol_z:
+            side = -1
+        if side is not None:
+            groups[(ax_idx, side)].append((t, c, r_maj, r_min))
+
+    if not groups:
+        return remaining_fillets, []
+
+    fillets_out = [dict(pt) for pt in remaining_fillets]
+    drop_indices = set()
+    cap_specs = []
+
+    for (ax_idx, side), items in groups.items():
+        if len(items) != 4:
+            continue
+        r_mins = [it[3] for it in items]
+        r_cap = float(np.median(r_mins))
+        tol_r = max(0.05, 0.02 * r_cap)
+        if any(abs(rm - r_cap) > tol_r for rm in r_mins):
+            continue
+        other = [j for j in range(3) if j != ax_idx]
+        matched_fidx = []
+        used = set()
+        for _t, c, r_maj, r_min in items:
+            r_vert = r_maj + r_min
+            tol_v = max(0.05, 0.02 * r_vert)
+            tol_xy = max(0.10, 0.02 * r_vert)
+            found = None
+            for fi, pt in enumerate(fillets_out):
+                if fi in used:
+                    continue
+                fa = unit(pt["axis"])
+                if abs(float(fa[ax_idx])) < 0.999:
+                    continue
+                if abs(float(pt["radius"]) - r_vert) > tol_v:
+                    continue
+                fp = np.asarray(pt["point"], dtype=float)
+                if float(np.hypot(fp[other[0]] - c[other[0]],
+                                  fp[other[1]] - c[other[1]])) <= tol_xy:
+                    found = fi
+                    break
+            if found is None:
+                matched_fidx = []
+                break
+            used.add(found)
+            matched_fidx.append(found)
+        if len(matched_fidx) != 4:
+            continue
+
+        # Only a complete rectangular set of outer corners qualifies.
+        cap_coord = float(bmax[ax_idx] if side > 0 else bmin[ax_idx])
+        corners = set()
+        valid = True
+        for (_t, c, r_maj, r_min), fi in zip(items, matched_fidx):
+            r_vert = r_maj + r_min
+            tol = max(0.10, 0.02 * r_vert)
+            corner = []
+            for j in other:
+                if abs(c[j] - (bmin[j] + r_vert)) <= tol:
+                    corner.append(0)
+                elif abs(c[j] - (bmax[j] - r_vert)) <= tol:
+                    corner.append(1)
+                else:
+                    valid = False
+                    corner.append(-1)
+            corners.add(tuple(corner))
+            pt = fillets_out[fi]
+            fa = unit(pt["axis"])
+            fp = np.asarray(pt["point"], dtype=float)
+            ends = [float(fp[ax_idx] + fa[ax_idx] * float(t))
+                    for t in pt["axial_span"]]
+            cap_end = max(ends) if side > 0 else min(ends)
+            if (abs(cap_end - (cap_coord - side * r_min)) > max(0.10, 0.05 * r_min)
+                    or abs(float(pt.get("angle_span_deg", 0.0)) - 90.0) > 0.5):
+                valid = False
+        if not valid or len(corners) != 4:
+            continue
+
+        for fi in matched_fidx:
+            pt = fillets_out[fi]
+            fa = unit(pt["axis"])
+            fp = np.asarray(pt["point"], dtype=float)
+            t0, t1 = (float(x) for x in pt["axial_span"])
+            t_lo, t_hi = min(t0, t1), max(t0, t1)
+            t_cap = (cap_coord - float(fp[ax_idx])) / float(fa[ax_idx])
+            pt["axial_span"] = [min(t_lo, t_cap), max(t_hi, t_cap)]
+
+        plane_coord = cap_coord - side * r_cap
+        for fi, pt in enumerate(fillets_out):
+            if fi in used:
+                continue
+            fa = unit(pt["axis"])
+            if abs(float(fa[ax_idx])) > 0.05:
+                continue
+            if abs(float(pt["radius"]) - r_cap) > tol_r:
+                continue
+            fp = np.asarray(pt["point"], dtype=float)
+            if abs(float(fp[ax_idx]) - plane_coord) <= max(0.05, 0.02 * r_cap):
+                horizontal = abs(float(fa[other[0]])) > 0.999 or abs(float(fa[other[1]])) > 0.999
+                if not horizontal:
+                    continue
+                across = other[1] if abs(float(fa[other[0]])) > 0.999 else other[0]
+                tol = max(0.05, 0.02 * r_cap)
+                if (abs(float(fp[across]) - (bmin[across] + r_cap)) <= tol
+                        or abs(float(fp[across]) - (bmax[across] - r_cap)) <= tol):
+                    drop_indices.add(fi)
+
+        cap_specs.append((ax_idx, side, r_cap))
+
+    # Keep the change scoped to a single evidenced cap.
+    if len(cap_specs) != 1:
+        return remaining_fillets, []
+    fillets_out = [pt for fi, pt in enumerate(fillets_out) if fi not in drop_indices]
+    return fillets_out, cap_specs
+
+
+def _apply_torus_cap_fillets(base, bbox, cap_specs):
+    """Apply native OCCT OuterWire fillets for torus-evidenced cap perimeters."""
+    if not cap_specs or bbox is None:
+        return base, 0
+    import cadquery as cq
+    from reconstruct import check_manifold
+    from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+    from OCP.BRepTools import BRepTools
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    bmin = np.asarray(bbox[:3], dtype=float)
+    bmax = np.asarray(bbox[3:], dtype=float)
+    n_applied = 0
+    for ax_idx, side, r_cap in cap_specs:
+        cap_coord = float(bmax[ax_idx] if side > 0 else bmin[ax_idx])
+        tol_c = max(0.05, 0.02 * r_cap)
+        cap_face = None
+        for f in base.Faces():
+            if f.geomType() != "PLANE":
+                continue
+            nv = f.normalAt()
+            n_arr = (nv.x, nv.y, nv.z)
+            if side * n_arr[ax_idx] < 0.999:
+                continue
+            bb = f.BoundingBox()
+            fc = (bb.xmax if side > 0 else bb.xmin,
+                  bb.ymax if side > 0 else bb.ymin,
+                  bb.zmax if side > 0 else bb.zmin)[ax_idx]
+            if abs(fc - cap_coord) <= tol_c:
+                cap_face = f
+                break
+        if cap_face is None:
+            continue
+        try:
+            ow = BRepTools.OuterWire_s(cap_face.wrapped)
+            outer = cq.Wire(ow)
+            outer_edges = outer.Edges()
+            if sorted(e.geomType() for e in outer_edges) != ["CIRCLE"] * 4 + ["LINE"] * 4:
+                continue
+            ob = outer.BoundingBox()
+            olo = (ob.xmin, ob.ymin, ob.zmin)
+            ohi = (ob.xmax, ob.ymax, ob.zmax)
+            other = [j for j in range(3) if j != ax_idx]
+            radii = [e.radius() for e in outer_edges if e.geomType() == "CIRCLE"]
+            radius = float(np.mean(radii))
+            tol = max(0.10, 0.02 * radius)
+            if any(abs(olo[j] - bmin[j]) > tol or abs(ohi[j] - bmax[j]) > tol
+                   for j in other):
+                continue
+            if any(abs(r - radius) > tol for r in radii):
+                continue
+            expected_area = ((bmax[other[0]] - bmin[other[0]])
+                             * (bmax[other[1]] - bmin[other[1]])
+                             - (4.0 - np.pi) * radius ** 2)
+            actual_area = cq.Face.makeFromWires(outer).Area()
+            if abs(actual_area - expected_area) > max(0.01, 0.005 * expected_area):
+                continue
+            mk = BRepFilletAPI_MakeFillet(base.wrapped)
+            exp = TopExp_Explorer(ow, TopAbs_EDGE)
+            n_edges = 0
+            while exp.More():
+                mk.Add(float(r_cap), TopoDS.Edge_s(exp.Current()))
+                n_edges += 1
+                exp.Next()
+            if n_edges < 4:
+                continue
+            mk.Build()
+            if not mk.IsDone():
+                continue
+            cand = cq.Shape.cast(mk.Shape()).clean()
+            sols = cand.Solids() if isinstance(cand, cq.Compound) else [cand]
+            if len(sols) != 1:
+                continue
+            cand = sols[0]
+            if (cand.isValid() and check_manifold(cand) == 0
+                    and _solid_tessellates(cand)):
+                base = cand
+                n_applied += 1
+        except Exception as exc:
+            print(f"  torus cap fillet skipped: {exc}")
+    return base, n_applied
+
 
 # ---------------------------------------------------------------------------
 # Non-circular (planar-walled / inner-loop) through-hole extraction
@@ -6922,7 +7167,71 @@ def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
     return rebuilt, rebuilt_report
 
 
+class _TorusCapFallback(Exception):
+    """The restricted cap-fillet path failed; rerun the original assembly."""
+
+
+_torus_cap_attempt = ContextVar("torus_cap_attempt", default=None)
+_torus_caps_disabled = ContextVar("torus_caps_disabled", default=False)
+
+
+def _with_torus_cap_fallback(fn):
+    import functools
+
+    @functools.wraps(fn)
+    def wrapped(*args, **kwargs):
+        if _torus_caps_disabled.get():
+            return fn(*args, **kwargs)
+        state = {"started": False, "retry": False}
+        token = _torus_cap_attempt.set(state)
+        try:
+            try:
+                result = fn(*args, **kwargs)
+            except Exception as exc:
+                if not state["started"]:
+                    raise
+                print(f"  torus cap fillet path failed: {exc}")
+                state["retry"] = True
+        finally:
+            _torus_cap_attempt.reset(token)
+        if not state["retry"]:
+            return result
+        print("  torus cap fillets: restoring original assembly")
+        token = _torus_caps_disabled.set(True)
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _torus_caps_disabled.reset(token)
+    return wrapped
+
+
+def _torus_cap_exported_metrics(T, shape, input_path):
+    """Measure the STEP representation with the final fidelity checker."""
+    import io
+    import os as _os
+    from contextlib import redirect_stdout
+    import cadquery as cq
+    import fidelity
+
+    path = _os.path.join(_os.path.dirname(input_path), "candidate.step")
+    cq.exporters.export(shape.copy(), path)
+    solids = cq.importers.importStep(path).solids().vals()
+    if len(solids) != 1:
+        raise ValueError("expected one exported solid")
+    metrics = []
+    with redirect_stdout(io.StringIO()):
+        passed = fidelity.check(input_path, solids, metrics=metrics)
+    if len(metrics) != 1:
+        raise ValueError("expected one fidelity comparison")
+    result = dict(metrics[0])
+    result["passed"] = bool(passed)
+    if not np.isfinite(result["deviation"]):
+        raise ValueError("non-finite fidelity deviation")
+    return result
+
+
 @dedupe_rejection_logs
+@_with_torus_cap_fallback
 def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None,
                       _revolved_base=None, _revolved_axis=None, _raw_triangles=None,
                       skip_fillets=False, _simplify_rebuild=False):
@@ -7263,6 +7572,21 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     remaining_fillets = edge_fillets
     if profile_arcs:
         report["skipped_profile_arcs"] = len(profile_arcs)
+    torus_cap_specs = []
+    cap_original_fillets = remaining_fillets
+    if (not bosses and not _simplify_rebuild and bbox is not None
+            and _revolved_base is None and _revolved_axis is None
+            and not report.get("transverse_bays")
+            and not _torus_caps_disabled.get()
+            and remaining_fillets and tori):
+        try:
+            remaining_fillets, torus_cap_specs = _prepare_torus_cap_fillets(
+                remaining_fillets, tori, bbox)
+        except Exception as exc:
+            print(f"  torus cap fillet detection skipped: {exc}")
+            remaining_fillets, torus_cap_specs = cap_original_fillets, []
+    if torus_cap_specs:
+        _torus_cap_attempt.get()["started"] = True
     if _simplify_rebuild and remaining_fillets:
         report["skipped_edge_fillets"] = len(remaining_fillets)
         remaining_fillets = []
@@ -7289,6 +7613,15 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             base = base.cut(build_fillet_tool(pt), tol=FUZZ_TOL)
             base = _clean_fillet_cut_result(base)
             n_cut += 1
+    if torus_cap_specs:
+        try:
+            base, n_tcap = _apply_torus_cap_fillets(base, bbox, torus_cap_specs)
+        except Exception as exc:
+            raise _TorusCapFallback(str(exc)) from exc
+        if n_tcap != len(torus_cap_specs):
+            raise _TorusCapFallback("native cap fillet could not be applied")
+        report["torus_cap_fillets"] = n_tcap
+        n_cut += n_tcap
     triples = find_corner_triples(remaining_fillets)
     if _simplify_rebuild and triples:
         report["skipped_corner_triples"] = len(triples)
@@ -7528,6 +7861,40 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                             T, cones=cones)
                         if recovered is not None:
                             after = info["compare"]
+                            keep_cap = False
+                            if (not after["passed"] and before is not None
+                                    and report.get("torus_cap_fillets")):
+                                try:
+                                    import tempfile
+                                    with tempfile.TemporaryDirectory(
+                                            prefix="cadrev_cap_compare_") as td:
+                                        input_path = os.path.join(td, "input.stl")
+                                        tris = np.asarray(T, dtype=float).reshape(-1, 3, 3)
+                                        vertices = tris.reshape(-1, 3)
+                                        stl_io.write_binary_stl(
+                                            input_path, vertices,
+                                            np.arange(len(vertices)).reshape(-1, 3))
+                                        cap_metrics = _torus_cap_exported_metrics(
+                                            T, base, input_path)
+                                        slab_metrics = _torus_cap_exported_metrics(
+                                            T, recovered, input_path)
+                                    if (not base.isValid() or check_manifold(base) != 0
+                                            or not cap_metrics["topology"]):
+                                        raise ValueError("invalid cap-fillet solid or topology")
+                                    keep_cap = (
+                                        cap_metrics["passed"]
+                                        or (not slab_metrics["passed"]
+                                            and cap_metrics["deviation"]
+                                            < slab_metrics["deviation"]))
+                                    print(
+                                        "  torus cap fillet comparison: "
+                                        f"analytic deviation={cap_metrics['deviation']:.4f} mm, "
+                                        f"section slabs deviation={slab_metrics['deviation']:.4f} mm; "
+                                        + ("keeping analytic solid" if keep_cap
+                                           else "using previous selection"))
+                                except Exception as exc:
+                                    _torus_cap_attempt.get()["retry"] = True
+                                    raise _TorusCapFallback(str(exc)) from exc
                             better = (
                                 after["passed"]
                                 or before is None
@@ -7536,7 +7903,7 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                                 or (after["volume_error"] < 0.5 * before["volume_error"]
                                     and after["deviation"] <= 1.05 * before["deviation"])
                             )
-                            if (better and recovered.isValid()
+                            if (better and not keep_cap and recovered.isValid()
                                     and check_manifold(recovered) == 0):
                                 report = {
                                     "base": (

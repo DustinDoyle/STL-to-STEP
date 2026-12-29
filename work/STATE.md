@@ -5,6 +5,41 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (real-part promotions and Shoulder_Pad analytic fillets):_
+- Promoted Chair Tray, Tent Frame, and Part_Holder from stabilizing to
+  passing in local_test_tiers.json, adding them to the medium tier.
+  Filament Feeder remains stabilizing (exit 4, max deviation 2.81 mm).
+  Registered real parts: 17 passing and 5 stabilizing (22 total).
+  Part_Holder takes about 395 s, so the medium tier may exceed its old
+  5–15 min target.
+- The existing golden ledger already matched the promoted parts and was
+  not changed for the promotions. work/gen_golden.py --only PATH ...
+  updates selected entries only.
+- Shoulder_Pad: the four R10 corner cuts previously stopped at Z=10,
+  leaving overhanging corners, so the section-slab fallback won and cut
+  the counterbored screw holes into stacked rings. Four matching convex
+  corner tori now trigger extension of those corner cuts to the cap and a
+  native R5 fillet around the cap perimeter. The trigger requires four
+  outer corners and a rounded rectangular cap; if it fails, the original
+  assembly is rerun.
+- Only when that path applies, and the section-slab candidate does not
+  already pass fidelity, both candidates are exported to temporary STEP
+  files and measured with fidelity.check(). The in-memory slab
+  measurement understated its exported deviation (1.6241 vs 2.4464 mm).
+- Before -> after, default flags: 291 faces (66 cylinders, 225 planes)
+  -> 30 analytic faces (14 cylinders, 8 planes, 8 tori); max deviation
+  2.4464 -> 1.6720 mm (limit 0.4456); volume 28,045.4947 ->
+  28,737.2631 mm3 against input 27,217.3882 mm3 (+3.043% -> +5.584%).
+  Both exit 4. The volume error is a regression: the curved underside
+  bevels (~813 mm3), which taper toward the ends, and the varying top
+  grip grooves (~694 mm3) are still not modeled. No additional cuts were
+  added because doing so would require a broader feature.
+- f282cbd default behavior is unchanged, so the previous Shoulder_Pad
+  baseline remains applicable. Updated only the Shoulder_Pad entry
+  (inbox/Shoulder_Pad.stl) in work/golden_outputs.json using
+  gen_golden.py --only. Added direct helper tests in
+  tests/test_shoulder_pad.py.
+
 _2026-12-29 (successor session: Shoulder_Pad GT skipped `06e910f` +
 Dustin's `f282cbd` `--skip-fillets` levels verified — ALL GREEN):_
 - **GT skip for Shoulder_Pad** (Dustin 2026-12-29: no original STEP
