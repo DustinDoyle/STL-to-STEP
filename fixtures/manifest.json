@@ -3695,21 +3695,21 @@
    "pipeline_status_20261228": "GT registered 2026-12-28 (Dustin): 1.874E6 mm^3, BB 336 x 336 x 336 (measured extents match exactly). Mesh vol 1876540.1690 is +0.1355% vs GT (inside 1% window). E2E currently FIDELITY_FAILED exit 4 -- assemble overshoots 18.9x; recorded as data point, not analyzed per Dustin's standing note on new-fixture triage."
   },
   "Shoulder_Pad": {
-   "source": "Dustin -- real user print (shoulder pad). Added to fixtures/stl/ (tracked) 2026-12-29 per Dustin directive. Probed via trimesh 2026-12-29. STL-only upload: no source STEP volume provided, so volume_dustin is the mesh volume (placeholder GT -- replace when Dustin supplies the CAD volume). bbox_dustin not provided; measured extents below.",
+   "source": "Dustin -- real user print (shoulder pad). Added to fixtures/stl/ (tracked) 2026-12-29 per Dustin directive. Probed via trimesh 2026-12-29. STL-only upload: no original STEP exists (Dustin 2026-12-29), so volume_dustin is null = GT SKIPPED. bbox_dustin not provided; measured extents below.",
    "bbox_extents_measured": [25.0, 84.2094, 15.0],
    "files": {
     "shoulder_pad": {
      "file": "Shoulder_Pad.stl",
-     "volume_dustin": 27217.388162436564,
+     "volume_dustin": null,
      "volume_mesh": 27217.388162436564,
      "tris": 8740,
      "watertight": true,
      "euler": -2,
-     "volume_note": "volume_dustin == volume_mesh: no CAD GT provided (STL-only upload 2026-12-29); replace with source STEP volume when Dustin supplies it",
+     "volume_note": "GT SKIPPED per Dustin 2026-12-29 (no original STEP for Shoulder_Pad): volume_dustin null; volume_mesh is the mesh measurement. Tracker/tier-runner record output volume + deviation vs input mesh; harness skips the volume check for null GT.",
      "e2e_status_20261229": "FIDELITY_FAILED exit 4 (out 28045.4947 mm^3 vs input 27217.3882; error +3.043% > 2% limit; dev max 2.4464 mm > limit 0.4456; genus 2->2 topology match; output watertight manifold) -- new untuned part, recorded as data point"
     }
    },
-   "pipeline_status_20261229": "GT placeholder 2026-12-29: mesh vol 27217.3882 mm^3 (STL-only upload, no Dustin CAD volume yet). Mesh is watertight, euler -2 (genus 2, two through-holes), BB 25.0 x 84.21 x 15.0 mm. First E2E (default flags, 2026-12-29): assemble route (4 hole-cylinder patches, 5 section slabs), exit 4 FIDELITY_FAILED -- volume +3.043%, dev 2.4464 mm; topology matches. Untuned new part."
+   "pipeline_status_20261229": "GT SKIPPED per Dustin 2026-12-29 (no original STEP): volume_dustin null. Mesh vol 27217.3882 mm^3 recorded as volume_mesh. Mesh is watertight, euler -2 (genus 2, two through-holes), BB 25.0 x 84.21 x 15.0 mm. First E2E (default flags, 2026-12-29): assemble route (4 hole-cylinder patches, 5 section slabs), exit 4 FIDELITY_FAILED -- volume +3.043% vs input mesh, dev 2.4464 mm; topology matches. Untuned new part."
   }
  }
 }

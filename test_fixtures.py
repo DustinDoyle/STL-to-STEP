@@ -590,7 +590,9 @@ def stl_section(stl_exports, manifest_shapes, failures, tmp_dir,
 def user_stl_section(user_stl, failures, name_filter=None):
     """Mesh sanity for Dustin's real-shape STL families (manifest user_stl):
     watertight / winding / euler / volume vs his ground-truth volumes
-    (4 sig figs -> 1e-3-relative tolerance) / bbox extents.
+    (4 sig figs -> 1e-3-relative tolerance) / bbox extents.  Families
+    with volume_dustin null skip the volume check (no CAD GT exists --
+    e.g. STL-only uploads; Shoulder_Pad 2026-12-29).
 
     Deliberately does NOT pin pipeline behaviour (hinge patch counts, E2E
     exit codes): the fillet routing + span-tool decisions
@@ -619,11 +621,14 @@ def user_stl_section(user_stl, failures, name_filter=None):
                     bad.append(f"euler={st['euler']} want {m['euler']}")
                 if n_flipped:
                     bad.append(f"flipped={n_flipped}")
-                exp = float(m["volume_dustin"])
-                rel = abs(st["volume"] - exp) / max(abs(exp), 1.0)
-                if rel > 1e-3:
-                    bad.append(f"volume={st['volume']:.3f} want {exp:.1f} "
-                               f"(rel {rel:.1e})")
+                exp = m.get("volume_dustin")
+                rel = None
+                if exp is not None:
+                    exp = float(exp)
+                    rel = abs(st["volume"] - exp) / max(abs(exp), 1.0)
+                    if rel > 1e-3:
+                        bad.append(f"volume={st['volume']:.3f} want {exp:.1f} "
+                                   f"(rel {rel:.1e})")
                 ext = None
                 if st["bbox"] is not None:
                     ext = [st["bbox"][3] - st["bbox"][0],
@@ -637,8 +642,10 @@ def user_stl_section(user_stl, failures, name_filter=None):
                         bad.append(f"bbox extents={[round(e, 4) for e in ext]} "
                                    f"want {want_ext}")
                 ok = not bad
+                vol_det = ("no GT (mesh vol only)" if exp is None
+                           else f"dustin {exp:.0f}, rel {rel:.1e}")
                 det = (f"tris={st['triangles']} vol={st['volume']:.3f} "
-                       f"(dustin {exp:.0f}, rel {rel:.1e}) "
+                       f"({vol_det}) "
                        f"watertight={st['watertight']} euler={st['euler']}")
                 if bad:
                     det += " | " + "; ".join(bad)
