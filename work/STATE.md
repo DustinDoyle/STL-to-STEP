@@ -5,6 +5,11 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-28 (shared contour cleanup for cutting profiles):_
+- Added `contour_cleanup.py` with `clean_loop()` and `strip_needles()`; `assemble._drop_polygon_needles` delegates to the shared helper. Cleaning is wired into extracted cutting profiles in `assemble.py`, `tilted_features.py`, `tubular_joint.py`, and inner section holes in `section_slabs.py`. `CADREV_CONTOUR_CLEANUP_TOL` sets the default needle width (0.25 mm; 0 disables cleanup). Cuts rejected for topology changes emit an actionable message once per distinct cut within a reconstruction.
+- Verified: Part_Holder, Tent_Frame_2-375_Cuts, Chair Tray, cube_20__medium, Angle_Bracket_Fillet_Hard, Funnel_Cake_Very_Easy_Difficulty, and filleted_box_all__fine have identical geometry fingerprints before and after; all exit 0. Full pytest: 213 passed, 10 skipped, 1 deselected; after deduplicating logs, 11 targeted contour tests passed.
+- Golden check: 59/62 matched. Part_Holder differs from its pre-232f9b4 pin as expected; two Funnel Cake entries (`inbox/Funnel_Cake_Hard_Difficulty.stl`, `inbox/Funnel_Cake_Medium_Difficulty.stl`) could not run because `inbox/` is absent, but their tracked `fixtures/stl/` copies match the golden fingerprints. Golden ledger left unchanged because `work/gen_golden.py` only regenerates the whole ledger.
+
 _2026-12-28 (Part_Holder per-wall contours, front-lip V-notches, and refined back-wall slots):_
 - `assemble.py`: `_cut_transverse_bays` now uses grouped per-wall contours and planar cuts for slanted front-lip V-notches (`_find_bay_slanted_notches`). `_cut_interior_blind_pockets` refines blind-pocket profiles at mid-depth and removes needle spikes with `_drop_polygon_needles`. Recovered 6 bays, 7 walls, 6 V-notches, and 13 blind pockets.
 - `fixtures/stl/Part_Holder.stl`: exit 4 → 0; volume 300,683.76 mm³ (+1.504%) → 295,491.53 mm³ (−0.248%) vs STL 296,227.44 mm³. Max deviation IN→OUT / OUT→IN 2.4792 / 2.3984 → 0.5041 / 0.9556 mm (limit 1.0207). One valid watertight solid, 0 bad edges, Euler −22, genus 12. Faces 1,443 (1,403 PLANE, 40 CYLINDER) → 1,836 (1,806 PLANE, 30 CYLINDER), 0 BSplines.

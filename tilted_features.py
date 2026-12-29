@@ -31,6 +31,8 @@ from OCP.gp import gp_Pnt, gp_Vec
 from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 from scipy.spatial import cKDTree
 
+from contour_cleanup import clean_loop, log_rejected_cut, dedupe_rejection_logs
+
 
 def _has_bspline(shape):
     for f in shape.Faces():
@@ -174,6 +176,7 @@ def _accept_candidate(cand, check_manifold, solid_tessellates):
     return True
 
 
+@dedupe_rejection_logs
 def recover_tilted_channel_walls(base, T, N, bbox, contour_axis,
                                  check_manifold, solid_tessellates):
     """Detect and recover full-height tilted cylindrical concave bay end-walls."""
@@ -368,6 +371,7 @@ def recover_tilted_channel_walls(base, T, N, bbox, contour_axis,
             poly_pts = [(s_c_lo, z_c_lo), (s_far, z_c_lo), (s_far, z_c_hi), (s_c_hi, z_c_hi)]
         else:
             poly_pts = [(s_far, z_c_lo), (s_c_lo, z_c_lo), (s_c_hi, z_c_hi), (s_far, z_c_hi)]
+        poly_pts = clean_loop(poly_pts)
         hs_prism = _make_extruded_poly_3d(poly_pts, s_ax, ax, w_ax, w_lo, w_hi)
         hs_prism_wide = _make_extruded_poly_3d(
             poly_pts, s_ax, ax, w_ax, w_lo - 1.0, w_hi + 1.0
@@ -390,6 +394,9 @@ def recover_tilted_channel_walls(base, T, N, bbox, contour_axis,
             # Non-coplanar cut on fill_box (using unclipped cylinder & wider prism)
             fill_only = fill_box.cut(cyl_raw).cut(hs_prism_wide)
             cand = cur.cut(cyl_clipped, tol=1e-3).cut(hs_prism, tol=1e-3).fuse(fill_only)
+            if cand is not None and len(cand.Solids()) > 1:
+                log_rejected_cut(axis=w_ax, span=(w_lo, w_hi), poly=poly_pts,
+                                 base=cur, cand=cand, solids=len(cand.Solids()))
             if _accept_candidate(cand, check_manifold, solid_tessellates):
                 cur = cand
                 n_applied += 1
@@ -403,6 +410,7 @@ def recover_tilted_channel_walls(base, T, N, bbox, contour_axis,
     return cur, n_applied
 
 
+@dedupe_rejection_logs
 def recover_slanted_bay_chamfers(base, T, N, bbox, contour_axis,
                                  check_manifold, solid_tessellates):
     """Detect and cut planar slanted chamfers on outer-contour bay jaws."""
@@ -505,6 +513,7 @@ def recover_slanted_bay_chamfers(base, T, N, bbox, contour_axis,
             # Extend w_lo/w_hi slightly only on open sides
             w_pad_lo = 0.5 if abs(w_lo - float(lo[w_ax])) < 1.0 else 0.1
             w_pad_hi = 0.5 if abs(w_hi - float(hi[w_ax])) < 1.0 else 0.1
+            poly_pts = clean_loop(poly_pts)
             wedge = _make_extruded_poly_3d(
                 poly_pts, s_ax, ax, w_ax, w_lo - w_pad_lo, w_hi + w_pad_hi
             )
@@ -512,6 +521,9 @@ def recover_slanted_bay_chamfers(base, T, N, bbox, contour_axis,
                 continue
             try:
                 cand = cur.cut(wedge)
+                if cand is not None and len(cand.Solids()) > 1:
+                    log_rejected_cut(axis=w_ax, span=(w_lo, w_hi), poly=poly_pts,
+                                     base=cur, cand=cand, solids=len(cand.Solids()))
                 if (cand.Volume() < cur.Volume() - 1.0
                         and _accept_candidate(cand, check_manifold, solid_tessellates)):
                     cur = cand

@@ -16,6 +16,7 @@ and tori).
 """
 
 import numpy as np
+from contour_cleanup import dedupe_rejection_logs
 
 
 def _make_full_sphere(radius, center):
@@ -552,16 +553,27 @@ def _cut_gusset_slots(g_solid, gus, O):
                 c1 + r_sl * n_dir,
                 c2 + r_sl * n_dir,
             ]
-            sbox = (
-                cq.Workplane(pln)
-                .moveTo(float(p_box[0][0]), float(p_box[0][1]))
-                .lineTo(float(p_box[1][0]), float(p_box[1][1]))
-                .lineTo(float(p_box[2][0]), float(p_box[2][1]))
-                .lineTo(float(p_box[3][0]), float(p_box[3][1]))
-                .close()
-                .extrude(H + 5.0, both=True)
-                .val()
-            )
+            from contour_cleanup import clean_loop
+            p_box = clean_loop(p_box)
+            if len(p_box) != 4:
+                sbox = (
+                    cq.Workplane(pln)
+                    .polyline([(float(x), float(y)) for x, y in p_box])
+                    .close()
+                    .extrude(H + 5.0, both=True)
+                    .val()
+                )
+            else:
+                sbox = (
+                    cq.Workplane(pln)
+                    .moveTo(float(p_box[0][0]), float(p_box[0][1]))
+                    .lineTo(float(p_box[1][0]), float(p_box[1][1]))
+                    .lineTo(float(p_box[2][0]), float(p_box[2][1]))
+                    .lineTo(float(p_box[3][0]), float(p_box[3][1]))
+                    .close()
+                    .extrude(H + 5.0, both=True)
+                    .val()
+                )
             g_solid = g_solid.cut(sc1.fuse(sc2).fuse(sbox))
         elif sl["kind"] == "circle":
             cc = sl["center"]
@@ -1540,6 +1552,7 @@ def _build_gusset_fillets(arms, gussets, O, r_fil):
     return straight_solids + washout_solids + corner_solids
 
 
+@dedupe_rejection_logs
 def recover_component(T, cyls=None, spheres=None, tori=None):
     """Attempt pure-analytic multi-axis tubular-joint recovery on component T.
 
@@ -1662,6 +1675,9 @@ def recover_component(T, cyls=None, spheres=None, tori=None):
     if not isinstance(part, cq.Solid):
         sols = part.Solids()
         if len(sols) != 1:
+            if len(sols) > 1:
+                from contour_cleanup import log_rejected_cut
+                log_rejected_cut(cand=part, solids=len(sols))
             return None, None
         part = sols[0]
 

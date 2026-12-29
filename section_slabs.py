@@ -530,7 +530,8 @@ def _extrude_section(body, axis, level, low, high, tol=0.04):
             ]
             if parents:
                 continue
-            inner_loops.append(q)
+            from contour_cleanup import clean_loop
+            inner_loops.append(clean_loop(q))
         face = _build_validated_face(p, inner_loops, axis, low, tol)
         if face is None:
             return None

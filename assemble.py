@@ -82,6 +82,7 @@ import numpy as np
 _skip_fillets_applied = ContextVar("skip_fillets_applied", default=None)
 
 import stl_io
+from contour_cleanup import clean_loop, strip_needles, log_rejected_cut, dedupe_rejection_logs
 from hinge import adjacency, components, perp_basis
 
 # span (deg) above which a cylinder patch is a full-circumference feature
@@ -3860,6 +3861,7 @@ def _extract_planar_cc_loops(tris_2d, dec=4):
     return result
 
 
+@dedupe_rejection_logs
 def _cut_transverse_bays(base, faces, comp_fids, bbox, axis):
     """Reconstruct multi-bay / transverse-divider extruded solids partitioned
     by opposing interior planar walls perpendicular to the extrusion axis.
@@ -4094,10 +4096,14 @@ def _cut_transverse_bays(base, faces, comp_fids, bbox, axis):
                     pts_au if other == [axis, u_idx] else [(u, a) for a, u in pts_au],
                     float)
                 try:
+                    poly2d = clean_loop(poly2d)
                     v_tool = build_planar_hole_tool(
                         v_idx, nc["v_lo"] - 1.0, nc["v_hi"] + 1.0, poly2d, eps=0.0)
                     cand = sol.cut(v_tool, tol=FUZZ_TOL)
                     c_sols = cand.Solids()
+                    if len(c_sols) > 1:
+                        log_rejected_cut(axis=v_idx, span=(nc["v_lo"], nc["v_hi"]),
+                                         poly=poly2d, base=sol, cand=cand, solids=len(c_sols))
                     if len(c_sols) == 1:
                         c0 = c_sols[0]
                         if (c0.isValid() and check_manifold(c0) == 0
@@ -4447,22 +4453,8 @@ def _rdp_closed_2d(poly, tol):
 
 
 def _drop_polygon_needles(poly, width=0.25, min_tip=0.25):
-    """Drop thin spike vertices whose two neighbours nearly coincide."""
-    p = np.asarray(poly, float)
-    if len(p) < 5:
-        return p
-    keep = np.ones(len(p), dtype=bool)
-    n = len(p)
-    for i in range(n):
-        a = p[(i - 1) % n]
-        b = p[i]
-        c = p[(i + 1) % n]
-        if (float(np.linalg.norm(a - c)) <= width
-                and min(float(np.linalg.norm(b - a)), float(np.linalg.norm(b - c))) > min_tip):
-            keep[i] = False
-    if int(keep.sum()) < 3:
-        return p
-    return p[keep]
+    """Compatibility alias for the shared contour needle removal."""
+    return strip_needles(poly, width=width, min_tip=min_tip)
 
 
 def _simplified_refined_pocket_loops(poly):
@@ -4491,6 +4483,7 @@ def _simplified_refined_pocket_loops(poly):
     return out
 
 
+@dedupe_rejection_logs
 def _cut_interior_blind_pockets(base, faces, comp_fids, bbox, bay_axis,
                                 outer_area, bay_wall_levels):
     """Cut blind pockets whose planar floors open onto interior walls of a
@@ -4673,6 +4666,7 @@ def _cut_interior_blind_pockets(base, faces, comp_fids, bbox, bay_axis,
                         trial_lps.append(cand_lps[-1])
                     for use_lp in trial_lps:
                         lp_s = _simplify_collinear_2d(use_lp, tol=min(tol, 1e-3))
+                        lp_s = clean_loop(lp_s)
                         for try_arcs in (True, False):
                             try:
                                 tool = (_arc_contour_solid(ax, lo_v, hi_v, lp_s)
@@ -4683,6 +4677,11 @@ def _cut_interior_blind_pockets(base, faces, comp_fids, bbox, bay_axis,
                                 cand = base.cut(tool, tol=FUZZ_TOL)
                                 sols = cand.Solids()
                                 if len(sols) != 1:
+                                    if len(sols) > 1:
+                                        log_rejected_cut(axis=ax, level=level, poly=lp_s,
+                                                         base=base, cand=cand,
+                                                         euler_before=base_euler,
+                                                         solids=len(sols))
                                     continue
                                 cand = sols[0]
                                 after = float(cand.Volume())
@@ -4692,6 +4691,9 @@ def _cut_interior_blind_pockets(base, faces, comp_fids, bbox, bay_axis,
                                     continue
                                 body = fidelity._solid_body(cand)
                                 if base_euler is not None and body["euler"] != base_euler:
+                                    log_rejected_cut(axis=ax, level=level, poly=lp_s,
+                                                     euler_before=base_euler,
+                                                     euler_after=body["euler"])
                                     continue
                                 base = cand
                                 n_cut += 1
@@ -5824,6 +5826,7 @@ def _column_contains_source(T, axis, poly, low, high, tol):
     return False
 
 
+@dedupe_rejection_logs
 def _cut_partial_edge_steps(base, faces, comp_fids, bbox):
     """Subtract partial-depth steps and notches that open onto an outer edge.
 
@@ -5913,6 +5916,7 @@ def _cut_partial_edge_steps(base, faces, comp_fids, bbox):
                 if not vertical:
                     continue
 
+                poly = clean_loop(poly)
                 if sign > 0:
                     tool = _one_sided_prism(axis, level, high, poly, 1.0)
                 else:
@@ -5920,6 +5924,9 @@ def _cut_partial_edge_steps(base, faces, comp_fids, bbox):
                 cand = base.cut(tool, tol=FUZZ_TOL)
                 solids = cand.Solids()
                 if len(solids) != 1:
+                    if len(solids) > 1:
+                        log_rejected_cut(axis=axis, level=level, poly=poly,
+                                         base=base, cand=cand, solids=len(solids))
                     continue
                 cand = solids[0]
                 before, after = float(base.Volume()), float(cand.Volume())
@@ -6213,6 +6220,7 @@ def _filleted_pocket_mid_contour(T, axis, low, high, cap_poly, cap_area,
     return None
 
 
+@dedupe_rejection_logs
 def _cut_planar_blind_pockets(base, faces, comp_fids, bbox, cyl_holes,
                               cones=None, concave_fillets=None):
     """Cut validated flat-bottomed pockets opening on one outer cap."""
@@ -6246,6 +6254,7 @@ def _cut_planar_blind_pockets(base, faces, comp_fids, bbox, cyl_holes,
         try:
             low, high = ((level, float(hi[axis])) if sign > 0
                          else (float(lo[axis]), level))
+            poly = clean_loop(poly)
             tool = None
             if concave_fillets:
                 t_lo = low - PRIM_EPS if sign < 0 else low
@@ -6257,6 +6266,9 @@ def _cut_planar_blind_pockets(base, faces, comp_fids, bbox, cyl_holes,
             cand = base.cut(tool, tol=FUZZ_TOL)
             solids = cand.Solids()
             if len(solids) != 1:
+                if len(solids) > 1:
+                    log_rejected_cut(axis=axis, level=level, poly=poly,
+                                     base=base, cand=cand, solids=len(solids))
                 continue
             cand = solids[0]
             before, after = float(base.Volume()), float(cand.Volume())
@@ -6658,6 +6670,7 @@ def _simplify_assembled_component(solid, report, pt_list, faces, bbox, spheres,
     return rebuilt, rebuilt_report
 
 
+@dedupe_rejection_logs
 def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=None, cones=None,
                       _revolved_base=None, _revolved_axis=None, _raw_triangles=None,
                       skip_fillets=False, _simplify_rebuild=False):
@@ -6829,6 +6842,12 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                     try:
                         cand = _clean_fillet_cut_result(
                             base.copy().cut(cand_tool, tol=FUZZ_TOL))
+                        if len(cand.Solids()) > 1:
+                            _tool_bbox = cand_tool.BoundingBox()
+                            log_rejected_cut(
+                                poly=np.array([[_tool_bbox.xmin, _tool_bbox.ymin, _tool_bbox.zmin],
+                                               [_tool_bbox.xmax, _tool_bbox.ymax, _tool_bbox.zmax]]),
+                                base=base, cand=cand, solids=len(cand.Solids()))
                         if (len(cand.Solids()) == 1 and cand.isValid()
                                 and check_manifold(cand) == 0
                                 and cand.Volume() < base.Volume()):
@@ -6844,6 +6863,7 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     for axis, lo_val, hi_val, pts_2d in _planar_through_hole_loops(
             faces, comp_fids, bbox, classes.get("hole", [])):
         try:
+            pts_2d = clean_loop(pts_2d)
             tool = _arc_contour_solid(
                 axis, lo_val - PRIM_EPS, hi_val + PRIM_EPS, pts_2d)
             cut = None
@@ -6851,6 +6871,10 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                 try:
                     candidate = _clean_fillet_cut_result(
                         base.copy().cut(tool, tol=FUZZ_TOL))
+                    if len(candidate.Solids()) > 1:
+                        log_rejected_cut(axis=axis, span=(lo_val, hi_val), poly=pts_2d,
+                                         base=base, cand=candidate,
+                                         solids=len(candidate.Solids()))
                     if (len(candidate.Solids()) == 1 and candidate.isValid()
                             and check_manifold(candidate) == 0
                             and candidate.Volume() < base.Volume()):
@@ -6965,6 +6989,9 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             try:
                 cand = _clean_fillet_cut_result(
                     base.copy().cut(build_fillet_tool(pt), tol=FUZZ_TOL))
+                if len(cand.Solids()) > 1:
+                    log_rejected_cut(base=base, cand=cand, solids=len(cand.Solids()),
+                                     poly=np.asarray([pt["point"]], dtype=float))
                 if (len(cand.Solids()) == 1 and cand.isValid()
                         and check_manifold(cand) == 0
                         and _solid_tessellates(cand)):
