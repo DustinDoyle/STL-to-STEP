@@ -65,8 +65,35 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (repo `c49801c` + GUI folder memory — re-verify, don't trust)
+## 2. Verified state at handoff (repo `6e56659` + GUI folder memory + chamfer wiring — re-verify, don't trust)
 
+> Successor session (2026-12-29, night, cont.): Dustin's **`6e56659`**
+> — `--skip-chamfers[=off|low|med|high]` (default off; bare = low;
+> unknown `=level` exits 3; parsed by `extract_skip_chamfers` before
+> `parse_args` so its signature is unchanged) + new `chamfers.py`
+> post-processor (`main._apply_skip_chamfers`, runs after the faithful
+> pipeline and after `--skip-fillets` when both given). Low removes
+> convex planar edge chamfer strips (support normals 60–135°, strip
+> area ≤ 0.6× the smaller support), corner chamfer facets bounded only
+> by such strips, and convex conical rim chamfers, via
+> `BRepAlgoAPI_Defeaturing`; keeps countersinks/hole-mouth cones,
+> concave chamfers, cones, tapers, wedges, polygon sides, fillets.
+> Med/High are stubs that log "not yet implemented" and run Low.
+> Validity gate: valid + manifold + same solid count + same Euler/closed
+> state + deviation ≤ max(5 mm, 0.25 diag), else previous output kept.
+> VERIFIED green: golden pin **2/2** (default off output-neutral →
+> ledger valid, no regen; 5:16), `tests/test_skip_chamfers.py` +
+> `tests/test_skip_fillets.py` **48 passed** (25 chamfer + 23 fillet).
+> **GUI chamfer wiring landed** (completes the fine-grained
+> fillet/chamfer request): the "Ignore chamfers" control was RESERVED
+> because the pipeline had no chamfer stripping — it now emits
+> `--skip-chamfers low|med|high` via `CHAMFER_LEVEL_FLAGS` (same word
+> set as fillets, round-tripped through `main.extract_skip_chamfers`
+> in smoke); help/tooltip/frame text updated (6 spots said RESERVED).
+> `work/gui_smoke.py` chamfer checks flipped to expect emission
+> (+round-trip + no-double-append) → **77/77**; full pytest at
+> `6e56659`: see §1.
+>
 > Successor session (2026-12-29, night): Dustin's **`c49801c`** — the
 > real `--skip-fillets=high` (was stub→med): med + suppression of
 > deeply integrated blends (`tubular_joint.py` `recover_component
@@ -163,7 +190,10 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > run skipped by design (golden pin proves exit+geometry neutrality; a
 > run would add 62 dup rows).
 
-- Full pytest at `c49801c`: **248 passed / 2 skipped / 0 failed**
+- Full pytest at `6e56659`: **273 passed / 2 skipped / 0 failed**
+  (21:05) = 248@c49801c + 25 new `tests/test_skip_chamfers.py` IDs
+  (targeted chamfer+fillet run 48 passed beforehand). Prior full run
+  at `c49801c`: **248 passed / 2 skipped / 0 failed**
   (24:24) = 244@94bbf22 + 4 (Dustin's `c49801c` split the old
   `test_skip_fillets_api_levels_and_high_maps_to_med` into 4 new High
   tests + a fallback test; net +4, file now 23 IDs). Prior full run at
@@ -229,21 +259,27 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   var). No cad-logic files modified.
 - Fresh-clone self-containment verified at `675edf6`: 193 passed /
   8 skipped (skips = inbox-dependent tests, by design).
-- GUI on-screen smoke **69/69** (`DISPLAY=:0`; script is the committed
+- GUI on-screen smoke **77/77** (`DISPLAY=:0`; script is the committed
   `work/gui_smoke.py` — rerun if the GUI changes; it was formerly
   `/tmp` scratch). Also committed: `work/compare_step_values.py`
   (run-over-run STEP output diff; run from repo root).
   Help lives ONLY in the menubar (`a5e0fb4`). "Fillet / Chamfer
   Simplification" frame (`53a47cb`): Ignore fillets checkbox +
-  Off/Low/Med/High and a parallel RESERVED chamfer control (no flag —
-  pipeline has no chamfer stripping); both persisted in
+  Off/Low/Med/High and a parallel chamfer control; both persisted in
   gui_settings.json. **Fine-grained level emission (2026-12-29):**
   `_build_command` emits explicit `--skip-fillets low|med|high` via
   `FILLET_LEVEL_FLAGS` (before it emitted a bare flag = low for every
   level, so Medium/High silently did nothing); smoke cross-validates
   every emitted word against `main._SKIP_FILLET_WORDS`; High text now
   matches Dustin's `c49801c` (deeply integrated blend suppression +
-  med fallback). **Folder memory (2026-12-29, Dustin request):**
+  med fallback). **Chamfer wiring (2026-12-29, Dustin's `6e56659`):**
+  the chamfer control was RESERVED while the pipeline had no chamfer
+  stripping; it now emits `--skip-chamfers low|med|high` via
+  `CHAMFER_LEVEL_FLAGS` (same word set; its med/high currently run as
+  low until Dustin implements them), skipped when the template already
+  carries the flag; smoke round-trips every word through
+  `main.extract_skip_chamfers` + checks no-double-append + chamfer-Off
+  emits nothing. **Folder memory (2026-12-29, Dustin request):**
   `cwd`/`dest`/`last_folder` persist in gui_settings.json (saved on
   close, restored at startup via `_saved_dir`); Add Files / Browse…
   dialogs reopen in the last folder (`_dialog_initialdir` precedence:
@@ -275,10 +311,13 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   `metrics` param; ledger regen for Shoulder_Pad only — pin 63/63
   verifies it) → `c49801c` real `--skip-fillets=high` (deeply
   integrated blend suppression + high→med fallback; off/low/med
-  output-neutral — pin 63/63; pytest 248/2/0).
+  output-neutral — pin 63/63; pytest 248/2/0) → `6e56659`
+  `--skip-chamfers` (new `chamfers.py` post-processor; low removes
+  convex edge strips + conical rim chamfers, med/high stub→low;
+  default off output-neutral — pin 2/2; 48 chamfer+fillet tests).
   Plus my `cf532d9` GUI night-feedback + `a5e0fb4` Help-button
   removal + `bd37818` fine-grained fillet-level emission + folder
-  memory (this session).
+  memory (`6cb366b`) + chamfer wiring (this session).
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
 

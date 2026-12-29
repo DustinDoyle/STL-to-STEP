@@ -11,6 +11,30 @@ _2026-12-29 (`--skip-chamfers` implemented):_
 - Med/High are stubs that log "not yet implemented" and run Low. Result must be valid, manifold, same solid count, same Euler/closed state, deviation <= max(5 mm, 0.25 diag); otherwise the previous output is kept. Exit code follows the faithful run.
 - Results: chamfered_box__medium 10 -> 6 faces, 47,000 -> 48,000 mm3; rotated copy same; Funnel_Cake_Medium 22 -> 21 faces (2 -> 1 CONE), 364,405.31 -> 364,711.01 mm3; with --skip-fillets=high too: 19 faces, 364,317.09 mm3. filleted_box_all, plate_varied_fillets, Angle_Bracket_Fillet_Very_Easy unchanged by --skip-chamfers. tests/test_skip_chamfers.py added. GUI untouched.
 
+_2026-12-29 (night successor session, cont.: Dustin's `6e56659`
+verified; GUI chamfer wiring landed):_
+- Fetched Dustin's **`6e56659`** (`--skip-chamfers[=off|low|med|high]`,
+  default off, bare = low; new `chamfers.py` post-processor via
+  `main._apply_skip_chamfers`, runs after the faithful pipeline and
+  after `--skip-fillets` when both given; Low removes convex planar
+  edge chamfer strips + corner facets + conical rim chamfers via
+  `BRepAlgoAPI_Defeaturing`, keeps countersinks/concave chamfers/
+  cones/tapers/wedges/fillets; Med/High stubs run as Low; validity
+  gate keeps the faithful result on any regression). VERIFIED green:
+  golden pin **2/2** (default off output-neutral → ledger valid;
+  5:16), `tests/test_skip_chamfers.py` + `tests/test_skip_fillets.py`
+  **48 passed** (25 + 23).
+- **GUI chamfer wiring** (completes the fine-grained fillet/chamfer
+  request): "Ignore chamfers" was RESERVED because the pipeline had no
+  chamfer stripping; `stl_to_step_gui.py` now emits
+  `--skip-chamfers low|med|high` via `CHAMFER_LEVEL_FLAGS` (same word
+  set, round-tripped through `main.extract_skip_chamfers` in smoke),
+  skipped when the template already carries the flag. 6 RESERVED-text
+  spots updated; `work/gui_smoke.py` chamfer checks flipped to expect
+  emission + no-double-append + chamfer-Off → **77/77**.
+- Full pytest at `6e56659`: **273 passed / 2 skipped / 0 failed**
+  (21:05) = 248@c49801c + 25 chamfer IDs.
+
 _2026-12-29 (night successor session: Dustin's `c49801c` verified;
 GUI folder memory landed):_
 - Fetched Dustin's **`c49801c`** (real `--skip-fillets=high`:
