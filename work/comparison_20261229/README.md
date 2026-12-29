@@ -11,6 +11,16 @@ This directory is a **one-off snapshot** for Dustin's commits `2e19aef` +
 ledger). It is not a standing rule; future comparisons can be built the
 same way but are not required per-commit.
 
+> **Update (same day):** Dustin subsequently pushed `6729f61` (toroidal
+> fillet detector + drafted runouts) which flips Shoulder_Pad to
+> **PASS (exit 0)** and regenerates the ledger. This snapshot records
+> the requested window (up to `2d7dd49`) and is **not** updated for
+> `6729f61`; an extended after-side capture (`logs_v4/`, same method,
+> after = `6729f61`) covers the newer state. Commit hashes in this
+> directory (`e1d2411`, `1a14210`) are the pre-rebase originals; after
+> rebasing onto `6729f61` they are `9919a6b` + `da41d69` (pipeline
+> content unchanged — GUI/docs only).
+
 ## What was compared
 
 | side | tree | commit | pipeline state |

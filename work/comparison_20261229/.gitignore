@@ -1,0 +1,3 @@
+# Generated pipeline STEP outputs from the tier runs are deliberately
+# not committed (reproducible; geometry pinned by ledger hashes).
+steps/

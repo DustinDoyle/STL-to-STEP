@@ -65,7 +65,7 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (exit-4 diagnostics Layers 1+2 + csv-only reports, rebased on Dustin's `2d7dd49` — re-verify, don't trust)
+## 2. Verified state at handoff (exit-4 diagnostics Layers 1+2 + csv-only reports, rebased on Dustin's `2d7dd49` then `6729f61` — re-verify, don't trust)
 
 > Successor session (2026-12-29, night, cont. 3): fetched Dustin's two
 > mid-session pushes — **`2e19aef`** (reverts `94bbf22`'s shared edits
@@ -114,6 +114,23 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > per-test logs ×2 + per-module junit ×2, golden captures ×2. Generated
 > `steps/*.step` outputs deliberately excluded (reproducible; geometry
 > pinned by hashes).
+> **Cont. 4 (same day): Dustin pushed `6729f61` mid-capture** — general
+> toroidal fillet detector + drafted lengthwise runouts in
+> `analytic_relief.py`/`sculpted_plate.py` → **Shoulder_Pad now PASSES
+> (exit 0)**, 68 pure-analytic faces, dev 0.3880 mm vs 0.4456 limit,
+> ledger regenerated (v4 STATE entry below). Rebased both my commits on
+> top of it (STATE.md conflict again — same pattern: my entry on top,
+> his below): new hashes **`9919a6b`** (GUI Layers 1+2) + **`da41d69`**
+> (comparison snapshot); the `e1d2411`/`1a14210` hashes in the snapshot
+> docs are the pre-rebase originals (pipeline content == `2d7dd49`).
+> Fast checks GREEN at the new HEAD: gui_smoke **109/109**,
+> `test_units`+`test_planar_polyhedra`+`test_analytic_relief`+
+> `test_shoulder_pad` **41 passed**. Golden pin at the new HEAD
+> **GREEN 2/2** (436 s — his regenerated exit-0 Shoulder_Pad ledger
+> reproduces on the v4 pipeline); full pytest RUNNING at handoff. Extended before/after capture
+> (after=`6729f61`, same 63-fixture method) running in
+> `/tmp/opencode/cadrev_after_v4` → `work/comparison_20261229/logs_v4/`
+> (the committed snapshot records the requested window up to `2d7dd49`).
 >
 > Successor session (2026-12-29, night, cont. 2): **exit-4 fidelity
 > diagnostics Layers 1+2 landed** (Dustin: "make exit code 4 in the gui

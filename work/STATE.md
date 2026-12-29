@@ -73,6 +73,17 @@ Layers 1+2 landed; batch reports consolidated to csv-only):_
   6XFAIL/3S → 367P (same 4 known GT FAILs; +2 = pytest stage only).
   Snapshot + all logs committed in `work/comparison_20261229/`
   (README = method + reproduce; generated `steps/*.step` excluded).
+- Second rebase (same day, after Dustin's `6729f61` landed mid-capture:
+  toroidal fillet detector + drafted runouts → **Shoulder_Pad PASS
+  exit 0**, dev 0.3880 mm vs 0.4456, ledger regenerated): rebased both
+  commits on top (STATE.md conflict, same resolution pattern — my
+  entry on top, his v4 below); new hashes **`9919a6b`** (GUI) +
+  **`da41d69`** (snapshot); snapshot docs' `e1d2411`/`1a14210` refs are
+  the pre-rebase originals (pipeline == `2d7dd49`). Fast checks GREEN
+  at new HEAD: gui_smoke **109/109**; units+planar+analytic_relief+
+  shoulder_pad **41 passed**. Golden pin at new HEAD **GREEN 2/2**
+  (436 s); full pytest RUNNING at handoff; extended capture
+  (after=`6729f61`) → `work/comparison_20261229/logs_v4/`.
 
 _2026-12-29 (Shoulder_Pad v4 — general toroidal fillet detector + drafted lengthwise runouts, PASS exit 0 with 68 pure-analytic faces):_
 - Extended `analytic_relief.py` with a general, orientation-agnostic toroidal fillet band detector & analytic recovery:
