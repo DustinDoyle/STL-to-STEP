@@ -5,6 +5,32 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (Shoulder_Pad fixture added — registered, first E2E data
+point):_
+- Dustin uploaded `Shoulder_Pad.stl`; pushed as a tracked fixture
+  (`bdb0836`; his Windows `Zone.Identifier` artifact removed — it was
+  gitignored anyway). Mesh: watertight, 8,740 tris, euler −2 (genus 2,
+  two through-holes), volume 27,217.3882 mm³, BB 25.0 × 84.21 × 15.0 mm.
+- Registered in `fixtures/manifest.json` `user_stl` (`a4627c9`):
+  STL-only upload → **placeholder GT = mesh volume 27,217.3882 mm³**
+  (no Dustin CAD volume yet; flagged in `volume_note` — replace when he
+  supplies the source STEP volume). Tracker funnel set now 14 inputs.
+- First E2E (default flags): **exit 4 FIDELITY_FAILED** — assemble route
+  (4 hole-cylinder patches, 5 section slabs); output 28,045.4947 mm³
+  (+3.043% vs input, > 2% limit), dev max 2.4464 mm (limit 0.4456);
+  topology matches (genus 2→2), output watertight manifold. New untuned
+  part — recorded as data point only, not analyzed (Dustin's standing
+  new-fixture triage note).
+- Tracker run `20261229@a4627c9` (63 rows, **0 dups**, 946 total):
+  Shoulder_Pad resolves from `inbox/` (md5-identical to the tracked
+  `fixtures/stl/` copy; tracker prefers inbox, same as Funnel_Cake
+  Hard/Medium). Golden ledger REGENERATED with 63 fixtures (Shoulder_Pad
+  addition is the only set change; pipeline code unchanged since
+  `fe831e8`).
+- Open for Dustin: replace the placeholder GT when he has the CAD
+  volume; Shoulder_Pad fidelity gap (+3.04% / 2.45 mm) untuned — fix
+  ownership TBD.
+
 _2026-12-28 (successor session, cont.: Dustin's `fe831e8` contour-cleanup
 verification — ALL GREEN, output-neutral):_
 - `fe831e8` (shared `contour_cleanup.py` with `clean_loop()`/`strip_needles()`;

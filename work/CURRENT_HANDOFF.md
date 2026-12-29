@@ -163,6 +163,11 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
 
+- Shoulder_Pad (new fixture 2026-12-29, `bdb0836`/`a4627c9`): placeholder
+  GT = mesh volume 27,217.3882 mm³ in the manifest (STL-only upload —
+  replace `volume_dustin` when the CAD volume is available); first E2E
+  exit 4 FIDELITY_FAILED (+3.043% volume, dev 2.4464 mm, topology
+  matches) — untuned new part, fix ownership TBD.
 - Part_Holder promotion stabilizing→passing in `local_test_tiers.json`
   (it exits 0 at `232f9b4`; registry = his harness, his call).
 - 4 user-GT FAILs above — his ruling on whether input-mesh properties
