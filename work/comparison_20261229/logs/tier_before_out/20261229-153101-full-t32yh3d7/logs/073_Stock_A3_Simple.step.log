@@ -1,0 +1,97 @@
+main: min_fam=50 (auto: B-Rep source)
+faces=4009  unique vertices=2600  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 3609, 4: 397, 8: 1, 306: 1, 485: 1}
+adjacent face pairs: 6596
+hinges with dihedral > 0.05 deg: 4749
+dihedral percentiles (1,5,25,50,75,95,99): [0.066, 0.173, 1.561, 4.834, 9.947, 92.133, 114.23]
+unique hinge directions (pre-merge): 3244   top support: [514, 289, 160, 34, 33, 8, 7, 7, 7, 6, 6, 6]
+unique hinge directions (post-merge 0.5 deg): 2157   top support: [537, 299, 173, 34, 33, 33, 29, 28, 25, 19, 19, 17]
+  dir=(-0.0000,+1.0000,-0.0000)  hinges=537
+  dir=(+0.0000,+0.9760,-0.2170)  hinges=299
+  dir=(+0.0000,+0.9730,-0.2320)  hinges=173
+  dir=(+1.0000,-0.0000,-0.0000)  hinges=34
+  dir=(-0.0000,-0.0000,+1.0000)  hinges=33
+  dir=(+0.0000,-1.0000,-0.0000)  hinges=33
+  dir=(+0.0480,-0.0000,+0.9990)  hinges=29
+  dir=(+0.0480,-0.0000,-0.9990)  hinges=28
+  dir=(+0.0250,-1.0000,+0.0120)  hinges=25
+  dir=(+0.0080,+1.0000,-0.0220)  hinges=19
+  dir=(+0.0130,+1.0000,-0.0060)  hinges=19
+  dir=(+0.0150,-1.0000,+0.0030)  hinges=17
+  axis=(-0.0000,+1.0000,-0.0000)  band faces=1408  comps>=40 faces: 3
+  axis=(+0.0000,+0.9762,-0.2170)  band faces=701  comps>=40 faces: 4
+  axis=(+0.0000,+0.9727,-0.2319)  band faces=538  comps>=40 faces: 2
+  recovered supported fillet: axis=(-0.0000,+1.0000,-0.0000)  faces=94  R=7.0000  span=90.0deg
+  recovered supported fillet: axis=(-0.0000,+1.0000,-0.0000)  faces=92  R=7.0000  span=90.0deg
+
+patch circle fits with rel-resid < 0.0001: 2 / 2
+distinct fitted radii: [7.0]
+wrote 2 patches -> /tmp/cadrev_main_cu1856w5/hinge_patches.json
+        area   faces  planes   ratio  normal
+    12805.28      53       4    13.2  (1.0, -0.0, -0.0)
+     1562.06       2       2     1.0  (-0.0, 1.0, -0.0)
+      776.57      15       3     5.0  (0.0, 0.0, 1.0)
+      628.77      10       2     5.0  (-0.0, 0.23167, 0.9728)
+      191.36      20       2    10.0  (0.70711, -0.0, 0.7071)
+      191.08      20       1    20.0  (-0.0, 0.5, 0.86603)
+      150.59      15       2     7.5  (0.70711, 0.15339, 0.69027)
+      123.75      13       2     6.5  (0.70711, -0.15339, -0.69027)
+      119.48      10       1    10.0  (0.98961, 0.03118, 0.14033)
+      114.34       8       1     8.0  (-0.56806, 0.0, 0.82299)
+      114.34       8       1     8.0  (0.74851, -0.0, -0.66313)
+      114.34       8       1     8.0  (-0.23932, 0.0, 0.97094)
+      114.34       8       1     8.0  (0.88545, -0.0, -0.46473)
+      114.34       8       1     8.0  (0.93502, -0.0, -0.3546)
+      114.34       8       1     8.0  (0.99271, -0.0, -0.12053)
+      114.34       8       1     8.0  (0.82298, -0.0, -0.56807)
+      114.34       8       1     8.0  (0.97094, -0.0, -0.23931)
+      114.33       8       1     8.0  (-0.35461, 0.0, 0.93502)
+      114.33       8       1     8.0  (-0.12054, 0.0, 0.99271)
+      114.33       8       1     8.0  (-0.46473, 0.0, 0.88545)
+
+planar-recoverable area (<=4 planes/group): 35913.9 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 1167 patches -> /tmp/cadrev_main_cu1856w5/plane_patches.json
+faces=4009  unique vertices=2600  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 3609, 4: 397, 8: 1, 306: 1, 485: 1}
+faces=4009  unique vertices=2600  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 3609, 4: 397, 8: 1, 306: 1, 485: 1}
+main: patches cylinders=2 planes=1167 spheres=0 tori=0 cones=0 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 1169 patches: 2 cylinder, 1167 plane
+  cylinder R=7.0000 span=90.0deg h=80.477 -> sector solid (vol=3097.1095)
+  cylinder R=7.0000 span=90.0deg h=86.308 -> sector solid (vol=3321.5037)
+  preflight Stock_A3_Simple.step: faces=4009 geomType={'PLANE': 4009}
+    WARNING: /tmp/opencode/cadrev_before/fixtures/Stock_A3_Simple.step looks like a faceted mesh in STEP (4009 faces, 0 analytic curved surfaces) -- exact reconstruction unsupported; recovered primitives are fits, not geometry
+  plane patches: 1167 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid    0 [/tmp/opencode/cadrev_before/fixtures/Stock_A3_Simple.step]: patches=  1167  levels/axis=[22, 2, 22]  non-axis-aligned=  1114  vol_ratio=nan  box=no
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/073_Stock_A3_Simple.step.step  solids=2 (cylinders=2, boxes=0)  non-manifold: 0/2 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: source=71684.8508  reconstructed=6418.6132  ratio=0.089539
+WARNING: unfilled volume (additive reconstruction): 65266.2376 mm3 (91.046% of input); input=71684.8508 mm3 output=6418.6132 mm3; output solids=2; 2 sector/arc prism(s): possible missing flat-block/concave-fill region bounded by walls and interfaces with arc/sector prisms. No additional fill applied.
+cylinder deviation (source verts -> fitted surface): max=9.415e-06 rms~2.922e-06 over 2 patches
+plane deviation: max=4.749e-01 over 1167 patches
+face coverage: 4009 / 4009 source faces (100.0%)
+fidelity: input bodies=1 output solids=2
+WARNING: fidelity body-count mismatch: input=1 output=2
+fidelity: body 0 -> solid 1: FAIL volume=71684.8508 -> 3321.5037 mm3 (error 95.367%) Euler=0 -> 2 genus=1 -> 0 topology=MISMATCH deviation max=72.6911 mm (in->out 72.6911, out->in 4.7418, limit 0.6812)
+WARNING: fidelity body 0: volume error 95.367% > 2.000%
+WARNING: fidelity body 0: topology mismatch Euler 0 -> 2, closed True -> True
+WARNING: fidelity body 0: surface deviation 72.6911 mm > 0.6812 mm
+WARNING: fidelity solid 0: extra output solid (output volume=3097.1095 mm3, Euler=2)
+fidelity: FAIL (2.933 s)
+main: additive result failed fidelity; trying subtractive assembly for filleted features
+source Stock_A3_Simple.step: 4009 faces, 1 patch-bearing component(s)
+  component 0: base=bbox box holes=0 fillets=0 concave_fillets=2 bosses=0 corner_triples=0 -> vol=217569.5515 manifold=YES
+
+SUMMARY: output=/tmp/cadrev_main_cu1856w5/fillet_fallback.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=217569.5515
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: FAIL volume=71684.8508 -> 217569.5515 mm3 (error 203.508%) Euler=0 -> 2 genus=1 -> 0 topology=MISMATCH deviation max=25.8787 mm (in->out 12.4913, out->in 25.8787, limit 0.6812)
+WARNING: fidelity body 0: volume error 203.508% > 2.000%
+WARNING: fidelity body 0: topology mismatch Euler 0 -> 2, closed True -> True
+WARNING: fidelity body 0: surface deviation 25.8787 mm > 0.6812 mm
+fidelity: FAIL (2.855 s)
+RESULT: FIDELITY_FAILED exit=4 in=/tmp/opencode/cadrev_before/fixtures/Stock_A3_Simple.step out=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/073_Stock_A3_Simple.step.step solids=2 volume=6418.6132 (output retained for inspection)
+WARNING: unfilled volume (final output): 65266.2376 mm3 (91.046% of input); input=71684.8508 mm3 output=6418.6132 mm3; input bodies=1 output solids=2 (residual topology gap: body-count mismatch); 2 sector/arc prism(s): possible missing flat-block/concave-fill region bounded by walls and interfaces with arc/sector prisms. No additional fill applied.

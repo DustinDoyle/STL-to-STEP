@@ -1,0 +1,208 @@
+main: min_fam=50 (auto: 25836 tris)
+faces=25753  unique vertices=12924  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 25753}
+adjacent face pairs: 38563
+hinges with dihedral > 0.05 deg: 30998
+dihedral percentiles (1,5,25,50,75,95,99): [0.078, 0.274, 3.72, 7.789, 14.825, 90.0, 90.0]
+unique hinge directions (pre-merge): 18353   top support: [1018, 929, 383, 79, 66, 64, 59, 57, 55, 55, 51, 51]
+unique hinge directions (post-merge 0.5 deg): 10521   top support: [1080, 1027, 404, 199, 168, 137, 127, 122, 121, 105, 105, 103]
+  dir=(+1.0000,+0.0000,+0.0000)  hinges=1080
+  dir=(-0.0000,+1.0000,-0.0000)  hinges=1027
+  dir=(+0.0000,+0.0000,+1.0000)  hinges=404
+  dir=(+0.9910,-0.0000,+0.1310)  hinges=199
+  dir=(+0.9910,-0.0000,-0.1310)  hinges=168
+  dir=(+0.9240,+0.0000,+0.3830)  hinges=137
+  dir=(+0.7070,-0.0000,+0.7070)  hinges=127
+  dir=(+0.9240,-0.0000,-0.3830)  hinges=122
+  dir=(+0.7930,+0.0000,+0.6090)  hinges=121
+  dir=(+0.6090,-0.0000,+0.7930)  hinges=105
+  dir=(+0.7930,-0.0000,-0.6090)  hinges=105
+  dir=(+0.1310,-0.0000,+0.9910)  hinges=103
+  axis=(+1.0000,+0.0000,+0.0000)  band faces=4545  comps>=40 faces: 18
+  axis=(-0.0000,+1.0000,-0.0000)  band faces=3700  comps>=40 faces: 9
+  axis=(+0.0000,+0.0000,+1.0000)  band faces=3269  comps>=40 faces: 17
+  axis=(+0.9914,-0.0000,+0.1310)  band faces=2233  comps>=40 faces: 28
+  axis=(+0.9914,-0.0000,-0.1310)  band faces=2222  comps>=40 faces: 28
+  axis=(+0.9238,+0.0000,+0.3829)  band faces=2218  comps>=40 faces: 28
+  axis=(+0.7071,-0.0000,+0.7071)  band faces=2166  comps>=40 faces: 30
+  axis=(+0.9238,-0.0000,-0.3829)  band faces=2205  comps>=40 faces: 28
+  axis=(+0.7931,+0.0000,+0.6091)  band faces=2170  comps>=40 faces: 28
+  axis=(+0.6091,-0.0000,+0.7931)  band faces=2227  comps>=40 faces: 36
+  axis=(+0.7931,-0.0000,-0.6091)  band faces=2172  comps>=40 faces: 28
+  axis=(+0.1310,-0.0000,+0.9914)  band faces=2130  comps>=40 faces: 28
+  axis=(+0.6091,-0.0000,-0.7931)  band faces=2192  comps>=40 faces: 37
+  axis=(+0.0730,-0.0000,+0.9973)  band faces=2193  comps>=40 faces: 34
+  axis=(+0.9961,-0.0000,+0.0880)  band faces=2224  comps>=40 faces: 30
+  axis=(+0.0730,-0.0000,-0.9973)  band faces=2201  comps>=40 faces: 34
+  axis=(+0.9961,-0.0000,-0.0880)  band faces=2217  comps>=40 faces: 30
+  axis=(+0.9046,-0.0000,-0.4263)  band faces=2195  comps>=40 faces: 26
+  axis=(+0.1030,+0.0000,-0.9947)  band faces=2198  comps>=40 faces: 34
+  axis=(+0.8160,-0.0000,-0.5780)  band faces=2189  comps>=40 faces: 26
+  axis=(+0.9653,-0.0000,-0.2611)  band faces=2199  comps>=40 faces: 28
+  axis=(+0.9653,-0.0000,+0.2611)  band faces=2183  comps>=40 faces: 27
+  axis=(+0.1310,-0.0000,-0.9914)  band faces=2139  comps>=40 faces: 30
+  axis=(+0.7016,+0.0000,-0.7126)  band faces=2179  comps>=40 faces: 26
+  axis=(+0.9042,+0.0000,+0.4271)  band faces=2193  comps>=40 faces: 26
+  axis=(+0.3829,+0.0000,+0.9238)  band faces=2126  comps>=40 faces: 28
+  axis=(+0.8160,-0.0000,+0.5780)  band faces=2182  comps>=40 faces: 26
+  axis=(+0.0000,-1.0000,+0.0010)  band faces=3674  comps>=40 faces: 8
+  axis=(+0.3829,-0.0000,-0.9238)  band faces=2137  comps>=40 faces: 29
+  axis=(+0.1030,-0.0000,+0.9947)  band faces=2195  comps>=40 faces: 34
+  axis=(+0.0000,+0.3829,-0.9238)  band faces=817  comps>=40 faces: 2
+  axis=(+0.0000,+0.6091,-0.7931)  band faces=836  comps>=40 faces: 3
+  axis=(+0.9937,+0.0000,-0.1120)  band faces=2163  comps>=40 faces: 26
+  axis=(-0.0000,+0.6091,+0.7931)  band faces=805  comps>=40 faces: 4
+  axis=(+0.4129,+0.0000,+0.9108)  band faces=2186  comps>=40 faces: 26
+  axis=(-0.0000,+0.3829,+0.9238)  band faces=842  comps>=40 faces: 3
+  axis=(+0.2461,+0.0000,-0.9693)  band faces=2183  comps>=40 faces: 26
+  axis=(+0.4121,+0.0000,-0.9112)  band faces=2176  comps>=40 faces: 26
+  axis=(+0.2461,+0.0000,+0.9693)  band faces=2181  comps>=40 faces: 26
+  axis=(+0.0000,+0.9238,-0.3829)  band faces=856  comps>=40 faces: 2
+  axis=(+0.5657,+0.0000,+0.8246)  band faces=2179  comps>=40 faces: 26
+  axis=(+0.5657,-0.0000,-0.8246)  band faces=2179  comps>=40 faces: 26
+  axis=(+0.3829,+0.9238,+0.0000)  band faces=753  comps>=40 faces: 4
+  axis=(+0.3829,-0.9238,-0.0000)  band faces=760  comps>=40 faces: 5
+  axis=(+0.0000,+0.7931,-0.6091)  band faces=793  comps>=40 faces: 3
+  axis=(+0.6091,+0.7931,+0.0000)  band faces=770  comps>=40 faces: 4
+  axis=(+0.0000,+0.9238,+0.3829)  band faces=819  comps>=40 faces: 2
+  axis=(-0.0000,+0.7931,+0.6091)  band faces=814  comps>=40 faces: 2
+  axis=(+0.6091,-0.7931,-0.0000)  band faces=768  comps>=40 faces: 4
+  axis=(+0.7931,+0.6091,-0.0000)  band faces=760  comps>=40 faces: 4
+  axis=(+0.9295,+0.0000,-0.3688)  band faces=2130  comps>=40 faces: 34
+  axis=(+0.9238,+0.3829,-0.0000)  band faces=760  comps>=40 faces: 4
+  axis=(+0.9238,-0.3829,+0.0000)  band faces=749  comps>=40 faces: 4
+  axis=(+0.1310,-0.9914,+0.0000)  band faces=762  comps>=40 faces: 4
+  axis=(+0.1310,+0.9914,+0.0000)  band faces=765  comps>=40 faces: 4
+  axis=(+0.7931,-0.6091,+0.0000)  band faces=736  comps>=40 faces: 6
+  axis=(+0.0000,+0.1381,-0.9904)  band faces=741  comps>=40 faces: 4
+
+patch circle fits with rel-resid < 0.0001: 0 / 0
+no cylindrical families -> curvature is general (blends/spheres), per-axis fitting cannot work
+wrote 0 patches -> /tmp/cadrev_main_7fvej94t/hinge_patches.json
+        area   faces  planes   ratio  normal
+    15265.13    2059      20   103.0  (-0.0, 1.0, 0.0)
+    12893.92     658       8    82.2  (-0.0, -0.0, 1.0)
+     3413.84     692      24    28.8  (1.0, 0.0, -0.0)
+       71.72      27       5     5.4  (0.92555, -0.0, -0.37863)
+       65.56       8       3     2.7  (-0.7071, -0.0, 0.70711)
+       64.17      28       5     5.6  (0.79306, -0.0, -0.60915)
+       64.11       8       2     4.0  (0.7071, -0.0, 0.70711)
+       54.60      22       5     4.4  (0.60668, -0.0, 0.79494)
+       52.35      24       3     8.0  (0.38789, -0.0, 0.9217)
+       50.05       2       1     2.0  (0.70711, 0.0, -0.7071)
+       46.35      19       4     4.8  (-0.38656, -0.0, 0.92227)
+       44.78      30       3    10.0  (0.0, 0.38275, 0.92385)
+       43.88      11       5     2.2  (-0.12638, -0.0, 0.99198)
+       40.79      28       3     9.3  (0.0, 0.92383, 0.3828)
+       40.58      26       2    13.0  (0.0, 0.60874, 0.79337)
+       37.55       4       2     2.0  (-0.131, 0.99138, -0.0)
+       37.55       4       2     2.0  (0.99138, -0.13102, -0.0)
+       37.54      34       3    11.3  (-0.0, 0.92383, -0.3828)
+       37.54       4       2     2.0  (0.38224, 0.92406, -0.0)
+       37.54       4       2     2.0  (0.99167, 0.12879, -0.0)
+
+planar-recoverable area (<=4 planes/group): 13932.7 mm^2
+faceted area (needs fitting):               31930.7 mm^2
+faceted fraction: 69.6%
+wrote 12191 patches -> /tmp/cadrev_main_7fvej94t/plane_patches.json
+faces=25753  unique vertices=12924  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 25753}
+faces=25753  unique vertices=12924  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 25753}
+wrote 11 spheres, 5 tori -> /tmp/cadrev_main_7fvej94t/primitives.json
+wrote 2 cones -> /tmp/cadrev_main_7fvej94t/cones.json
+main: patches cylinders=0 planes=12191 spheres=11 tori=5 cones=2 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 12209 patches: 0 cylinder, 12191 plane, 2 cone, 11 sphere, 5 torus
+  cone r=[1.7544,4.2554] h=2.500 -> cone solid (vol=75.0096)
+  cone r=[1.7544,4.2554] h=2.500 -> cone solid (vol=75.0096)
+  sphere center=(1212.4084,1058.2220,135.5000) R=2.0000 -> sphere solid (vol=33.5109)
+  sphere center=(1087.7929,1058.2220,135.5000) R=2.0000 -> sphere solid (vol=33.5109)
+  sphere center=(1191.7929,1058.2220,135.5000) R=2.0000 -> sphere solid (vol=33.5109)
+  sphere center=(1108.4084,1058.2220,135.5000) R=2.0000 -> sphere solid (vol=33.5106)
+  sphere center=(1175.0757,1046.2220,135.3229) R=1.5000 -> sphere solid (vol=14.1370)
+  sphere center=(1125.1256,1046.2220,135.3229) R=1.5000 -> sphere solid (vol=14.1367)
+  sphere center=(1212.4084,1046.2220,135.5000) R=2.0000 -> sphere solid (vol=33.5095)
+  sphere center=(1108.4084,1046.2220,135.5000) R=2.0000 -> sphere solid (vol=33.5091)
+  sphere center=(1087.7929,1046.2220,135.5000) R=2.0000 -> sphere solid (vol=33.5087)
+  sphere center=(1191.7929,1046.2220,135.5000) R=2.0000 -> sphere solid (vol=33.5081)
+  sphere center=(1046.6116,1057.7220,131.6940) R=1.5000 -> sphere solid (vol=14.1366)
+  torus center=(1202.1007,1058.2219,133.5000) R=10.5000 r=2.0000 -> torus solid (vol=829.0427)
+  torus center=(1122.6006,1051.7219,133.9999) R=7.0000 r=3.5000 -> torus solid (vol=1692.6695)
+  torus center=(1212.4084,1046.2220,135.5000) R=0.4999 r=1.5001 -> torus solid (vol=22.2055)
+  torus center=(1191.7929,1046.2220,135.5001) R=0.4999 r=1.5001 -> torus solid (vol=22.2034)
+  torus center=(1087.7929,1046.2220,135.5001) R=0.4999 r=1.5001 -> torus solid (vol=22.2034)
+  mesh input Filament_Feeder_Meshbody.stl: triangles=25753  watertight=False  non-manifold edges=133  signed volume=86652.8347
+  plane patches: 12191 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid   -1 [/tmp/opencode/cadrev_before/fixtures/stl/Filament_Feeder_Meshbody.stl]: patches= 12191  levels/axis=[75, 54, 30]  non-axis-aligned= 12032  vol_ratio=nan  box=no
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/070_stl_Filament_Feeder_Meshbody.stl.step  solids=18 (cylinders=0, boxes=0)  non-manifold: 0/18 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: source=86652.8347  reconstructed=3048.8326  ratio=0.035184
+WARNING: unfilled volume (additive reconstruction): 83604.0021 mm3 (96.482% of input); input=86652.8347 mm3 output=3048.8326 mm3; output solids=18; output contains less material than the input. No additional fill applied.
+cylinder deviation (source verts -> fitted surface): max=6.513e-04 rms~6.558e-05 over 18 patches
+plane deviation: max=2.254e-01 over 12191 patches
+face coverage: 25753 / 25753 source faces (100.0%)
+fidelity: input bodies=6 output solids=18
+WARNING: fidelity body-count mismatch: input=6 output=18
+fidelity: body 0 -> solid 14: FAIL volume=38144.1225 -> 1692.6695 mm3 (error 95.562%) Euler=2 -> 0 genus=0 -> 1 topology=MISMATCH deviation max=124.8099 mm (in->out 124.8099, out->in 11.1946, limit 1.0695)
+WARNING: fidelity body 0: volume error 95.562% > 2.000%
+WARNING: fidelity body 0: topology mismatch Euler 2 -> 0, closed True -> True
+WARNING: fidelity body 0: surface deviation 124.8099 mm > 1.0695 mm
+fidelity: body 1 -> solid 0: FAIL volume=2298.2134 -> 75.0096 mm3 (error 96.736%) Euler=0 -> 2 genus=1 -> 0 topology=MISMATCH deviation max=26.8661 mm (in->out 26.8661, out->in 1.9876, limit 0.2916)
+WARNING: fidelity body 1: volume error 96.736% > 2.000%
+WARNING: fidelity body 1: topology mismatch Euler 0 -> 2, closed True -> True
+WARNING: fidelity body 1: surface deviation 26.8661 mm > 0.2916 mm
+fidelity: body 2 -> solid 1: FAIL volume=2298.2876 -> 75.0096 mm3 (error 96.736%) Euler=0 -> 2 genus=1 -> 0 topology=MISMATCH deviation max=26.8661 mm (in->out 26.8661, out->in 1.9876, limit 0.2916)
+WARNING: fidelity body 2: volume error 96.736% > 2.000%
+WARNING: fidelity body 2: topology mismatch Euler 0 -> 2, closed True -> True
+WARNING: fidelity body 2: surface deviation 26.8661 mm > 0.2916 mm
+fidelity: body 3 -> solid 2: FAIL volume=4779.9841 -> 33.5109 mm3 (error 99.299%) Euler=0 -> 2 genus=1 -> 0 topology=MISMATCH deviation max=69.1002 mm (in->out 69.1002, out->in 42.6633, limit 0.2346)
+WARNING: fidelity body 3: volume error 99.299% > 2.000%
+WARNING: fidelity body 3: topology mismatch Euler 0 -> 2, closed True -> True
+WARNING: fidelity body 3: surface deviation 69.1002 mm > 0.2346 mm
+fidelity: body 4 -> solid 12: FAIL volume=355.9738 -> 14.1366 mm3 (error 96.029%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=54.0427 mm (in->out 54.0427, out->in 21.4951, limit 0.2031)
+WARNING: fidelity body 4: volume error 96.029% > 2.000%
+WARNING: fidelity body 4: surface deviation 54.0427 mm > 0.2031 mm
+fidelity: body 5 -> solid 5: FAIL volume=38776.2533 -> 33.5106 mm3 (error 99.914%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=165.4193 mm (in->out 165.4193, out->in 57.6947, limit 1.0728)
+WARNING: fidelity body 5: volume error 99.914% > 2.000%
+WARNING: fidelity body 5: surface deviation 165.4193 mm > 1.0728 mm
+WARNING: fidelity solid 3: extra output solid (output volume=33.5109 mm3, Euler=2)
+WARNING: fidelity solid 4: extra output solid (output volume=33.5109 mm3, Euler=2)
+WARNING: fidelity solid 6: extra output solid (output volume=14.1370 mm3, Euler=2)
+WARNING: fidelity solid 7: extra output solid (output volume=14.1367 mm3, Euler=2)
+WARNING: fidelity solid 8: extra output solid (output volume=33.5095 mm3, Euler=2)
+WARNING: fidelity solid 9: extra output solid (output volume=33.5091 mm3, Euler=2)
+WARNING: fidelity solid 10: extra output solid (output volume=33.5087 mm3, Euler=2)
+WARNING: fidelity solid 11: extra output solid (output volume=33.5081 mm3, Euler=2)
+WARNING: fidelity solid 13: extra output solid (output volume=829.0427 mm3, Euler=0)
+WARNING: fidelity solid 15: extra output solid (output volume=22.2055 mm3, Euler=0)
+WARNING: fidelity solid 16: extra output solid (output volume=22.2034 mm3, Euler=0)
+WARNING: fidelity solid 17: extra output solid (output volume=22.2034 mm3, Euler=0)
+fidelity: FAIL (29.019 s)
+main: additive result failed fidelity; trying subtractive assembly for conical features
+source Filament_Feeder_Meshbody.stl: 25753 faces, 6 patch-bearing component(s), 292 orphan/multi-component patch(es)
+  component 0: base=section slabs (axis=1, slabs=6) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=38107.6646 manifold=YES
+  component 1: base=section slabs (axis=2, slabs=2) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=2330.5601 manifold=YES
+  component 2: base=section slabs (axis=2, slabs=2) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=2330.7107 manifold=YES
+  component 3: base=section slabs (axis=0, slabs=4) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=4885.6032 manifold=YES
+  component 4: base=section slabs (axis=1, slabs=1) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=356.9969 manifold=YES
+  component 5: base=section slabs (axis=1, slabs=6) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=38686.8772 manifold=YES
+
+SUMMARY: output=/tmp/cadrev_main_7fvej94t/fallback.step  solids=6  non-manifold: 0/6 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=86698.4127
+fidelity: input bodies=6 output solids=6
+fidelity: body 0 -> solid 0: FAIL volume=38144.1225 -> 38107.6646 mm3 (error 0.096%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=2.8100 mm (in->out 1.7284, out->in 2.8100, limit 1.0695)
+WARNING: fidelity body 0: surface deviation 2.8100 mm > 1.0695 mm
+fidelity: body 1 -> solid 1: FAIL volume=2298.2134 -> 2330.5601 mm3 (error 1.407%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=0.5448 mm (in->out 0.3733, out->in 0.5448, limit 0.2916)
+WARNING: fidelity body 1: surface deviation 0.5448 mm > 0.2916 mm
+fidelity: body 2 -> solid 2: FAIL volume=2298.2876 -> 2330.7107 mm3 (error 1.411%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=0.5455 mm (in->out 0.3733, out->in 0.5455, limit 0.2916)
+WARNING: fidelity body 2: surface deviation 0.5455 mm > 0.2916 mm
+fidelity: body 3 -> solid 3: FAIL volume=4779.9841 -> 4885.6032 mm3 (error 2.210%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=2.7495 mm (in->out 1.6059, out->in 2.7495, limit 0.2346)
+WARNING: fidelity body 3: volume error 2.210% > 2.000%
+WARNING: fidelity body 3: surface deviation 2.7495 mm > 0.2346 mm
+fidelity: body 4 -> solid 4: PASS volume=355.9738 -> 356.9969 mm3 (error 0.287%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=0.0495 mm (in->out 0.0495, out->in 0.0461, limit 0.2031)
+fidelity: body 5 -> solid 5: FAIL volume=38776.2533 -> 38686.8772 mm3 (error 0.230%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=2.7744 mm (in->out 1.9117, out->in 2.7744, limit 1.0728)
+WARNING: fidelity body 5: surface deviation 2.7744 mm > 1.0728 mm
+fidelity: FAIL (0.676 s)
+main: retained superior subtractive fallback for inspection (still failed fidelity)
+RESULT: FIDELITY_FAILED exit=4 in=/tmp/opencode/cadrev_before/fixtures/stl/Filament_Feeder_Meshbody.stl out=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/070_stl_Filament_Feeder_Meshbody.stl.step solids=6 volume=86698.4127 (output retained for inspection)

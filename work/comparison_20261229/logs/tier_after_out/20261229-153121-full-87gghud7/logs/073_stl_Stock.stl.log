@@ -1,0 +1,70 @@
+main: min_fam=20 (auto: 2550 tris)
+faces=2550  unique vertices=1275  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2550}
+adjacent face pairs: 3825
+hinges with dihedral > 0.05 deg: 1631
+dihedral percentiles (1,5,25,50,75,95,99): [0.103, 1.754, 7.132, 82.814, 90.0, 100.255, 103.365]
+unique hinge directions (pre-merge): 449   top support: [205, 156, 130, 40, 40, 9, 9, 9, 8, 8, 8, 5]
+unique hinge directions (post-merge 0.5 deg): 243   top support: [205, 157, 130, 40, 40, 31, 30, 16, 16, 15, 14, 14]
+  dir=(+0.0000,+1.0000,+0.0000)  hinges=205
+  dir=(+0.0000,+0.9730,-0.2320)  hinges=157
+  dir=(+0.0000,+0.9760,-0.2170)  hinges=130
+  dir=(-0.0000,-0.0000,+1.0000)  hinges=40
+  dir=(+1.0000,+0.0000,+0.0000)  hinges=40
+  dir=(+0.0480,+0.0000,+0.9990)  hinges=31
+  dir=(+0.0480,+0.0000,-0.9990)  hinges=30
+  dir=(+0.1420,+0.0000,+0.9900)  hinges=16
+  dir=(+0.1420,+0.0000,-0.9900)  hinges=16
+  dir=(+0.7880,+0.0000,-0.6160)  hinges=15
+  dir=(+0.8960,+0.0000,-0.4440)  hinges=14
+  dir=(+0.8920,+0.0000,+0.4530)  hinges=14
+  axis=(+0.0000,+1.0000,+0.0000)  band faces=753  comps>=40 faces: 2
+  axis=(+0.0000,+0.9727,-0.2319)  band faces=564  comps>=40 faces: 2
+  axis=(+0.0000,+0.9762,-0.2170)  band faces=449  comps>=40 faces: 4
+  axis=(-0.0000,-0.0000,+1.0000)  band faces=1013  comps>=40 faces: 1
+  axis=(+1.0000,+0.0000,+0.0000)  band faces=1001  comps>=40 faces: 1
+  axis=(+0.0480,+0.0000,+0.9988)  band faces=981  comps>=40 faces: 1
+  axis=(+0.0480,+0.0000,-0.9988)  band faces=980  comps>=40 faces: 1
+
+patch circle fits with rel-resid < 0.0001: 0 / 0
+no cylindrical families -> curvature is general (blends/spheres), per-axis fitting cannot work
+wrote 0 patches -> /tmp/cadrev_main_6hryfify/hinge_patches.json
+        area   faces  planes   ratio  normal
+     2717.13      52       4    13.0  (1.0, 0.0, 0.0)
+     1047.80     961       2   480.5  (-0.0, 1.0, 0.0)
+      265.89      16       2     8.0  (0.0, 0.23167, 0.9728)
+      244.01      16       2     8.0  (0.0, -0.0, 1.0)
+       65.05      13       2     6.5  (0.70711, 0.15339, 0.69027)
+       63.11      11       2     5.5  (0.70711, 0.0, 0.7071)
+       36.03       8       1     8.0  (0.86334, -0.10947, -0.4926)
+       36.03       8       1     8.0  (0.98961, 0.03118, 0.14033)
+       36.03       8       1     8.0  (0.61088, 0.17175, 0.77287)
+       36.03       8       1     8.0  (-0.61088, 0.17175, 0.77287)
+       35.90       7       1     7.0  (0.79172, 0.13252, 0.59634)
+       35.53       7       1     7.0  (0.98961, -0.03118, -0.14033)
+       35.41       7       1     7.0  (0.92078, -0.08462, -0.38079)
+       35.41       6       1     6.0  (0.86334, 0.10947, 0.4926)
+       35.17       8       1     8.0  (0.79172, 0.0, -0.61089)
+       35.17       6       1     6.0  (0.9631, 0.0, 0.26913)
+       35.17       8       1     8.0  (0.9631, -0.0, -0.26913)
+       35.17       6       1     6.0  (0.79172, 0.0, 0.61088)
+       35.17       6       1     6.0  (0.92078, 0.0, 0.39007)
+       35.17       8       1     8.0  (0.92078, 0.0, -0.39007)
+
+planar-recoverable area (<=4 planes/group): 10245.6 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 349 patches -> /tmp/cadrev_main_6hryfify/plane_patches.json
+faces=2550  unique vertices=1275  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2550}
+faces=2550  unique vertices=1275  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2550}
+main: patches cylinders=0 planes=349 spheres=0 tori=0 cones=0 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 349 patches: 0 cylinder, 349 plane
+  mesh input Stock.stl: triangles=2550  watertight=True  non-manifold edges=0  signed volume=15979.2846
+  plane patches: 349 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid   -1 [/tmp/opencode/cadrev_after/fixtures/stl/Stock.stl]: patches=   349  levels/axis=[19, 2, 4]  non-axis-aligned=   318  vol_ratio=nan  box=no
+
+SUMMARY: 0 solids reconstructed (cylinders=0, boxes=0) -- NOTHING TO RECONSTRUCT, no output written
+DECLINED: pipeline wrote no /home/dustin/cadrev/work/comparison_20261229/logs/tier_after_out/20261229-153121-full-87gghud7/steps/073_stl_Stock.stl.step

@@ -1,0 +1,125 @@
+main: min_fam=20 (auto: 2376 tris)
+faces=2376  unique vertices=1190  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2376}
+adjacent face pairs: 3564
+hinges with dihedral > 0.05 deg: 3147
+dihedral percentiles (1,5,25,50,75,95,99): [0.315, 0.472, 1.98, 3.217, 5.019, 90.0, 90.0]
+unique hinge directions (pre-merge): 1892   top support: [168, 22, 22, 22, 22, 22, 22, 14, 14, 14, 14, 14]
+unique hinge directions (post-merge 0.5 deg): 1545   top support: [168, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22]
+  dir=(+0.4590,-0.0590,+0.8860)  hinges=168
+  dir=(+0.8810,-0.1000,-0.4630)  hinges=22
+  dir=(+0.7050,-0.5830,-0.4040)  hinges=22
+  dir=(+0.8210,+0.4100,-0.3980)  hinges=22
+  dir=(+0.3400,-0.9100,-0.2370)  hinges=22
+  dir=(+0.1160,+0.9930,+0.0060)  hinges=22
+  dir=(+0.5410,+0.8100,-0.2260)  hinges=22
+  dir=(+0.0230,-0.9970,-0.0790)  hinges=22
+  dir=(+0.8520,-0.2540,-0.4580)  hinges=22
+  dir=(+0.8880,+0.0570,-0.4560)  hinges=22
+  dir=(+0.7810,-0.4490,-0.4340)  hinges=22
+  dir=(+0.8640,+0.2630,-0.4300)  hinges=22
+  axis=(+0.4592,-0.0590,+0.8864)  band faces=336  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.8808,-0.1000,-0.4629)  band faces=288  comps>=40 faces: 1
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.7050,-0.5830,-0.4040)  band faces=288  comps>=40 faces: 1
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.8208,+0.4099,-0.3979)  band faces=288  comps>=40 faces: 1
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.3400,-0.9101,-0.2370)  band faces=288  comps>=40 faces: 1
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.1160,+0.9932,+0.0060)  band faces=288  comps>=40 faces: 1
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.5410,+0.8101,-0.2260)  band faces=288  comps>=40 faces: 1
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.0230,-0.9966,-0.0790)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.8519,-0.2540,-0.4580)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.8881,+0.0570,-0.4561)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.7810,-0.4490,-0.4340)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.8638,+0.2629,-0.4299)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.4238,+0.8915,-0.1599)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.2521,+0.9654,-0.0660)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.2080,-0.9629,-0.1720)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.6116,-0.7026,-0.3638)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.4640,-0.8349,-0.2960)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.7570,+0.5480,-0.3560)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+  axis=(+0.6443,+0.7093,-0.2861)  band faces=278  comps>=40 faces: 2
+     patch faces=   168 verts=   168  R=   12.0000  resid=1.081e-03  r-range=[11.998,12.002]  span=355.7deg  full=True
+
+patch circle fits with rel-resid < 0.0001: 1 / 1
+distinct fitted radii: [12.0]
+wrote 1 patches -> /tmp/cadrev_main_302n1n8q/hinge_patches.json
+        area   faces  planes   ratio  normal
+      767.46     208       2   104.0  (0.45907, -0.05918, 0.88643)
+       37.39       8       4     2.0  (0.18129, 0.98302, -0.02826)
+       37.39       8       4     2.0  (0.42959, 0.88816, -0.16319)
+       37.39       8       4     2.0  (-0.01678, 0.99702, 0.07525)
+       37.39       8       4     2.0  (0.87582, 0.19747, -0.44039)
+       37.39       8       4     2.0  (-0.27785, 0.93816, 0.20652)
+       37.39       8       4     2.0  (0.82071, 0.41026, -0.39765)
+       37.39       8       4     2.0  (0.88701, -0.02523, -0.46106)
+       37.39       8       4     2.0  (0.88824, 0.04942, -0.45671)
+       37.39       8       4     2.0  (0.76085, 0.54131, -0.3579)
+       37.39       8       4     2.0  (0.68399, 0.66027, -0.31015)
+       37.39       8       4     2.0  (0.85373, -0.24665, -0.4586)
+       37.39       8       4     2.0  (-0.56693, 0.74869, 0.34359)
+       37.39       8       4     2.0  (0.72445, 0.60248, -0.33496)
+       37.39       8       4     2.0  (-0.21401, 0.96103, 0.17499)
+       37.39       8       4     2.0  (0.70492, -0.583, -0.40399)
+       37.39       8       4     2.0  (0.86971, -0.17368, -0.462)
+       37.39       8       4     2.0  (0.74335, -0.52081, -0.41974)
+       37.39       8       4     2.0  (-0.34013, 0.91005, 0.2369)
+       37.39       8       4     2.0  (0.24578, 0.9673, -0.06271)
+
+planar-recoverable area (<=4 planes/group): 3251.6 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 1422 patches -> /tmp/cadrev_main_302n1n8q/plane_patches.json
+faces=2376  unique vertices=1190  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2376}
+faces=2376  unique vertices=1190  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2376}
+wrote 1 spheres, 0 tori -> /tmp/cadrev_main_302n1n8q/primitives.json
+main: patches cylinders=1 planes=1422 spheres=1 tori=0 cones=0 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 1424 patches: 1 cylinder, 1422 plane, 1 sphere
+  cylinder R=12.0000 span=355.7deg h=15.005 -> full solid (vol=6788.0521)
+  sphere center=(22.1814,-8.1835,38.7286) R=12.0000 -> sphere solid (vol=7238.2293)
+  mesh input stepped_dome_rotated__medium.stl: triangles=2376  watertight=True  non-manifold edges=0  signed volume=13459.8814
+  plane patches: 1422 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid   -1 [/tmp/opencode/cadrev_after/fixtures/synthetic_revolved/stepped_dome_rotated__medium.stl]: patches=  1422  levels/axis=[2, 1, 4]  non-axis-aligned=  1415  vol_ratio=nan  box=no
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs/tier_after_out/20261229-153121-full-87gghud7/steps/050_stepped_dome_rotated__medium.step  solids=2 (cylinders=1, boxes=0)  non-manifold: 0/2 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: source=13459.8814  reconstructed=14026.2814  ratio=1.042081
+cylinder deviation (source verts -> fitted surface): max=1.529e-03 rms~5.408e-04 over 2 patches
+plane deviation: max=2.814e-02 over 1422 patches
+face coverage: 2376 / 2376 source faces (100.0%)
+fidelity: input bodies=1 output solids=2
+WARNING: fidelity body-count mismatch: input=1 output=2
+fidelity: body 0 -> solid 0: FAIL volume=13459.8814 -> 6788.0521 mm3 (error 49.568%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=11.9976 mm (in->out 11.9976, out->in 8.0290, limit 0.2845)
+WARNING: fidelity body 0: volume error 49.568% > 2.000%
+WARNING: fidelity body 0: surface deviation 11.9976 mm > 0.2845 mm
+WARNING: fidelity solid 1: extra output solid (output volume=7238.2293 mm3, Euler=2)
+fidelity: FAIL (0.132 s)
+main: additive result failed fidelity; trying rotated revolved assembly
+source stepped_dome_rotated__medium.stl: 2376 faces, 1 patch-bearing component(s)
+  component 0: base=revolved profile (2 coaxial tiers) holes=0 fillets=0 concave_fillets=0 bosses=2 corner_triples=0 -> vol=13483.7153 manifold=YES
+
+SUMMARY: output=/tmp/cadrev_main_302n1n8q/rotated_fallback.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=13483.7153
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: PASS volume=13459.8814 -> 13483.7153 mm3 (error 0.177%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=0.0277 mm (in->out 0.0236, out->in 0.0277, limit 0.2845)
+fidelity: PASS (0.077 s)
+main: accepted rotated revolved fallback
+RESULT: OK exit=0 in=/tmp/opencode/cadrev_after/fixtures/synthetic_revolved/stepped_dome_rotated__medium.stl out=/home/dustin/cadrev/work/comparison_20261229/logs/tier_after_out/20261229-153121-full-87gghud7/steps/050_stepped_dome_rotated__medium.step solids=1 volume=13483.7153

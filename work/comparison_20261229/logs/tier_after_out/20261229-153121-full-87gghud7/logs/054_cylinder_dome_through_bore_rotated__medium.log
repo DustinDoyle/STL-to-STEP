@@ -1,0 +1,105 @@
+main: min_fam=20 (auto: 2134 tris)
+faces=2134  unique vertices=1067  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2134}
+adjacent face pairs: 3201
+hinges with dihedral > 0.05 deg: 2853
+dihedral percentiles (1,5,25,50,75,95,99): [0.521, 1.206, 2.321, 3.246, 4.626, 90.0, 107.394]
+unique hinge directions (pre-merge): 1712   top support: [168, 20, 20, 20, 20, 20, 20, 12, 12, 12, 12, 12]
+unique hinge directions (post-merge 0.5 deg): 1486   top support: [168, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20]
+  dir=(+0.4590,-0.0590,+0.8860)  hinges=168
+  dir=(+0.8810,-0.1000,-0.4630)  hinges=20
+  dir=(+0.7050,-0.5830,-0.4040)  hinges=20
+  dir=(+0.8210,+0.4100,-0.3980)  hinges=20
+  dir=(+0.3400,-0.9100,-0.2370)  hinges=20
+  dir=(+0.1160,+0.9930,+0.0060)  hinges=20
+  dir=(+0.5410,+0.8100,-0.2260)  hinges=20
+  dir=(+0.0230,-0.9970,-0.0790)  hinges=20
+  dir=(+0.8520,-0.2540,-0.4580)  hinges=20
+  dir=(+0.8880,+0.0570,-0.4560)  hinges=20
+  dir=(+0.7810,-0.4490,-0.4340)  hinges=20
+  dir=(+0.6440,+0.7090,-0.2860)  hinges=20
+  axis=(+0.4592,-0.0590,+0.8864)  band faces=336  comps>=40 faces: 2
+  axis=(+0.8808,-0.1000,-0.4629)  band faces=204  comps>=40 faces: 1
+  axis=(+0.7050,-0.5830,-0.4040)  band faces=204  comps>=40 faces: 1
+  axis=(+0.8208,+0.4099,-0.3979)  band faces=204  comps>=40 faces: 1
+  axis=(+0.3400,-0.9101,-0.2370)  band faces=204  comps>=40 faces: 1
+  axis=(+0.1160,+0.9932,+0.0060)  band faces=204  comps>=40 faces: 1
+  axis=(+0.5410,+0.8101,-0.2260)  band faces=204  comps>=40 faces: 1
+  axis=(+0.0230,-0.9966,-0.0790)  band faces=192  comps>=40 faces: 1
+  axis=(+0.8519,-0.2540,-0.4580)  band faces=192  comps>=40 faces: 1
+  axis=(+0.8881,+0.0570,-0.4561)  band faces=192  comps>=40 faces: 1
+  axis=(+0.7810,-0.4490,-0.4340)  band faces=192  comps>=40 faces: 1
+  axis=(+0.6443,+0.7093,-0.2861)  band faces=192  comps>=40 faces: 1
+  axis=(+0.7570,+0.5480,-0.3560)  band faces=192  comps>=40 faces: 1
+  axis=(+0.6116,-0.7026,-0.3638)  band faces=192  comps>=40 faces: 1
+  axis=(+0.4640,-0.8349,-0.2960)  band faces=192  comps>=40 faces: 1
+  axis=(+0.4238,+0.8915,-0.1599)  band faces=192  comps>=40 faces: 1
+  axis=(+0.2080,-0.9629,-0.1720)  band faces=192  comps>=40 faces: 1
+  axis=(+0.2521,+0.9654,-0.0660)  band faces=192  comps>=40 faces: 1
+  axis=(+0.8638,+0.2629,-0.4299)  band faces=192  comps>=40 faces: 1
+
+patch circle fits with rel-resid < 0.0001: 0 / 0
+no cylindrical families -> curvature is general (blends/spheres), per-axis fitting cannot work
+wrote 0 patches -> /tmp/cadrev_main_1nxzdyrq/hinge_patches.json
+        area   faces  planes   ratio  normal
+      393.45     144       1   144.0  (0.45907, -0.05918, 0.88643)
+       50.08       8       4     2.0  (0.42959, 0.88816, -0.16319)
+       50.08       8       4     2.0  (0.82071, 0.41026, -0.39765)
+       50.08       8       4     2.0  (0.18129, 0.98302, -0.02826)
+       50.08       8       4     2.0  (0.4865, 0.85162, -0.1951)
+       50.08       8       4     2.0  (-0.01678, 0.99702, 0.07525)
+       50.08       8       4     2.0  (0.24578, 0.9673, -0.06271)
+       50.08       8       4     2.0  (0.68399, 0.66027, -0.31015)
+       50.08       8       4     2.0  (0.76085, 0.54131, -0.3579)
+       50.08       8       4     2.0  (0.87582, 0.19747, -0.44039)
+       50.08       8       4     2.0  (-0.56693, 0.74869, 0.34359)
+       50.08       8       4     2.0  (-0.51423, 0.79594, 0.31945)
+       50.08       8       4     2.0  (-0.08311, 0.99054, 0.10917)
+       50.08       8       4     2.0  (0.66254, -0.64192, -0.38597)
+       50.08       8       4     2.0  (0.70492, -0.583, -0.40399)
+       50.08       8       4     2.0  (0.72445, 0.60248, -0.33496)
+       50.08       8       4     2.0  (0.77763, -0.45571, -0.43315)
+       50.08       8       4     2.0  (0.86971, -0.17368, -0.462)
+       50.08       8       4     2.0  (0.86224, 0.27004, -0.42851)
+       50.08       8       4     2.0  (0.54069, 0.81032, -0.22592)
+
+planar-recoverable area (<=4 planes/group): 3401.4 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 1446 patches -> /tmp/cadrev_main_1nxzdyrq/plane_patches.json
+faces=2134  unique vertices=1067  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2134}
+faces=2134  unique vertices=1067  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2134}
+wrote 1 spheres, 0 tori -> /tmp/cadrev_main_1nxzdyrq/primitives.json
+main: patches cylinders=0 planes=1446 spheres=1 tori=0 cones=0 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 1447 patches: 0 cylinder, 1446 plane, 1 sphere
+  sphere center=(22.1814,-8.1835,38.7286) R=12.0000 -> sphere solid (vol=7238.2296)
+  mesh input cylinder_dome_through_bore_rotated__medium.stl: triangles=2134  watertight=True  non-manifold edges=0  signed volume=11746.1505
+  plane patches: 1446 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid   -1 [/tmp/opencode/cadrev_after/fixtures/synthetic_revolved/cylinder_dome_through_bore_rotated__medium.stl]: patches=  1446  levels/axis=[2, 1, 3]  non-axis-aligned=  1440  vol_ratio=nan  box=no
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs/tier_after_out/20261229-153121-full-87gghud7/steps/054_cylinder_dome_through_bore_rotated__medium.step  solids=1 (cylinders=0, boxes=0)  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: source=11746.1505  reconstructed=7238.2296  ratio=0.616221
+WARNING: unfilled volume (additive reconstruction): 4507.9210 mm3 (38.378% of input); input=11746.1505 mm3 output=7238.2296 mm3; output solids=1; output contains less material than the input. No additional fill applied.
+cylinder deviation (source verts -> fitted surface): max=2.505e-06 rms~9.097e-07 over 1 patches
+plane deviation: max=1.905e-02 over 1446 patches
+face coverage: 2134 / 2134 source faces (100.0%)
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: FAIL volume=11746.1505 -> 7238.2296 mm3 (error 38.378%) Euler=0 -> 2 genus=1 -> 0 topology=MISMATCH deviation max=11.3292 mm (in->out 11.3292, out->in 4.4957, limit 0.2688)
+WARNING: fidelity body 0: volume error 38.378% > 2.000%
+WARNING: fidelity body 0: topology mismatch Euler 0 -> 2, closed True -> True
+WARNING: fidelity body 0: surface deviation 11.3292 mm > 0.2688 mm
+fidelity: FAIL (0.195 s)
+main: additive result failed fidelity; trying revolved assembly
+source cylinder_dome_through_bore_rotated__medium.stl: 2134 faces, 1 patch-bearing component(s)
+  component 0: base=revolved profile (mesh axis) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=11767.4807 manifold=YES
+
+SUMMARY: output=/tmp/cadrev_main_1nxzdyrq/axis_revolved_fallback.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=11767.4807
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: PASS volume=11746.1505 -> 11767.4807 mm3 (error 0.182%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=0.0267 mm (in->out 0.0231, out->in 0.0267, limit 0.2688)
+fidelity: PASS (0.065 s)
+main: accepted revolved fallback
+RESULT: OK exit=0 in=/tmp/opencode/cadrev_after/fixtures/synthetic_revolved/cylinder_dome_through_bore_rotated__medium.stl out=/home/dustin/cadrev/work/comparison_20261229/logs/tier_after_out/20261229-153121-full-87gghud7/steps/054_cylinder_dome_through_bore_rotated__medium.step solids=1 volume=11767.4807

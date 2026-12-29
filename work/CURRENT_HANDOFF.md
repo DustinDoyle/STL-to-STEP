@@ -65,8 +65,56 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (exit-4 diagnostics Layers 1+2 + csv-only reports on top of the `6e56659` baseline — re-verify, don't trust)
+## 2. Verified state at handoff (exit-4 diagnostics Layers 1+2 + csv-only reports, rebased on Dustin's `2d7dd49` — re-verify, don't trust)
 
+> Successor session (2026-12-29, night, cont. 3): fetched Dustin's two
+> mid-session pushes — **`2e19aef`** (reverts `94bbf22`'s shared edits
+> in assemble.py/fidelity.py; adds `sculpted_plate.py` fallback wired
+> into main.py on fidelity failure) and **`2d7dd49`** (new
+> `analytic_relief.py`: orientation-agnostic groove + lengthwise
+> fillet detectors, wired as `sculpted_plate.recover()`'s primary
+> path; Shoulder_Pad now 68 pure-analytic faces, +0.496% vol, dev
+> 0.5324 mm vs 0.4456 limit → still exit 4; ledger entry regenerated).
+> **Inspected before rebasing:** fidelity.py's revert only removed the
+> `metrics` param from `check()` — **stdout print formats unchanged**
+> (all my parser regexes still valid; `check()` callers all use the
+> 2-arg form); main.py's new fallback prints `main: sculpted-plate
+> fallback skipped:` which my `fidelity_lines` prefixes correctly
+> EXCLUDE (only `main: --skip` matches); skip-marker lines unmoved
+> (main.py:477, 605); RESULT line shifted 1016→1028 (format same).
+> Rebased clean (one STATE.md conflict: my entry kept on top, Dustin's
+> v3 entry below). **Gotcha hit + fixed:** my first conflict-resolution
+> script used `re.S` on the whole pattern, so the `>>>>>>>` marker's
+> `.*` ran to EOF and silently truncated STATE.md to 68 lines (caught
+> via the commit stat showing 2210 deletions; restored the full 2171-line
+> ledger from origin and re-inserted my entry — amended before push).
+> Post-rebase fast checks green: gui_smoke **109/109**, `test_units.py`
+> + `test_planar_polyhedra.py` **33 passed**. Full verification of
+> Dustin's pipeline commits at this HEAD (`e1d2411`) **GREEN**: golden
+> pin `CADREV_GOLDEN=1` **2/2 passed** (320 s — his regenerated
+> Shoulder_Pad ledger entry reproduces byte-for-byte), full pytest
+> **275 passed / 2 skipped / 0 failed** (1350 s; = 273@6e56659 + his
+> new `test_analytic_relief.py` tests + shoulder-pad updates).
+> Per-part before/after capture (Dustin request: "comparison of every
+> part in every test before and after the latest change") **DONE — one-off
+> snapshot committed in `work/comparison_20261229/`** (README has method +
+> reproduce steps): live runs in isolated worktrees (`cadrev_before`
+> @`011ed61` vs `cadrev_after` @`e1d2411`, same 63 fixtures via
+> `gen_golden.py --only`, inbox/ copied in, TMPs isolated). **Result:
+> 62/63 parts byte-identical; only `inbox/Shoulder_Pad.stl` changed** (exit
+> 4→4, vol 28,737.26→27,352.46 mm³, 30→68 faces, tier max dev
+> 1.6720→0.5324 mm — 3.1× better, still XFAIL vs 0.4456 limit). Live
+> captures match BOTH committed ledgers exactly (0 drift before, 0
+> mismatch after). Full pytest before 272P/3S → after 274P/3S (worktree;
+> main tree 275P/2S), **0 result flips** (+4 analytic_relief, shoulder_pad
+> restructured 4→2, 8 pipeline IDs path-renamed). Full tier before
+> 365P/4F/6XFAIL/3S → after 367P (same 4F/6XFAIL/3S; +2 = pytest stage
+> only; 4 FAILs = known user-GT harness failures, same both sides).
+> Logs for all test packages: pytest -v + junit ×2, tier logs + 77
+> per-test logs ×2 + per-module junit ×2, golden captures ×2. Generated
+> `steps/*.step` outputs deliberately excluded (reproducible; geometry
+> pinned by hashes).
+>
 > Successor session (2026-12-29, night, cont. 2): **exit-4 fidelity
 > diagnostics Layers 1+2 landed** (Dustin: "make exit code 4 in the gui
 > more useful") per `work/PLAN_exit4_useful.md` — GUI-only, no pipeline

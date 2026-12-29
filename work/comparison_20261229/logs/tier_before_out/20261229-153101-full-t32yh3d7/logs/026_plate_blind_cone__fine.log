@@ -1,0 +1,117 @@
+main: min_fam=20 (auto: 17022 tris)
+faces=17022  unique vertices=8509  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 17022}
+adjacent face pairs: 25533
+hinges with dihedral > 0.05 deg: 10617
+dihedral percentiles (1,5,25,50,75,95,99): [0.104, 0.317, 0.634, 0.634, 33.695, 90.0, 90.0]
+unique hinge directions (pre-merge): 1806   top support: [1262, 18, 18, 18, 18, 18, 17, 17, 17, 17, 17, 17]
+unique hinge directions (post-merge 0.5 deg): 817   top support: [1262, 21, 21, 20, 20, 20, 20, 20, 20, 20, 20, 20]
+  dir=(+0.0000,+0.0000,+1.0000)  hinges=1262
+  dir=(+0.7790,-0.2920,+0.5550)  hinges=21
+  dir=(+0.7730,+0.3080,+0.5550)  hinges=21
+  dir=(+0.5060,+0.6610,+0.5550)  hinges=20
+  dir=(+0.5060,-0.6610,+0.5550)  hinges=20
+  dir=(+0.8080,+0.1970,+0.5550)  hinges=20
+  dir=(+0.8080,-0.1970,+0.5550)  hinges=20
+  dir=(+0.8000,+0.2290,+0.5550)  hinges=20
+  dir=(+0.8000,-0.2290,+0.5550)  hinges=20
+  dir=(+0.7850,+0.2770,+0.5550)  hinges=20
+  dir=(+0.7950,+0.2450,+0.5550)  hinges=20
+  dir=(+0.7730,-0.3080,+0.5550)  hinges=20
+  axis=(+0.0000,+0.0000,+1.0000)  band faces=2524  comps>=40 faces: 2
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7789,-0.2920,+0.5550)  band faces=286  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7728,+0.3079,+0.5549)  band faces=287  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.5058,+0.6607,+0.5547)  band faces=353  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.5058,-0.6607,+0.5547)  band faces=353  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.8081,+0.1970,+0.5551)  band faces=286  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.8081,-0.1970,+0.5551)  band faces=286  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7998,+0.2289,+0.5549)  band faces=287  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7998,-0.2289,+0.5549)  band faces=287  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7846,+0.2769,+0.5547)  band faces=353  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7950,+0.2450,+0.5550)  band faces=286  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7728,-0.3079,+0.5549)  band faces=287  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.8041,-0.2130,+0.5551)  band faces=286  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.8041,+0.2130,+0.5551)  band faces=286  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7950,-0.2450,+0.5550)  band faces=286  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7899,+0.2610,+0.5549)  band faces=287  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+  axis=(+0.7899,-0.2610,+0.5549)  band faces=287  comps>=40 faces: 1
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+     patch faces=  1258 verts=  1258  R=    4.0000  resid=5.082e-07  r-range=[4.000,4.000]  span=359.4deg  full=True
+
+patch circle fits with rel-resid < 0.0001: 2 / 2
+distinct fitted radii: [4.0]
+wrote 2 patches -> /tmp/cadrev_main_jvlq932f/hinge_patches.json
+        area   faces  planes   ratio  normal
+    13346.56    3159       2  1579.5  (0.0, 0.0, 1.0)
+     2400.00       4       1     4.0  (-0.0, 1.0, -0.0)
+     1680.96       8       2     4.0  (1.0, 0.0, 0.0)
+        1.54      33       1    33.0  (-0.04697, 0.55273, 0.83204)
+        1.54      33       1    33.0  (-0.04697, -0.55273, 0.83204)
+        1.54      33       1    33.0  (0.37118, 0.41224, 0.83204)
+        1.54      33       1    33.0  (0.37118, -0.41224, 0.83204)
+        1.54      33       1    33.0  (0.07446, 0.5497, 0.83204)
+        1.54      33       1    33.0  (0.07446, -0.5497, 0.83204)
+        1.54      33       1    33.0  (0.30096, 0.46598, 0.83204)
+        1.54      33       1    33.0  (0.30096, -0.46598, 0.83204)
+        1.54      33       1    33.0  (-0.01383, 0.55455, 0.83204)
+        1.54      33       1    33.0  (-0.01383, -0.55455, 0.83204)
+        1.54      33       1    33.0  (-0.28689, 0.47477, 0.83204)
+        1.54      33       1    33.0  (-0.28689, -0.47477, 0.83204)
+        1.54      33       1    33.0  (0.13956, -0.53688, 0.83204)
+        1.54      33       1    33.0  (0.13956, 0.53688, 0.83204)
+        1.54      33       1    33.0  (-0.50899, 0.22056, 0.83204)
+        1.54      33       1    33.0  (-0.50899, -0.22056, 0.83204)
+        1.54      33       1    33.0  (0.05248, -0.55223, 0.83204)
+
+planar-recoverable area (<=4 planes/group): 18573.4 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 411 patches -> /tmp/cadrev_main_jvlq932f/plane_patches.json
+faces=17022  unique vertices=8509  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 17022}
+faces=17022  unique vertices=8509  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 17022}
+wrote 1 cones -> /tmp/cadrev_main_jvlq932f/cones.json
+main: patches cylinders=2 planes=411 spheres=0 tori=0 cones=1 -> route
+route: assemble (2 hole cylinder patch(es) -> subtractive assemble)
+source plate_blind_cone__fine.stl: 17022 faces, 1 patch-bearing component(s)
+  component 0: base=bbox box holes=2 cone_cuts=1 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=81587.2568 manifold=YES
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/026_plate_blind_cone__fine.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=81587.2568
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: PASS volume=81587.3507 -> 81587.2568 mm3 (error 0.000%) Euler=-2 -> -2 genus=2 -> 2 topology=match deviation max=0.0109 mm (in->out 0.0109, out->in 0.0093, limit 0.6133)
+fidelity: PASS (0.054 s)
+RESULT: OK exit=0 in=/tmp/opencode/cadrev_before/fixtures/synthetic_plates/plate_blind_cone__fine.stl out=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/026_plate_blind_cone__fine.step solids=1 volume=81587.2568

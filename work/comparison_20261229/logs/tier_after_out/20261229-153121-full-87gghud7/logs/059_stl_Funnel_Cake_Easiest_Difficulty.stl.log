@@ -1,0 +1,88 @@
+main: min_fam=20 (auto: 3506 tris)
+faces=3506  unique vertices=1749  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 3506}
+adjacent face pairs: 5259
+hinges with dihedral > 0.05 deg: 2682
+dihedral percentiles (1,5,25,50,75,95,99): [0.056, 0.438, 3.0, 9.474, 90.0, 90.026, 95.109]
+unique hinge directions (pre-merge): 687   top support: [832, 160, 14, 10, 10, 8, 8, 8, 8, 8, 8, 8]
+unique hinge directions (post-merge 0.5 deg): 318   top support: [836, 184, 26, 18, 18, 16, 16, 16, 16, 16, 16, 16]
+  dir=(-0.0000,-0.0000,+1.0000)  hinges=836
+  dir=(+0.0000,+1.0000,+0.0000)  hinges=184
+  dir=(+0.0040,-1.0000,+0.0000)  hinges=26
+  dir=(+0.8790,-0.4760,-0.0000)  hinges=18
+  dir=(+0.8790,+0.4760,+0.0000)  hinges=18
+  dir=(+0.7890,+0.6140,+0.0000)  hinges=16
+  dir=(+0.7890,-0.6140,+0.0000)  hinges=16
+  dir=(+0.0080,+0.0000,-1.0000)  hinges=16
+  dir=(+0.0240,+0.0000,+1.0000)  hinges=16
+  dir=(+0.0240,-0.0000,-1.0000)  hinges=16
+  dir=(+0.0260,-1.0000,-0.0000)  hinges=16
+  dir=(+0.0260,+1.0000,-0.0000)  hinges=16
+  axis=(-0.0000,-0.0000,+1.0000)  band faces=1800  comps>=40 faces: 6
+     patch faces=   338 verts=   338  R=   50.0000  resid=1.012e-06  r-range=[50.000,50.000]  span=357.9deg  full=True
+     patch faces=   294 verts=   294  R=   37.5000  resid=9.192e-07  r-range=[37.500,37.500]  span=357.6deg  full=True
+     patch faces=   372 verts=   368  R=   25.0000  resid=2.425e-05  r-range=[25.000,25.000]  span=357.0deg  full=True
+     patch faces=   340 verts=   255  R=   12.5000  resid=2.916e-07  r-range=[12.500,12.500]  span=355.8deg  full=True
+     patch faces=   228 verts=   152  R=    2.5000  resid=4.841e-07  r-range=[2.500,2.500]  span=350.5deg  full=True
+     patch faces=   228 verts=   152  R=    2.5000  resid=7.770e-07  r-range=[2.500,2.500]  span=350.5deg  full=True
+  axis=(+0.0000,+1.0000,+0.0000)  band faces=1712  comps>=40 faces: 4
+     patch faces=   338 verts=   338  R=   50.0000  resid=1.012e-06  r-range=[50.000,50.000]  span=357.9deg  full=True
+     patch faces=   294 verts=   294  R=   37.5000  resid=9.192e-07  r-range=[37.500,37.500]  span=357.6deg  full=True
+     patch faces=   372 verts=   368  R=   25.0000  resid=2.425e-05  r-range=[25.000,25.000]  span=357.0deg  full=True
+     patch faces=   340 verts=   255  R=   12.5000  resid=2.916e-07  r-range=[12.500,12.500]  span=355.8deg  full=True
+     patch faces=   228 verts=   152  R=    2.5000  resid=4.841e-07  r-range=[2.500,2.500]  span=350.5deg  full=True
+     patch faces=   228 verts=   152  R=    2.5000  resid=7.770e-07  r-range=[2.500,2.500]  span=350.5deg  full=True
+     patch faces=   508 verts=   318  R=    2.4999  resid=2.317e-04  r-range=[2.499,2.500]  span=354.3deg  full=True
+  axis=(+0.0040,-1.0000,+0.0000)  band faces=1378  comps>=40 faces: 7
+     patch faces=   338 verts=   338  R=   50.0000  resid=1.012e-06  r-range=[50.000,50.000]  span=357.9deg  full=True
+     patch faces=   294 verts=   294  R=   37.5000  resid=9.192e-07  r-range=[37.500,37.500]  span=357.6deg  full=True
+     patch faces=   372 verts=   368  R=   25.0000  resid=2.425e-05  r-range=[25.000,25.000]  span=357.0deg  full=True
+     patch faces=   340 verts=   255  R=   12.5000  resid=2.916e-07  r-range=[12.500,12.500]  span=355.8deg  full=True
+     patch faces=   228 verts=   152  R=    2.5000  resid=4.841e-07  r-range=[2.500,2.500]  span=350.5deg  full=True
+     patch faces=   228 verts=   152  R=    2.5000  resid=7.770e-07  r-range=[2.500,2.500]  span=350.5deg  full=True
+     patch faces=   508 verts=   318  R=    2.4999  resid=2.317e-04  r-range=[2.499,2.500]  span=354.3deg  full=True
+
+patch circle fits with rel-resid < 0.0001: 7 / 7
+distinct fitted radii: [2.5, 12.5, 25.0, 37.5, 50.0]
+wrote 7 patches -> /tmp/cadrev_main_joc037hi/hinge_patches.json
+        area   faces  planes   ratio  normal
+    15653.69    1214       7   173.4  (0.0, 0.0, 1.0)
+       81.36      26       4     6.5  (-0.0, 1.0, 0.0)
+       69.57       6       2     3.0  (1.0, 0.0, -0.0)
+       65.44       4       1     4.0  (0.64945, 0.76041, -0.0)
+       65.44       4       1     4.0  (0.76041, -0.64945, -0.0)
+       65.44       4       1     4.0  (-0.64945, 0.76041, 0.0)
+       65.44       4       1     4.0  (0.76041, 0.64945, -0.0)
+       65.44       4       1     4.0  (0.33381, 0.94264, -0.0)
+       65.44       4       1     4.0  (0.94264, -0.33381, -0.0)
+       65.44       4       1     4.0  (-0.33381, 0.94264, 0.0)
+       65.44       4       1     4.0  (0.94264, 0.33381, -0.0)
+       65.44       4       1     4.0  (0.90259, 0.43051, -0.0)
+       65.44       4       1     4.0  (0.90259, -0.43051, -0.0)
+       65.44       4       1     4.0  (0.43051, 0.90259, -0.0)
+       65.44       4       1     4.0  (-0.43051, 0.90259, 0.0)
+       65.44       4       1     4.0  (0.97237, 0.23344, -0.0)
+       65.44       4       1     4.0  (0.97237, -0.23344, -0.0)
+       65.44       4       1     4.0  (0.23344, 0.97237, -0.0)
+       65.44       4       1     4.0  (-0.23344, 0.97237, 0.0)
+       65.44       4       1     4.0  (0.85264, 0.5225, -0.0)
+
+planar-recoverable area (<=4 planes/group): 21133.5 mm^2
+faceted area (needs fitting):               15653.7 mm^2
+faceted fraction: 42.6%
+wrote 674 patches -> /tmp/cadrev_main_joc037hi/plane_patches.json
+faces=3506  unique vertices=1749  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 3506}
+faces=3506  unique vertices=1749  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 3506}
+main: patches cylinders=7 planes=674 spheres=0 tori=0 cones=0 -> route
+route: assemble (3 hole cylinder patch(es) -> subtractive assemble)
+source Funnel_Cake_Easiest_Difficulty.stl: 3506 faces, 1 patch-bearing component(s)
+  component 0: base=tiered stack (4 coaxial tiers) holes=3 fillets=0 concave_fillets=0 bosses=4 corner_triples=0 -> vol=366193.5253 manifold=YES
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs/tier_after_out/20261229-153121-full-87gghud7/steps/059_stl_Funnel_Cake_Easiest_Difficulty.stl.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=366193.5253
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: PASS volume=366089.9444 -> 366193.5253 mm3 (error 0.028%) Euler=-4 -> -4 genus=3 -> 3 topology=match deviation max=0.0171 mm (in->out 0.0171, out->in 0.0152, limit 0.8660)
+fidelity: PASS (0.044 s)
+RESULT: OK exit=0 in=/tmp/opencode/cadrev_after/fixtures/stl/Funnel_Cake_Easiest_Difficulty.stl out=/home/dustin/cadrev/work/comparison_20261229/logs/tier_after_out/20261229-153121-full-87gghud7/steps/059_stl_Funnel_Cake_Easiest_Difficulty.stl.step solids=1 volume=366193.5253

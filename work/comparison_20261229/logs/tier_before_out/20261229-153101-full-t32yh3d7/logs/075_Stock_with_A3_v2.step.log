@@ -1,0 +1,245 @@
+main: min_fam=50 (auto: B-Rep source)
+faces=17068  unique vertices=8844  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 16889, 4: 176, 76: 1, 164: 1, 209: 1}
+adjacent face pairs: 25904
+hinges with dihedral > 0.05 deg: 18925
+dihedral percentiles (1,5,25,50,75,95,99): [0.063, 0.138, 0.799, 3.013, 5.747, 13.712, 96.45]
+unique hinge directions (pre-merge): 12944   top support: [614, 346, 264, 98, 82, 70, 68, 53, 53, 51, 51, 51]
+unique hinge directions (post-merge 0.5 deg): 8050   top support: [687, 497, 410, 200, 200, 180, 178, 171, 166, 161, 150, 146]
+  dir=(+0.0000,+1.0000,+0.0000)  hinges=687
+  dir=(-0.0000,+0.9760,-0.2170)  hinges=497
+  dir=(+0.0000,+0.9730,-0.2320)  hinges=410
+  dir=(+0.0000,+0.9920,-0.1250)  hinges=200
+  dir=(+0.0000,+0.9810,-0.1930)  hinges=200
+  dir=(+0.0000,+1.0000,-0.0200)  hinges=180
+  dir=(+0.0000,+0.9990,-0.0340)  hinges=178
+  dir=(-0.0000,+0.9370,-0.3500)  hinges=171
+  dir=(+0.0000,+0.9660,-0.2600)  hinges=166
+  dir=(+0.0000,+0.9960,-0.0890)  hinges=161
+  dir=(+0.0000,+0.9850,-0.1740)  hinges=150
+  dir=(-0.0000,+0.9890,-0.1480)  hinges=146
+  axis=(+0.0000,+1.0000,+0.0000)  band faces=2271  comps>=40 faces: 5
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(-0.0000,+0.9762,-0.2170)  band faces=1416  comps>=40 faces: 5
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9727,-0.2319)  band faces=1488  comps>=40 faces: 3
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9922,-0.1250)  band faces=603  comps>=40 faces: 5
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9812,-0.1930)  band faces=741  comps>=40 faces: 5
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9998,-0.0200)  band faces=746  comps>=40 faces: 5
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9994,-0.0340)  band faces=742  comps>=40 faces: 6
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(-0.0000,+0.9368,-0.3499)  band faces=531  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9656,-0.2599)  band faces=663  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9960,-0.0890)  band faces=624  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9848,-0.1740)  band faces=639  comps>=40 faces: 6
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(-0.0000,+0.9890,-0.1480)  band faces=590  comps>=40 faces: 5
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9594,-0.2821)  band faces=532  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9946,-0.1040)  band faces=666  comps>=40 faces: 6
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(-0.0000,+0.9981,-0.0610)  band faces=644  comps>=40 faces: 5
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9457,-0.3249)  band faces=526  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(-0.0000,+0.9972,-0.0750)  band faces=596  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+1.0000,-0.0000,-0.0000)  band faces=527  comps>=40 faces: 3
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(-0.0000,+0.9989,-0.0470)  band faces=652  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9523,-0.3051)  band faces=528  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,-1.0000,+0.0010)  band faces=2166  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9781,-0.2080)  band faces=863  comps>=40 faces: 9
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9698,-0.2439)  band faces=678  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,+0.9265,-0.3762)  band faces=480  comps>=40 faces: 3
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(-0.0000,-0.0000,+1.0000)  band faces=648  comps>=40 faces: 1
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(-0.0000,+0.9558,-0.2939)  band faces=552  comps>=40 faces: 3
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0030,-0.9757,+0.2189)  band faces=565  comps>=40 faces: 3
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(-0.0000,+0.9868,-0.1620)  band faces=521  comps>=40 faces: 4
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  axis=(+0.0000,-0.9727,+0.2319)  band faces=1488  comps>=40 faces: 3
+     patch faces=   117 verts=    75  R=    7.0000  resid=2.994e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   117 verts=    75  R=    7.0000  resid=3.710e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=   132 verts=    78  R=    6.1000  resid=4.759e-06  r-range=[6.100,6.100]  span=66.7deg  full=False
+     patch faces=    40 verts=    33  R=    1.2500  resid=1.235e-05  r-range=[1.250,1.250]  span=208.4deg  full=False
+  recovered supported fillet: axis=(+0.0000,+1.0000,+0.0000)  faces=26  R=10.0000  span=90.0deg
+  recovered supported fillet: axis=(+0.0000,+1.0000,+0.0000)  faces=26  R=10.0000  span=90.0deg
+
+patch circle fits with rel-resid < 0.0001: 6 / 6
+distinct fitted radii: [1.25, 6.1, 7.0, 10.0]
+wrote 6 patches -> /tmp/cadrev_main_c1h6rxxz/hinge_patches.json
+        area   faces  planes   ratio  normal
+    23394.06     289       4    72.2  (1.0, -0.0, -0.0)
+     3239.77     222       4    55.5  (-0.0, 1.0, -0.0)
+     1366.38      18       2     9.0  (-0.0, 0.23167, 0.9728)
+      936.48      22       5     4.4  (-0.0, -0.0, 1.0)
+      246.49      26       1    26.0  (-0.0, 0.5, 0.86603)
+      234.69      22       2    11.0  (0.70711, 0.0, 0.7071)
+      185.35      16       2     8.0  (0.70711, 0.15339, 0.69027)
+      162.35      14       2     7.0  (0.70711, -0.15339, -0.69027)
+      141.72      10       1    10.0  (0.98961, 0.03118, 0.14033)
+      135.47      10       1    10.0  (0.86334, -0.10947, -0.4926)
+      135.47      10       1    10.0  (0.98961, -0.03118, -0.14033)
+      133.86      10       1    10.0  (0.9631, -0.0, -0.26913)
+      133.86      10       1    10.0  (0.92078, -0.0, -0.39007)
+      133.86      10       1    10.0  (0.98961, -0.0, -0.14375)
+      125.94      14       1    14.0  (-0.59088, 0.17501, 0.78755)
+      125.94      14       1    14.0  (0.80675, -0.12818, -0.57682)
+      125.94      14       1    14.0  (0.80675, 0.12818, 0.57682)
+      125.94      14       1    14.0  (0.8875, 0.09996, 0.44983)
+      125.94      14       1    14.0  (0.8875, -0.09996, -0.44983)
+      125.94      14       1    14.0  (0.98518, 0.03721, 0.16746)
+
+planar-recoverable area (<=4 planes/group): 66404.4 mm^2
+faceted area (needs fitting):               936.5 mm^2
+faceted fraction: 1.4%
+wrote 4716 patches -> /tmp/cadrev_main_c1h6rxxz/plane_patches.json
+faces=17068  unique vertices=8844  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 16889, 4: 176, 76: 1, 164: 1, 209: 1}
+faces=17068  unique vertices=8844  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 16889, 4: 176, 76: 1, 164: 1, 209: 1}
+main: patches cylinders=6 planes=4716 spheres=0 tori=0 cones=0 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 4722 patches: 6 cylinder, 4716 plane
+  cylinder R=7.0000 span=90.0deg h=95.914 -> sector solid (vol=3691.2145)
+  cylinder R=7.0000 span=90.0deg h=95.914 -> sector solid (vol=3691.2144)
+  cylinder R=6.1000 span=66.7deg h=167.500 -> sector solid (vol=3626.1527)
+  cylinder R=1.2500 span=208.4deg h=9.400 -> sector solid (vol=26.7171)
+  cylinder R=10.0000 span=90.0deg h=5.316 -> sector solid (vol=417.5277)
+  cylinder R=10.0000 span=90.0deg h=5.316 -> sector solid (vol=417.5278)
+  preflight Stock_with_A3_v2.step: faces=17068 geomType={'PLANE': 17068}
+    WARNING: /tmp/opencode/cadrev_before/fixtures/Stock_with_A3_v2.step looks like a faceted mesh in STEP (17068 faces, 0 analytic curved surfaces) -- exact reconstruction unsupported; recovered primitives are fits, not geometry
+  plane patches: 4716 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid    0 [/tmp/opencode/cadrev_before/fixtures/Stock_with_A3_v2.step]: patches=  4716  levels/axis=[418, 4, 54]  non-axis-aligned=  4193  vol_ratio=nan  box=no
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/075_Stock_with_A3_v2.step.step  solids=6 (cylinders=6, boxes=0)  non-manifold: 0/6 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: source=138670.7373  reconstructed=11870.3542  ratio=0.085601
+WARNING: unfilled volume (additive reconstruction): 126800.3832 mm3 (91.440% of input); input=138670.7373 mm3 output=11870.3542 mm3; output solids=6; 6 sector/arc prism(s): possible missing flat-block/concave-fill region bounded by walls and interfaces with arc/sector prisms. No additional fill applied.
+cylinder deviation (source verts -> fitted surface): max=4.144e-05 rms~4.442e-06 over 6 patches
+plane deviation: max=6.285e-01 over 4716 patches
+face coverage: 17068 / 17068 source faces (100.0%)
+fidelity: input bodies=1 output solids=6
+WARNING: fidelity body-count mismatch: input=1 output=6
+fidelity: body 0 -> solid 2: FAIL volume=138670.7373 -> 3626.1527 mm3 (error 97.385%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=65.7097 mm (in->out 65.7097, out->in 6.0839, limit 1.1970)
+WARNING: fidelity body 0: volume error 97.385% > 2.000%
+WARNING: fidelity body 0: surface deviation 65.7097 mm > 1.1970 mm
+WARNING: fidelity solid 0: extra output solid (output volume=3691.2145 mm3, Euler=2)
+WARNING: fidelity solid 1: extra output solid (output volume=3691.2144 mm3, Euler=2)
+WARNING: fidelity solid 3: extra output solid (output volume=26.7171 mm3, Euler=2)
+WARNING: fidelity solid 4: extra output solid (output volume=417.5277 mm3, Euler=2)
+WARNING: fidelity solid 5: extra output solid (output volume=417.5278 mm3, Euler=2)
+fidelity: FAIL (11.508 s)
+main: additive result failed fidelity; trying subtractive assembly for filleted features
+source Stock_with_A3_v2.step: 17068 faces, 1 patch-bearing component(s)
+  component 0: base=bbox box holes=0 fillets=2 concave_fillets=4 bosses=0 corner_triples=0 -> vol=553840.6357 manifold=YES
+
+SUMMARY: output=/tmp/cadrev_main_c1h6rxxz/fillet_fallback.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=553840.6357
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: FAIL volume=138670.7373 -> 553840.6359 mm3 (error 299.393%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=46.6964 mm (in->out 12.4913, out->in 46.6964, limit 1.1970)
+WARNING: fidelity body 0: volume error 299.393% > 2.000%
+WARNING: fidelity body 0: surface deviation 46.6964 mm > 1.1970 mm
+fidelity: FAIL (11.659 s)
+RESULT: FIDELITY_FAILED exit=4 in=/tmp/opencode/cadrev_before/fixtures/Stock_with_A3_v2.step out=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/075_Stock_with_A3_v2.step.step solids=6 volume=11870.3542 (output retained for inspection)
+WARNING: unfilled volume (final output): 126800.3832 mm3 (91.440% of input); input=138670.7373 mm3 output=11870.3542 mm3; input bodies=1 output solids=6 (residual topology gap: body-count mismatch); 6 sector/arc prism(s): possible missing flat-block/concave-fill region bounded by walls and interfaces with arc/sector prisms. No additional fill applied.

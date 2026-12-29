@@ -54,6 +54,25 @@ Layers 1+2 landed; batch reports consolidated to csv-only):_
   (main.py/fidelity.py) + `run_local_tests.py` RESULT_RE + the
   skip-fillets/chamfers tests; Layers 1+2 deliver ~90% of the value
   with zero pipeline risk.
+- Post-commit update: fetched Dustin's `2e19aef` + `2d7dd49`
+  (sculpted_plate/analytic_relief Shoulder_Pad work) mid-session and
+  rebased on top. Inspected first: fidelity.py stdout formats
+  UNCHANGED (revert only removed the `metrics` param), main.py's new
+  `main: sculpted-plate fallback skipped:` line is excluded by the
+  `fidelity_lines` prefixes, skip markers unmoved (477/605).
+  Full verification of Dustin's pipeline commits at the rebased HEAD
+  (`e1d2411`) **GREEN**: golden pin 2/2 (320 s), full pytest 275
+  passed / 2 skipped / 0 failed (1350 s). Per-part before/after
+  capture (Dustin request, one-off) **DONE**: live runs in isolated
+  worktrees (`011ed61` vs `e1d2411`, same 63 fixtures, inbox/ copied
+  in) → **62/63 parts byte-identical; only `inbox/Shoulder_Pad.stl`
+  changed** (exit 4→4, vol 28,737.26→27,352.46 mm³, 30→68 faces, tier
+  max dev 1.6720→0.5324 mm, still XFAIL vs 0.4456); live captures match
+  both committed ledgers exactly (0 drift). pytest 272P/3S → 274P/3S
+  (0 flips; +4 analytic_relief, shoulder_pad 4→2), full tier 365P/4F/
+  6XFAIL/3S → 367P (same 4 known GT FAILs; +2 = pytest stage only).
+  Snapshot + all logs committed in `work/comparison_20261229/`
+  (README = method + reproduce; generated `steps/*.step` excluded).
 
 _2026-12-29 (Shoulder_Pad v4 — general toroidal fillet detector + drafted lengthwise runouts, PASS exit 0 with 68 pure-analytic faces):_
 - Extended `analytic_relief.py` with a general, orientation-agnostic toroidal fillet band detector & analytic recovery:

@@ -1,0 +1,71 @@
+main: min_fam=20 (auto: 10272 tris)
+faces=10272  unique vertices=5132  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 10272}
+adjacent face pairs: 15408
+hinges with dihedral > 0.05 deg: 3840
+dihedral percentiles (1,5,25,50,75,95,99): [0.569, 0.571, 0.573, 90.0, 90.0, 90.0, 90.0]
+unique hinge directions (pre-merge): 661   top support: [1280, 20, 20, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+unique hinge directions (post-merge 0.5 deg): 299   top support: [1280, 36, 24, 16, 12, 12, 12, 12, 12, 12, 12, 12]
+  dir=(+0.0000,+0.0000,+1.0000)  hinges=1280
+  dir=(+1.0000,-0.0000,-0.0000)  hinges=36
+  dir=(+0.0000,+1.0000,-0.0000)  hinges=24
+  dir=(+0.5050,+0.8630,+0.0000)  hinges=16
+  dir=(+0.8640,-0.5030,-0.0000)  hinges=12
+  dir=(+0.8520,+0.5240,-0.0000)  hinges=12
+  dir=(+0.8540,-0.5200,-0.0000)  hinges=12
+  dir=(+0.8380,-0.5450,+0.0000)  hinges=12
+  dir=(+0.8240,+0.5660,-0.0000)  hinges=12
+  dir=(+0.8270,-0.5620,+0.0000)  hinges=12
+  dir=(+0.9100,-0.4140,-0.0000)  hinges=12
+  dir=(+0.9000,+0.4370,-0.0000)  hinges=12
+  axis=(+0.0000,+0.0000,+1.0000)  band faces=5120  comps>=40 faces: 1
+     patch faces=  5032 verts=  3774  R=    8.0000  resid=4.990e-05  r-range=[8.000,8.000]  span=359.7deg  full=True
+  axis=(+1.0000,-0.0000,-0.0000)  band faces=5192  comps>=40 faces: 1
+     patch faces=  5032 verts=  3774  R=    8.0000  resid=4.990e-05  r-range=[8.000,8.000]  span=359.7deg  full=True
+  axis=(+0.0000,+1.0000,-0.0000)  band faces=5192  comps>=40 faces: 1
+     patch faces=  5032 verts=  3774  R=    8.0000  resid=4.990e-05  r-range=[8.000,8.000]  span=359.7deg  full=True
+
+patch circle fits with rel-resid < 0.0001: 1 / 1
+distinct fitted radii: [8.0]
+wrote 1 patches -> /tmp/cadrev_main_6wdyl165/hinge_patches.json
+        area   faces  planes   ratio  normal
+    15746.08    5152       2  2576.0  (0.0, 0.0, 1.0)
+     2853.21      40       3    13.3  (-0.0, 1.0, -0.0)
+     1680.80      40       3    13.3  (1.0, 0.0, 0.0)
+      173.21       8       1     8.0  (0.86603, 0.5, -0.0)
+      173.21       8       1     8.0  (0.86603, -0.5, 0.0)
+        0.80       8       1     8.0  (0.01248, 0.99992, 0.0)
+        0.80       8       1     8.0  (-0.01248, 0.99992, -0.0)
+        0.80       8       1     8.0  (0.40048, 0.91631, 0.0)
+        0.80       8       1     8.0  (-0.40048, 0.91631, -0.0)
+        0.80       8       1     8.0  (0.34488, 0.93865, 0.0)
+        0.80       8       1     8.0  (-0.34488, 0.93865, -0.0)
+        0.80       8       1     8.0  (-0.22043, 0.9754, -0.0)
+        0.80       8       1     8.0  (0.22043, 0.9754, 0.0)
+        0.80       8       1     8.0  (0.5412, 0.84089, 0.0)
+        0.80       8       1     8.0  (-0.5412, 0.84089, -0.0)
+        0.80       8       1     8.0  (0.47675, 0.87904, -0.0)
+        0.80       8       1     8.0  (-0.47675, 0.87904, 0.0)
+        0.80       8       1     8.0  (0.03246, 0.99947, 0.0)
+        0.80       8       1     8.0  (-0.03246, 0.99947, -0.0)
+        0.80       8       1     8.0  (-0.14681, 0.98916, -0.0)
+
+planar-recoverable area (<=4 planes/group): 21128.3 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 192 patches -> /tmp/cadrev_main_6wdyl165/plane_patches.json
+faces=10272  unique vertices=5132  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 10272}
+faces=10272  unique vertices=5132  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 10272}
+main: patches cylinders=1 planes=192 spheres=0 tori=0 cones=0 -> route
+route: assemble (1 hole cylinder patch(es) -> subtractive assemble)
+source plate_mixed_holes__fine.stl: 10272 faces, 1 patch-bearing component(s)
+  component 0: base=bbox box holes=1 planar_holes=2 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=78730.3676 manifold=YES
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/025_plate_mixed_holes__fine.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=78730.3676
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: PASS volume=78730.3759 -> 78730.3676 mm3 (error 0.000%) Euler=-4 -> -4 genus=3 -> 3 topology=match deviation max=0.0100 mm (in->out 0.0100, out->in 0.0089, limit 0.6964)
+fidelity: PASS (0.043 s)
+RESULT: OK exit=0 in=/tmp/opencode/cadrev_before/fixtures/synthetic_plates/plate_mixed_holes__fine.stl out=/home/dustin/cadrev/work/comparison_20261229/logs/tier_before_out/20261229-153101-full-t32yh3d7/steps/025_plate_mixed_holes__fine.step solids=1 volume=78730.3676

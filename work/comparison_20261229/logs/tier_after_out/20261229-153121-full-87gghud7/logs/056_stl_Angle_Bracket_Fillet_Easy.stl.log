@@ -1,0 +1,93 @@
+main: min_fam=20 (auto: 972 tris)
+faces=972  unique vertices=488  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 972}
+adjacent face pairs: 1458
+hinges with dihedral > 0.05 deg: 626
+dihedral percentiles (1,5,25,50,75,95,99): [0.739, 2.812, 3.971, 5.625, 90.0, 90.0, 90.0]
+unique hinge directions (pre-merge): 131   top support: [372, 7, 7, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+unique hinge directions (post-merge 0.5 deg): 115   top support: [372, 7, 7, 7, 7, 7, 7, 6, 6, 4, 4, 4]
+  dir=(+0.0000,+0.0000,+1.0000)  hinges=372
+  dir=(+0.0000,+1.0000,-0.0000)  hinges=7
+  dir=(+0.7070,-0.7070,-0.0000)  hinges=7
+  dir=(+0.4280,+0.9040,+0.0000)  hinges=7
+  dir=(+0.8030,+0.5960,-0.0000)  hinges=7
+  dir=(+0.9890,+0.1470,-0.0000)  hinges=7
+  dir=(+0.9420,-0.3370,+0.0000)  hinges=7
+  dir=(+0.2430,+0.9700,-0.0000)  hinges=6
+  dir=(+0.8580,-0.5140,-0.0000)  hinges=6
+  dir=(+0.1470,+0.9890,-0.0000)  hinges=4
+  dir=(+0.5960,+0.8030,-0.0000)  hinges=4
+  dir=(+0.0490,+0.9990,-0.0000)  hinges=4
+  axis=(+0.0000,+0.0000,+1.0000)  band faces=752  comps>=40 faces: 1
+     patch faces=   398 verts=   235  R=   10.0000  resid=2.358e-07  r-range=[10.000,10.000]  span=135.0deg  full=False
+     patch faces=   326 verts=   215  R=    5.0000  resid=8.113e-08  r-range=[5.000,5.000]  span=135.0deg  full=False
+
+patch circle fits with rel-resid < 0.0001: 2 / 2
+distinct fitted radii: [5.0, 10.0]
+wrote 2 patches -> /tmp/cadrev_main_89zex3c1/hinge_patches.json
+        area   faces  planes   ratio  normal
+     8541.33       9       2     4.5  (1.0, -0.0, 0.0)
+     8531.79       9       2     4.5  (0.70711, 0.70711, 0.0)
+     2840.43     169       4    42.2  (-0.0, -0.0, 1.0)
+      800.00       2       1     2.0  (0.0, 1.0, -0.0)
+      800.00       2       1     2.0  (0.70711, -0.70711, -0.0)
+      117.25       4       1     4.0  (-0.38268, 0.92388, 0.0)
+       70.52      14       2     7.0  (0.19509, 0.98079, 0.0)
+       55.43      12       1    12.0  (-0.64769, 0.7619, 0.0)
+       55.43      12       1    12.0  (0.86794, -0.49666, -0.0)
+       55.43      12       1    12.0  (-0.35045, 0.93658, 0.0)
+       55.43      12       1    12.0  (0.62992, 0.77666, -0.0)
+       55.43      12       1    12.0  (0.45605, 0.88996, -0.0)
+       55.43      12       1    12.0  (0.83147, -0.55557, -0.0)
+       55.43      12       1    12.0  (0.51658, 0.85624, -0.0)
+       55.43      12       1    12.0  (-0.41446, 0.91007, 0.0)
+       55.43      12       1    12.0  (0.26254, 0.96492, -0.0)
+       55.43      12       1    12.0  (-0.14959, 0.98875, 0.0)
+       55.43      12       1    12.0  (0.97073, -0.24018, -0.0)
+       55.43      12       1    12.0  (0.90025, -0.43537, -0.0)
+       55.43      12       1    12.0  (-0.59338, 0.80492, 0.0)
+
+planar-recoverable area (<=4 planes/group): 24442.7 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 99 patches -> /tmp/cadrev_main_89zex3c1/plane_patches.json
+faces=972  unique vertices=488  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 972}
+faces=972  unique vertices=488  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 972}
+wrote 1 cones -> /tmp/cadrev_main_89zex3c1/cones.json
+main: patches cylinders=2 planes=99 spheres=0 tori=0 cones=1 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 102 patches: 2 cylinder, 99 plane, 1 cone
+  cylinder R=10.0000 span=135.0deg h=80.000 -> sector solid (vol=9424.7779)
+  cylinder R=5.0000 span=135.0deg h=80.000 -> sector solid (vol=2356.1945)
+  cone r=[5.0000,3.0000] h=2.000 -> cone solid (vol=102.6254)
+  mesh input Angle_Bracket_Fillet_Easy.stl: triangles=972  watertight=True  non-manifold edges=0  signed volume=109023.7871
+  plane patches: 99 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid   -1 [/tmp/opencode/cadrev_after/fixtures/stl/Angle_Bracket_Fillet_Easy.stl]: patches=    99  levels/axis=[3, 2, 4]  non-axis-aligned=    90  vol_ratio=nan  box=no
+
+SUMMARY: output=/home/dustin/cadrev/work/comparison_20261229/logs/tier_after_out/20261229-153121-full-87gghud7/steps/056_stl_Angle_Bracket_Fillet_Easy.stl.step  solids=3 (cylinders=2, boxes=0)  non-manifold: 0/3 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: source=109023.7871  reconstructed=11883.5978  ratio=0.109000
+WARNING: unfilled volume (additive reconstruction): 97140.1893 mm3 (89.100% of input); input=109023.7871 mm3 output=11883.5978 mm3; output solids=3; 2 sector/arc prism(s): possible missing flat-block/concave-fill region bounded by walls and interfaces with arc/sector prisms. No additional fill applied.
+cylinder deviation (source verts -> fitted surface): max=5.076e-07 rms~1.500e-07 over 3 patches
+plane deviation: max=1.386e-01 over 99 patches
+face coverage: 972 / 972 source faces (100.0%)
+fidelity: input bodies=1 output solids=3
+WARNING: fidelity body-count mismatch: input=1 output=3
+fidelity: body 0 -> solid 1: FAIL volume=109023.7871 -> 2356.1945 mm3 (error 97.839%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=48.9610 mm (in->out 48.9610, out->in 4.9940, limit 0.6091)
+WARNING: fidelity body 0: volume error 97.839% > 2.000%
+WARNING: fidelity body 0: surface deviation 48.9610 mm > 0.6091 mm
+WARNING: fidelity solid 0: extra output solid (output volume=9424.7779 mm3, Euler=2)
+WARNING: fidelity solid 2: extra output solid (output volume=102.6254 mm3, Euler=2)
+fidelity: FAIL (0.024 s)
+main: additive result failed fidelity; trying subtractive assembly for conical features
+source Angle_Bracket_Fillet_Easy.stl: 972 faces, 1 patch-bearing component(s)
+  component 0: base=outer contour holes=0 fillets=1 concave_fillets=1 bosses=0 corner_triples=0 -> vol=109028.0515 manifold=YES
+
+SUMMARY: output=/tmp/cadrev_main_89zex3c1/fallback.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=109028.0515
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: PASS volume=109023.7871 -> 109028.0515 mm3 (error 0.004%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=0.0120 mm (in->out 0.0120, out->in 0.0110, limit 0.6091)
+fidelity: PASS (0.018 s)
+main: accepted subtractive fallback
+RESULT: OK exit=0 in=/tmp/opencode/cadrev_after/fixtures/stl/Angle_Bracket_Fillet_Easy.stl out=/home/dustin/cadrev/work/comparison_20261229/logs/tier_after_out/20261229-153121-full-87gghud7/steps/056_stl_Angle_Bracket_Fillet_Easy.stl.step solids=1 volume=109028.0515
