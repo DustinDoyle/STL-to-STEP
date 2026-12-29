@@ -128,13 +128,26 @@ def run_one(path, safe_name):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument(
+        "--only",
+        nargs="+",
+        metavar="PATH",
+        help="Update/add only these fixture path(s) in the existing ledger.",
+    )
     args = ap.parse_args()
-    run_id, fixtures = fixture_list()
+    run_id, all_fixtures = fixture_list()
+    if args.only:
+        existing = json.load(open(GOLDEN, encoding="utf-8"))
+        results = dict(existing.get("fixtures", {}))
+        fixtures = list(dict.fromkeys(args.only))
+    else:
+        existing = None
+        results = {}
+        fixtures = all_fixtures
     git = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
                          capture_output=True, text=True).stdout.strip()
     print(f"golden generation: {len(fixtures)} fixtures, tree {git}, "
           f"workers {args.workers}", flush=True)
-    results = {}
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
         futures = {ex.submit(run_one, p, p.replace(os.sep, "_")): p
                    for p in fixtures}
@@ -152,22 +165,21 @@ def main():
                      "deterministic invariant the golden check compares. "
                      "sha256 = raw STEP bytes with ISO timestamps normalised; "
                      "RECORDED FOR FORENSICS ONLY -- OCCT serialisation emits "
-                     "epsilon-level noise (e.g. -1e-16 vs 0.0 coordinates) "
+                     "epsilon-level noise (e.g. -1.2e-16 vs 0.0 coordinates) "
                      "that varies run-to-run under parallel load even when the "
                      "solid is identical, so raw bytes are NOT the pass "
                      "criterion. Regenerate deliberately: work/gen_golden.py. "
                      "Verify: CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py"),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "tree": git,
-        "source_run": run_id,
-        "n_fixtures": len(fixtures),
+        "source_run": existing.get("source_run", run_id) if existing else run_id,
+        "n_fixtures": len(results),
         "fixtures": results,
     }
     with open(GOLDEN, "w", encoding="utf-8") as f:
         json.dump(ledger, f, indent=2, sort_keys=True)
     n_out = sum(1 for e in results.values() if e["sha256"])
-    print(f"wrote {GOLDEN} ({len(fixtures)} fixtures, {n_out} with output)")
-
+    print(f"wrote {GOLDEN} ({len(results)} fixtures, {n_out} with output)")
 
 if __name__ == "__main__":
     main()
