@@ -1286,10 +1286,17 @@ class STLToSTEPGui:
     def _remove_selected(self):
         selected = set(self.tree.selection())
         if not selected:
-            return
+            # Convenience: a single-item queue has nothing else to target, so
+            # clicking "Remove Selected" removes that one file even if its row
+            # was never explicitly selected (Dustin 2026-12-30).
+            if len(self.files) == 1:
+                selected = {str(self.files[0].resolve())}
+            else:
+                return
         self.files = [p for p in self.files if str(p.resolve()) not in selected]
         for iid in selected:
-            self.tree.delete(iid)
+            if self.tree.exists(iid):
+                self.tree.delete(iid)
         self.status_var.set(f"Queued {len(self.files)} file(s).")
 
     def _clear_files(self):
