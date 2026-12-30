@@ -5,6 +5,42 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (Stock.stl swap investigated; Dustin's call: KEEP --
+same nominal part as Stock_Very_Simple.stl but different pipeline
+behavior):_
+- Dustin: "push stock_extremely and stock_very simple.stl. Then
+  please swap stock_very_simple.stl for stock.stl (only the
+  instance that resides in fixtures/stl) in any tests that calls
+  it, and then delete /fixtures/stl/stock.stl from the drive after
+  checking for any other references."  Push part was already done
+  (`e6e173e` + `63ac5a2` on origin/main; nothing to push).
+- Reference check (live code only): `tests/test_recovery.py:21`
+  (`DECLINED` fixture -- the only test consumer),
+  `local_test_tiers.json` Stock.stl entry, the manifest note in
+  the Stock_Very_Simple family, plus historical artifacts
+  (output_step/conversion_report_*.csv, work/comparison_* logs --
+  left alone).  runs.csv / golden ledger / GUI smoke: no
+  references.  Past harness runs confirm stl/Stock.stl -> exit 2,
+  XFAIL.
+- GOTCHA (empirically verified): Stock.stl and Stock_Very_Simple
+  .stl are the same nominal part -- identical 84-byte header
+  (STLB ATF 15.17.0.0), both 2550 tris / 1275 verts, volume
+  15979.2846 vs 15979.2847 mm3, extents 25.0002 x 30.5 x
+  64.6292, Euler 0 -- but the triangle payloads differ and the
+  pipeline behaves differently: **Stock.stl -> EXIT 2 (DECLINED,
+  0 solids reconstructed), Stock_Very_Simple.stl -> EXIT 4
+  (FIDELITY_FAILED)**.  Swapping the test reference to Very_Simple
+  breaks `test_simple_approximates_declined_mesh` (assert 4 == 5;
+  recovery: "disagreeing region spans most of the body; keeping
+  the retained output and exit 4").  Stock.stl is the repo's ONLY
+  fixture on the declined->prism recovery path.
+- Verified alternative: Stock_Extremely_Simple.stl (also exit 2)
+  passes both DECLINED tests (2 passed in 7.18s).
+- Dustin's decision: **KEEP Stock.stl** -- no delete, no swap
+  (current state).  `tests/test_recovery.py` reverted
+  byte-identical to HEAD; both DECLINED tests re-verified green
+  (2 passed in 11.39s); tree clean.
+
 _2026-12-30 (Stock_Simple.stl + Stock_Very_Simple.stl: pushed +
 registered stabilizing; surface deviation is the only remaining
 gate failure):_

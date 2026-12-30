@@ -213,6 +213,27 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > TESTS PASSED. Stock family now 7 entries (4 STL + 3 STEP), all
 > stabilizing. Tracker/golden untouched (same reasoning as
 > follow-up 4).
+>
+> **Follow-up 6 (2026-12-30, Dustin: "swap stock_very_simple.stl
+> for stock.stl in any tests ... then delete stock.stl"):** Push
+> part already done (`e6e173e` + `63ac5a2` on origin). Reference
+> check: the only live consumer is `tests/test_recovery.py:21`
+> (`DECLINED` fixture); the rest are historical artifacts
+> (output_step reports, comparison logs) left alone. The swap
+> premise turned out false — the two files are the same nominal
+> part (identical 84-byte header, 2550 tris, volume identical to
+> 1e-4 mm³, Euler 0) but different triangle payloads and different
+> pipeline behavior: **Stock.stl exits 2 (DECLINED), Very_Simple
+> exits 4 (fidelity)**. Verified: swapping the test reference
+> breaks `test_simple_approximates_declined_mesh` (assert 4 == 5 —
+> recovery "could not approximate the failing region", global
+> deviation); Stock.stl is the repo's only declined→prism-path
+> fixture. Stock_Extremely_Simple.stl (also exit 2) verified as a
+> passing alternative (2 passed). **Dustin's call: KEEP
+> Stock.stl** — no delete, no swap; tree restored byte-identical
+> and both DECLINED tests re-verified green. GOTCHA: never swap
+> one file for the other in tests — same part name, different
+> exit behavior.
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on
