@@ -5,6 +5,93 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (late night; planar-decimation PHASE 1 COMPLETE — engine +
+19 tests committed as `15ed0ab` on feature/planar-decimation and pushed;
+phase 2 STEP export drafted + sandbox-validated; GUI log-behavior option
+landed + pushed on main `2b87cd0`):_
+- **Phase 1 of planar-decimation done:** `decimate.py` (640 lines) +
+  `tests/test_decimate.py` (19 tests, all green) committed as
+  `15ed0ab` on `feature/planar-decimation` (rebased on `f015b0b`,
+  on top of the proven STEP spike `79d72a0`) and pushed with
+  `git push -u origin feature/planar-decimation --force-with-lease`
+  (the remote had diverged at old-base `a6a7045`; G11). Engine:
+  planar-patch grouping (tol 1e-6 mm default; `--strict` = exact
+  coplanar) → per-patch boundary-preserving retessellation (ear
+  clipping implemented from scratch — no new pip deps; hole bridging
+  via zero-width slit splice) with a hard per-patch
+  **boundary-edge-set gate** (retessellation must reproduce the exact
+  boundary-edge set or the original tris are kept) + **degenerate
+  gate** (refuses only NEW degeneracies; counts in/out) + **volume
+  invariant** gated for watertight inputs (`DEFAULT_VOL_TOL = 1e-4` —
+  loose gross-error backstop; volume is a reported soft metric).
+  Watertight census preserved via a single deduplicating vertex
+  buffer keyed by ORIGINAL vertex id. Deviation always measured +
+  reported (volume_in/out + rel_volume_delta; Dustin's decision).
+- **Verified on the 3 reducible real fixtures** (harness:
+  `work/preserve_20261230/check_fixtures.py` on the feature branch):
+  Chair_Tray 29332→29124 (−208 = potential exactly; 360 merged / 2
+  gated), Filament_Feeder 25836→25724 (−112 exactly; rel vol Δ 2.05e-6
+  = legitimate sliver cleanup, the 4 "drifting" patches proven
+  legitimate), Part_Holder 62758→62610 (−148; 1385 merged / 28 gated).
+  Watertight before and after in all three. Corpus audit unchanged:
+  only 3/66 fixtures are reducible → positive-reduction tests use
+  **synthetic** meshes (over-tessellated box 48→36 tris + exact volume,
+  grid plate with whole-cell holes, L-shape, multi-hole plate, annulus;
+  pinch-point patches correctly REFUSED by the engine).
+- **GUI log-behavior option (main, `2b87cd0`, pushed):** three batch-log
+  modes — `per-run` (default, timestamped file per batch; same-stamp
+  rerun overwrites), `daily` (append to
+  `conversion_report_YYYYMMDD.csv`, header only on creation), `append`
+  (single `conversion_report.csv`, size-capped at `LOG_MAX_BYTES` =
+  5 MB, rolls to `conversion_report.1.csv` replacing the previous
+  roll; on roll failure keeps appending — completeness beats the cap).
+  Persisted as `log_mode` in gui_settings.json; unknown values fall
+  back to per-run. Path logic lives in module-level
+  `batch_report_path(dest_dir, stamp, mode)` → testable without Tk
+  (AST-extraction convention; `test_gui_batch_report_path_modes` in
+  `tests/test_units.py`). Headless functional smoke of `_write_reports`
+  ALL PASSED (per-run/daily/append/roll/disabled/fallback; caught +
+  fixed one real bug: append branch initially caught per-run
+  same-second reruns). `test_units` + `test_planar_polyhedra`
+  **34 passed**; GUI parses clean.
+- **Full pytest at `da8da1d`: 328 passed / 2 skipped** (baseline was
+  319/2 at `176ba03` — Grok's `--recovery=mix|best` pull is green
+  suite-wide; log preserved at feature-branch
+  `work/preserve_20261230/pytest_full_da8da1d.log`). Targeted
+  `tests/test_recovery.py` 33 passed.
+- **Feature-branch suite gate: GREEN** — full pytest in the worktree at
+  `15ed0ab`: **335 passed / 10 skipped, exit 0** (25:29). That was the
+  commit gate for phase 1. (Counts differ from the `da8da1d` baseline:
+  `f015b0b` is the divergent main lineage; the 10 skips are
+  environment-gated.) GOTCHA: the harness background-shell cap (900 s)
+  SIGTERM'd the first full-suite attempt mid-run, and a premature
+  "completed exit 0" notification arrived while pytest was still
+  running — verify process liveness + the log summary line, not the
+  notification alone.
+- **Phase 2 (STEP export) drafted + sandbox-validated, NOT yet
+  integrated:** `step_export.py` draft — real engine loop-walking via
+  `decimate.patch_boundary_loops` (NOT the spike's toy angle-sort);
+  per-patch `BRepBuilderAPI_MakeFace` from outer-CCW/hole-CW wires;
+  sew → single shell with `NbFreeEdges == 0` gate → `BRepCheck_Analyzer`
+  → positive-volume gate → cadquery STEP export → `verify_step()`
+  re-import volume hard gate; per-patch fallback to per-triangle faces
+  (counted in stats). Plus a 10-test pytest draft. Validation: 15/15
+  smoke + 10/10 pytest in sandbox `/tmp/opencode/phase2_check` against
+  the real engine — box → 6 patch faces / vol exact 3000 / exact
+  round-trip, L-prism → 8 concave-loop faces, holed prism → 10 faces
+  (hole wires), open-mesh + degenerate + bad-extension refusals,
+  fallback branch → valid solid. Two fixes en route:
+  `BRepBuilderAPI_Sewing` has no `NbBoundaries` in this OCP (latent
+  spike bug — error path never ran in the green spike), and the
+  open-mesh rejection is stronger with the explicit `NbFreeEdges`
+  gate. Drafts + evidence: `work/preserve_20261230/` (feature branch,
+  uncommitted — commit with phase 2).
+- **Next (feature branch):** integrate phase 2 into the worktree
+  (`step_export.py` + `tests/test_step_export.py`), full-suite gate,
+  commit + push → phase 3 single-face merge for flat patches → phase 4
+  CLI + `DECIMATE.md`. Docs (this file + CURRENT_HANDOFF) stay on
+  main only.
+
 _2026-12-30 (planar-decimation feature commissioned; worktree + branch
 set up; corpus recon done; NO feature code yet):_
 - Dustin commissioned a new feature: reduce triangle count on faceted

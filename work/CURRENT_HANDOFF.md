@@ -67,6 +67,46 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
 ## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan + GUI Layer-3 parser + --recovery drop-down + GUI exit-5 APPROXIMATED, rebased on Dustin's `bc66785` → `ae40eb2` → `4e52ca6` → `aa88284` — re-verify, don't trust)
 
+> **Latest (2026-12-30, late-night session — planar-decimation PHASE 1
+> COMPLETE):** `decimate.py` (640-line mesh engine) +
+> `tests/test_decimate.py` (19 tests) committed as `15ed0ab` on
+> `feature/planar-decimation` (rebased on `f015b0b`, on top of spike
+> `79d72a0`) and pushed with `git push -u origin
+> feature/planar-decimation --force-with-lease` (remote had diverged
+> at old-base `a6a7045`). Full worktree pytest **335 passed / 10
+> skipped, exit 0** (25:29) — that was the commit gate. Engine design:
+> planar-patch grouping (tol 1e-6 mm, `--strict` exact) → per-patch
+> boundary-preserving retessellation (in-module ear-clipping, zero new
+> deps; hole bridging = zero-width slit splice) behind three gates:
+> per-patch **boundary-edge-set** gate (fail → keep original tris),
+> **degenerate** gate (refuses only NEW degeneracies), **volume**
+> invariant for watertight inputs (`DEFAULT_VOL_TOL = 1e-4`, loose
+> gross-error backstop — volume is a reported soft metric; the 4
+> Filament_Feeder drifting patches were proven legitimate sliver
+> cleanup). Verified on all 3 reducible fixtures: Chair_Tray
+> 29332→29124 (−208 = potential exactly), Filament_Feeder
+> 25836→25724 (−112 exactly), Part_Holder 62758→62610 (−148);
+> watertight before/after; corpus audit unchanged (3/66 reducible →
+> positive tests are synthetic: subdivided box 48→36 + exact volume,
+> grid plate, L-shape, multi-hole plate, annulus; pinch-point patches
+> correctly refused). **GUI log-behavior option landed on main** as
+> `2b87cd0` (pushed): per-run (default) / daily / append (5 MB cap +
+> roll) batch logs, persisted as `log_mode`; path logic in module-level
+> `batch_report_path()` (AST-extraction test, no Tk import); headless
+> `_write_reports` smoke ALL PASSED; `test_units` +
+> `test_planar_polyhedra` 34 passed. Full pytest at `da8da1d`: **328
+> passed / 2 skipped** (Grok's recovery pull green suite-wide).
+> **Phase 2 (STEP export) drafted + sandbox-validated** (not yet
+> integrated): `step_export.py` reusing the engine's real
+> loop-walking; sew → `NbFreeEdges == 0` → `BRepCheck_Analyzer` →
+> positive-volume → STEP export → `verify_step()` round-trip gate;
+> 15/15 smoke + 10/10 pytest in `/tmp/opencode/phase2_check` (box → 6
+> faces/vol exact, L-prism → 8 concave faces, holed prism → 10 faces,
+> refusal paths + fallback branch green); drafts in
+> `work/preserve_20261230/` (feature branch). **Next:** integrate +
+> gate phase 2 → phase 3 single-face merge → phase 4 CLI +
+> `DECIMATE.md`.
+>
 > **Latest (2026-12-29, GUI agent):** Layer 3 **GUI side implemented** —
 > `fidelity_summary()` in `stl_to_step_gui.py` now prefers the machine-
 > readable `reason=` token from `ae40eb2`'s RESULT line (prefixed
@@ -250,6 +290,8 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > **Phasing (each commit tested, on the branch):** (1) mesh engine `decimate.py` (planar-patch grouping + hole-aware ear-clipping + invariants) → (2) STEP export (sewn shell → solid → validated) → (3) single-face merge for flat patches → (4) CLI `decimate.py IN OUT [--planar-tol T] [--strict]` + `DECIMATE.md` + `tests/test_decimate.py`. Integration into `main.py` deferred to a tiny separate change on main after Grok's merge. Tracker/golden/runs.csv untouched by this feature.
 >
 > **Next steps:** (1) run `step_spike.py` to de-risk the STEP B-Rep path; (2) build `decimate.py` engine + in-memory unit tests; (3) generate synthetic test meshes; (4) STEP export + single-face merge; (5) CLI + docs. No open blocking questions — Dustin's two decisions (STEP out; tol+strict) are made.
+>
+> **Follow-up 8 (2026-12-30, late night — planar-decimation PHASE 1 SHIPPED as `15ed0ab`; GUI log option shipped on main `2b87cd0`):** Follow-up 7's next steps (1)–(3) are DONE. (1) `step_spike.py` RAN GREEN (`79d72a0`: subdivided box → 6 planar patches → sew → validated solid → STEP round-trip; fixed a toy-mesh + boundary_loops bug en route — the spike's angle-sort loop walker is a TOY; phase 2 must reuse `decimate.py`'s real loop-walking). (2) `decimate.py` engine + (3) synthetic test meshes DONE: `tests/test_decimate.py` 19 tests green, committed `15ed0ab` on `feature/planar-decimation`, pushed (G11; `--force-with-lease` over old-base `a6a7045` — the remote branch predated the rebase). Gates: per-patch boundary-edge-set, new-degeneracy-only refusal, watertight-input volume backstop (`DEFAULT_VOL_TOL = 1e-4`). Real-fixture verification: Chair_Tray −208 / Filament_Feeder −112 / Part_Holder −148 tris, all exact vs potential, watertight in/out. Full worktree pytest at `15ed0ab`: 335 passed / 10 skipped, exit 0. Dustin's GUI log-behavior fallback task DONE on main (`2b87cd0`, pushed): per-run / daily / append(5 MB, roll) modes persisted as `log_mode`, testable via `batch_report_path()` (AST convention), headless smoke green. Remaining: step (4) — integrate phase 2 (STEP export; drafted + sandbox-validated 15/15 + 10/10, see the Latest block + `work/preserve_20261230/` on the feature branch) then phase 3 single-face merge; step (5) CLI + `DECIMATE.md`. Integration into `main.py` deferred to a tiny separate change on main after Grok's merge (unchanged plan).
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on
