@@ -5,6 +5,9 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (exit code 5 for non-parametric recovery fallbacks):_
+- Added EXIT_APPROXIMATED = 5. Both simple approximations (localized region edit on exit 4, whole-body prisms on exit 2) now exit 5 instead of 0, with RESULT: APPROXIMATED exit=5 ... recovery=simple kind=localized|prism and a one-time note to inspect the STEP before use. Exit 0 now means success with pure parametric recovery; parts recovered cleanly, and the mix/best stubs, still exit 0. If no approximation is applied, exit 2/4 is kept. --skip-fillets and --skip-chamfers run after an approximation and preserve exit 5. Fidelity decisions are unchanged. GUI, tier runner and other parsers are untouched; the GUI still needs to display exit 5 (work/PLAN_exit4_useful.md section 8).
+
 _2026-12-29 (GUI-side --recovery drop-down + exit-code design note for
 the recovery paths; follow-up to the Layer-3 entry below):_
 - `stl_to_step_gui.py` — GUI side of Dustin's `4e52ca6` --recovery flag:

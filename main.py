@@ -20,12 +20,14 @@ Pipeline:
                temp binary STL so the whole mesh pipeline runs unchanged.
 
 Exit codes -- one place to change (STATE.md 7):
-  0  OK        output STEP written, >= 1 solid
+  0  OK        output STEP written, >= 1 solid, pure parametric recovery
   1  ERROR     crash / unreadable input / pipeline exception
   2  DECLINED  pipeline ran but produced no reconstructable solids
   3  USAGE     bad arguments or unsupported input extension
   4  FIDELITY  output STEP written but differs significantly from input;
                retained for inspection
+  5  APPROXIMATED  output STEP written using a non-parametric recovery
+               fallback (--recovery); inspect before use
 
 Flags:
   --min-fam N   minimum faces per hinge family.  Omitted -> density
@@ -71,6 +73,7 @@ EXIT_ERROR = 1
 EXIT_DECLINED = 2
 EXIT_USAGE = 3
 EXIT_FIDELITY = 4
+EXIT_APPROXIMATED = 5
 
 SUPPORTED_EXT = {".stl", ".step", ".stp", ".3mf"}
 RESERVED_FLAGS = ("--tolerance", "--schema")
@@ -274,8 +277,8 @@ def parse_args(argv):
                         "analytically. On a fidelity failure (exit 4) with one "
                         "localized failing region, only that region is replaced "
                         "by a simple analytic edit, kept only if valid and "
-                        "better (exit 0), else exit 4 stays. On a decline "
-                        "(exit 2) with no output, extruded section prisms are "
+                        "better (exit 5), else exit 4 stays. On a decline "
+                        "(exit 2) with no output, extruded section prisms (exit 5) are "
                         "the last resort. mix and best are not yet implemented and "
                         "behave like parametric")
     p.add_argument("--units", default="", metavar="U",
@@ -539,7 +542,7 @@ def _apply_skip_fillets(in_path, out_path, min_fam, code, fidelity_check=True,
                       f"solids={len(export_solids)} volume={vol:.4f} "
                       "(--skip-fillets)")
                 return EXIT_OK
-        print(f"RESULT: {'OK' if code == EXIT_OK else 'FIDELITY_FAILED'} "
+        print(f"RESULT: {'OK' if code == EXIT_OK else 'APPROXIMATED' if code == EXIT_APPROXIMATED else 'FIDELITY_FAILED'} "
               f"exit={code} in={in_path} out={out_path} "
               f"solids={len(export_solids)} volume={vol:.4f} (--skip-fillets)")
         return code
@@ -677,7 +680,7 @@ def _apply_skip_chamfers(in_path, out_path, code, fidelity_check=True,
             print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
                   f"solids={len(export_solids)} volume={vol:.4f} (--skip-chamfers)")
             return EXIT_OK
-    print(f"RESULT: {'OK' if code == EXIT_OK else 'FIDELITY_FAILED'} "
+    print(f"RESULT: {'OK' if code == EXIT_OK else 'APPROXIMATED' if code == EXIT_APPROXIMATED else 'FIDELITY_FAILED'} "
           f"exit={code} in={in_path} out={out_path} "
           f"solids={len(export_solids)} volume={vol:.4f} (--skip-chamfers)")
     return code
@@ -726,13 +729,14 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True,
                 code = recovery_policy.apply(
                     recovery, effective_in, out_path, code,
                     fidelity_check=fidelity_check, out_scale=out_scale)
-            if skip_fillets and skip_fillets != "off" and code in (EXIT_OK, EXIT_FIDELITY):
+            if (skip_fillets and skip_fillets != "off"
+                    and code in (EXIT_OK, EXIT_FIDELITY, EXIT_APPROXIMATED)):
                 code = _apply_skip_fillets(
                     effective_in, out_path, min_fam, code,
                     fidelity_check=fidelity_check, out_scale=out_scale,
                     level=skip_fillets)
             if (skip_chamfers and skip_chamfers != "off"
-                    and code in (EXIT_OK, EXIT_FIDELITY)):
+                    and code in (EXIT_OK, EXIT_FIDELITY, EXIT_APPROXIMATED)):
                 code = _apply_skip_chamfers(
                     effective_in, out_path, code,
                     fidelity_check=fidelity_check, out_scale=out_scale,

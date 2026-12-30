@@ -13,7 +13,7 @@ fallbacks) has declined (exit 2) or failed the fidelity gate (exit 4):
   region's column and cut a rectangular pocket from the side it opens on.
   The other recovered features are untouched.  The best valid manifold
   candidate is kept only if it scores better than the retained output
-  (volume error, deviation, topology); the result exits 0 and is logged as
+  (volume error, deviation, topology); the result exits 5 and is logged as
   an approximation.  Otherwise the retained output and exit 4 are kept.
 * exit 2 with no output (STL/3MF): last resort when nothing analytic was
   produced.  Each closed input body is replaced by a coarse extruded prism
@@ -36,6 +36,7 @@ MODES = ("parametric", "simple", "mix", "best")
 EXIT_OK = 0
 EXIT_DECLINED = 2
 EXIT_FIDELITY = 4
+EXIT_APPROXIMATED = 5
 
 VOLUME_WINDOW = 0.15
 SECTION_FRACTIONS = (0.5, 0.35, 0.65, 0.2, 0.8)
@@ -540,6 +541,24 @@ def repair_local(in_path, out_path, out_scale=1.0):
     return cand, msg
 
 
+def _report_approximation(in_path, out_path, solids, vol, kind, passed):
+    """Report a written non-parametric approximation. -> exit 5."""
+    if passed is None:
+        gate = "the fidelity gate result is unavailable (check disabled or skipped)."
+    elif passed:
+        gate = "the fidelity check of the approximation passed."
+    else:
+        gate = "the fidelity gate was NOT passed."
+    what = "localized region edit" if kind == "localized" else "whole-body prisms"
+    print(f"main: NOTE: exit 5 — an approximation was applied (--recovery=simple, "
+          f"{what}); {gate} The output may contain filled pockets or prismatic "
+          "stand-ins; compare the logged metrics and inspect the STEP before use.")
+    print(f"RESULT: APPROXIMATED exit={EXIT_APPROXIMATED} in={os.path.abspath(in_path)} "
+          f"out={os.path.abspath(out_path)} solids={len(solids)} "
+          f"volume={vol:.4f} recovery=simple kind={kind}")
+    return EXIT_APPROXIMATED
+
+
 def apply_simple(in_path, out_path, code, fidelity_check=True, out_scale=1.0):
     """simple policy after the parametric run. -> exit code."""
     ext = os.path.splitext(in_path)[1].lower()
@@ -554,20 +573,19 @@ def apply_simple(in_path, out_path, code, fidelity_check=True, out_scale=1.0):
                   f"({msg}); keeping the retained output and exit {code}")
             return code
         print(msg)
+        passed = None
         if fidelity_check:
             try:
                 print("recovery: simple fidelity of the localized approximation")
-                fidelity_mod().check(os.path.abspath(in_path), solids)
+                passed = fidelity_mod().check(os.path.abspath(in_path), solids)
             except Exception as exc:
                 print(f"recovery: simple fidelity check skipped: {exc}")
         vol = _export(solids, out_path, out_scale)
         if out_scale != 1.0:
             print(f"main: output geometry scaled x{out_scale:g} "
                   "(--out-units; file numbers are in the requested unit)")
-        print(f"RESULT: OK exit={EXIT_OK} in={os.path.abspath(in_path)} "
-              f"out={os.path.abspath(out_path)} solids={len(solids)} "
-              f"volume={vol:.4f} (--recovery=simple localized approximation)")
-        return EXIT_OK
+        return _report_approximation(in_path, out_path, solids, vol,
+                                     "localized", passed)
     if code not in (EXIT_DECLINED, EXIT_FIDELITY):
         return code
     if ext not in (".stl", ".3mf"):
@@ -584,22 +602,21 @@ def apply_simple(in_path, out_path, code, fidelity_check=True, out_scale=1.0):
         return code
     for n in notes:
         print(n)
+    passed = None
     if fidelity_check:
         try:
             import fidelity
             print("recovery: simple fidelity of the approximation "
                   "(informational; an approximation is not expected to pass)")
-            fidelity.check(os.path.abspath(in_path), solids)
+            passed = fidelity.check(os.path.abspath(in_path), solids)
         except Exception as exc:
             print(f"recovery: simple fidelity check skipped: {exc}")
     vol = _export(solids, out_path, out_scale)
     if out_scale != 1.0:
         print(f"main: output geometry scaled x{out_scale:g} "
               "(--out-units; file numbers are in the requested unit)")
-    print(f"RESULT: OK exit={EXIT_OK} in={os.path.abspath(in_path)} "
-          f"out={os.path.abspath(out_path)} solids={len(solids)} "
-          f"volume={vol:.4f} (--recovery=simple approximation)")
-    return EXIT_OK
+    return _report_approximation(in_path, out_path, solids, vol,
+                                 "prism", passed)
 
 
 def apply(mode, in_path, out_path, code, fidelity_check=True, out_scale=1.0):

@@ -89,6 +89,11 @@ Requires Python 3.12 and: `cadquery==2.8.0`, `OCP==7.9.3.1`, `trimesh`,
 # retained output and exit 4 stay. If the run declines (exit 2) with no
 # output, each body becomes an extruded section prism (last resort).
 # mix and best are not yet implemented and behave like parametric.
+# An applied approximation exits 5 (APPROXIMATED): inspect the STEP before
+# use. If the parametric run itself succeeds, every mode still exits 0.
+# Exit codes: 0 OK (pure parametric), 1 error, 2 declined (no output),
+# 3 usage, 4 fidelity failure (output retained), 5 approximated (--recovery
+# fallback applied). --skip-fillets and --skip-chamfers preserve exit 5.
 .venv/bin/python main.py --recovery=simple <input> <output.step>
 
 # regenerate the fixture ground truth

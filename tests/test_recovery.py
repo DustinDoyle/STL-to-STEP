@@ -126,8 +126,12 @@ def test_successful_run_unchanged_by_mode(tmp_path, mode):
 def test_simple_approximates_declined_mesh(tmp_path, capsys):
     out = tmp_path / "simple.step"
     proc = _cli(DECLINED, out, "--recovery", "simple", capsys=capsys)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.returncode == 5, proc.stdout + proc.stderr
     assert "recovery: simple approximated body 0" in proc.stdout
+    assert proc.stdout.count("main: NOTE: exit 5") == 1
+    last = [l for l in proc.stdout.splitlines() if l.startswith("RESULT:")][-1]
+    assert last.startswith("RESULT: APPROXIMATED exit=5 ")
+    assert last.endswith("recovery=simple kind=prism")
     assert "fidelity: body 0" in proc.stdout
     solids = _solids(out)
     assert len(solids) == 1
@@ -158,10 +162,13 @@ def test_simple_approximates_localized_failing_region(tmp_path, capsys):
     assert len(before) == 1
     out = tmp_path / "simple.step"
     proc = _cli(src, out, "--recovery=simple", capsys=capsys)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.returncode == 5, proc.stdout + proc.stderr
     assert "recovery: simple localized the fidelity failure to one region" in proc.stdout
     assert "recovery: simple approximated the failing region" in proc.stdout
-    assert "localized approximation" in proc.stdout
+    last = [l for l in proc.stdout.splitlines() if l.startswith("RESULT:")][-1]
+    assert last.startswith("RESULT: APPROXIMATED exit=5 ")
+    assert last.endswith("recovery=simple kind=localized")
+    assert "the fidelity gate was NOT passed" in proc.stdout
     after = _solids(out)
     assert len(after) == 1
     s = after[0]
@@ -198,7 +205,9 @@ def test_simple_with_skip_flags(tmp_path, capsys):
     out = tmp_path / "skip.step"
     proc = _cli(src, out, "--recovery=simple", "--skip-fillets=low",
                 "--skip-chamfers=low", capsys=capsys)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.returncode == 5, proc.stdout + proc.stderr
+    assert "main: --skip-fillets level=low" in proc.stdout
+    assert "main: --skip-chamfers level=low" in proc.stdout
     solids = _solids(out)
     assert len(solids) == 1 and solids[0].isValid()
 
@@ -209,3 +218,54 @@ def test_prism_candidates_single_solid():
     cands = list(recovery.prism_candidates(body))
     assert cands
     assert any(len(shape.Solids()) == 1 for _, shape in cands)
+
+
+def test_approximation_exit_5_preserved_by_skip_passes(tmp_path, monkeypatch, capsys):
+    out = tmp_path / "approx.step"
+    chamfered = cq.Solid.makeBox(20, 20, 20)
+    chamfered = cq.Workplane(obj=chamfered).edges("|Z").chamfer(2).val()
+    plain = cq.Solid.makeBox(20, 20, 20)
+
+    def declined(in_path, out_path, *args, **kwargs):
+        return 2
+
+    monkeypatch.setattr(main, "_run_with_fallbacks", declined)
+    monkeypatch.setattr(recovery, "approximate_mesh",
+                        lambda in_path: ([chamfered], ["recovery: simple test"]))
+
+    box_stl = tmp_path / "box.stl"
+    cq.exporters.export(chamfered, str(box_stl))
+    calls = []
+
+    def fillets(in_path, out_path, min_fam, code, **kwargs):
+        calls.append(("fillets", code))
+        return code
+
+    import chamfers
+    monkeypatch.setattr(main, "_apply_skip_fillets", fillets)
+
+    def remove(solid):
+        calls.append(("chamfers", None))
+        return plain, {"strips": 4, "corners": 0, "cones": 0}
+
+    monkeypatch.setattr(chamfers, "simplify_solid", remove)
+    code = main.run(str(box_stl), str(out), fidelity_check=False,
+                    recovery="simple", skip_fillets="low", skip_chamfers="low")
+    log = capsys.readouterr().out
+    assert code == 5, log
+    assert calls == [("fillets", 5), ("chamfers", None)]
+    assert "RESULT: APPROXIMATED exit=5" in log
+    assert log.strip().splitlines()[-1].endswith("(--skip-chamfers)")
+    assert log.strip().splitlines()[-1].startswith("RESULT: APPROXIMATED exit=5 ")
+    assert "the fidelity gate result is unavailable" in log
+    assert len(_solids(out)[0].Faces()) == 6
+
+    # Actual chamfer detection and removal, with the same exit code.
+    monkeypatch.undo()
+    cq.exporters.export(chamfered, str(out))
+    capsys.readouterr()
+    assert main._apply_skip_chamfers(str(box_stl), str(out), 5,
+                                     fidelity_check=False) == 5
+    log = capsys.readouterr().out
+    assert "main: --skip-chamfers applied" in log, log
+    assert "RESULT: APPROXIMATED exit=5" in log
