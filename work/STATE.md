@@ -49,11 +49,13 @@ set up; corpus recon done; NO feature code yet):_
   `stl_io` + in-module ear-clipping; lib3mf/networkx/shapely/earcut/
   open3d/fast-simplification verified absent). `main.py`/tracker/golden/
   runs.csv untouched.
-- **Spike written, NOT run:** `/tmp/opencode/step_spike.py` (subdivided
+- **Spike written, NOT run:** `work/step_spike.py` (subdivided
   box → 6 planar patches → sew solid → STEP round-trip) — first next
-  step. Analysis scripts (`decimate_analysis.py`,
-  `funnelcake_analysis.py`) also in /tmp — ephemeral; findings recorded
-  here + CURRENT_HANDOFF follow-up 7.
+  step. Analysis scripts (`work/decimate_analysis.py`,
+  `work/funnelcake_analysis.py`) — all three originally written to
+  /tmp/opencode (ephemeral) but committed to the feature branch at
+  `a6a7045` (`work/` convention) before any reboot could clear them;
+  findings recorded here + CURRENT_HANDOFF follow-up 7.
 - **GOTCHA:** the worktree branch's upstream is auto-set to
   **origin/main** — a bare `git push` would target main. Push
   explicitly: `git push -u origin feature/planar-decimation`.
