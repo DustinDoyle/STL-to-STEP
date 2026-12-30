@@ -5,6 +5,59 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (planar-decimation feature commissioned; worktree + branch
+set up; corpus recon done; NO feature code yet):_
+- Dustin commissioned a new feature: reduce triangle count on faceted
+  inputs (`.stl`/`.3mf`/triangulated `.step`/`.stp`) **only where
+  geometry is unaffected** (over-tessellated flat faces, 2-triangle
+  quads through thousands-of-triangles planes). Use case: "freeing flat
+  surfaces for editing while making no changes." Dustin: "prepare a
+  handoff before you get to writing any code" → **no feature code
+  written yet**; this entry + CURRENT_HANDOFF follow-up 7 are the
+  handoff.
+- **Workflow:** separate worktree `/home/dustin/cadrev-planar-decimation`,
+  branch `feature/planar-decimation` off `origin/main` (`9f9d62d`,
+  Grok's tip then — not the stale local `d3bb549`; origin has since
+  advanced to `da8da1d`, Grok's `--recovery=mix`/`best` work in the
+  entry below, so rebase onto the latest origin/main before merging).
+  Grok is editing the main
+  checkout right now → leave it alone. Grok will merge the branch later;
+  keep additive (new files only) for a conflict-free merge. STATE/HANDOFF
+  docs live on main only, not on the branch.
+- **Dustin's decisions:** output = **STEP/STP** (accept `.step`/`.stp`,
+  write `.step`); planarity = **tol 1e-6 mm default + `--strict`**
+  (exact-coplanar), deviation always measured/reported; **synthetic test
+  STLs allowed** ("create any .stl files you need"); existing-file edits
+  OK if non-bloating, but stay additive on the branch.
+- **Corpus audit (all 66 `fixtures/stl/*.stl`, tol 1e-6):** only
+  **3/66** have reducible triangles — Chair_Tray (208), Filament_Feeder
+  (112), Part_Holder (162) = **482 tris (~0.05% of corpus)**; the rest
+  are already minimally tessellated on flat faces. **Funnel_Cake
+  (Dustin's question):** biggest flat face = 439 tris but **0 interior
+  vertices** (437 boundary verts + 3 loops → min 439 = current,
+  provably minimal); all 5 files 100% faceted. → no-op/invariant tests,
+  not reduction tests.
+- **Design insight:** on a flat face, triangle count is boundary-driven,
+  not over-tessellation; a boundary-preserving decimator only removes
+  **interior** vertices → positive-reduction tests need synthetic
+  over-tessellated meshes.
+- **Plan (branch phases, each tested):** (1) `decimate.py` mesh engine
+  (planar-patch grouping + hole-aware ear-clipping + invariants) → (2)
+  STEP export (sewn shell → `BRepCheck_Analyzer`-validated solid) → (3)
+  single-face merge for flat patches → (4) CLI + `DECIMATE.md` +
+  `tests/test_decimate.py`. No new pip deps (numpy + repo `io3mf`/
+  `stl_io` + in-module ear-clipping; lib3mf/networkx/shapely/earcut/
+  open3d/fast-simplification verified absent). `main.py`/tracker/golden/
+  runs.csv untouched.
+- **Spike written, NOT run:** `/tmp/opencode/step_spike.py` (subdivided
+  box → 6 planar patches → sew solid → STEP round-trip) — first next
+  step. Analysis scripts (`decimate_analysis.py`,
+  `funnelcake_analysis.py`) also in /tmp — ephemeral; findings recorded
+  here + CURRENT_HANDOFF follow-up 7.
+- **GOTCHA:** the worktree branch's upstream is auto-set to
+  **origin/main** — a bare `git push` would target main. Push
+  explicitly: `git push -u origin feature/planar-decimation`.
+
 _2026-12-30 (--recovery=mix and --recovery=best implemented):_
 - mix and best are no longer stubs. On exit 4 with one localized failing region (same detection as simple), `recovery.fit_freeform_region` restores the axis-aligned planar opening (+/-X, +/-Y or +/-Z, from the retained solid's planar faces), interpolates a 21x21 B-spline height grid from the input mesh, splits the opening face along the patch boundary (`BRepFeat_SplitShape`) and sews the patch in place of the inner piece.
 - mix tries only that freeform candidate and keeps it only if its score is <= 0.5 x the retained score (`MIX_MAX_SCORE_RATIO`), and it is valid, manifold, same solid count, topology no worse. best keeps the lowest score among retained, simple's localized candidate and the freeform candidate. A winning fallback exits 5 with `RESULT: APPROXIMATED ... recovery=mix|best kind=localized|freeform`. On a decline (exit 2) mix and best reuse simple's prism fallback (exit 5, kind=prism).

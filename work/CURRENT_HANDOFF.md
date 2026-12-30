@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-29 night → next agent (same lineage, possibly quantized)
+# CURRENT_HANDOFF — 2026-12-30 → next agent (same lineage; planar-decimation feature branch active)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -234,6 +234,22 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > and both DECLINED tests re-verified green. GOTCHA: never swap
 > one file for the other in tests — same part name, different
 > exit behavior.
+>
+> **Follow-up 7 (2026-12-30, NEW FEATURE BRANCH `feature/planar-decimation` — planar decimation for faceted files):** Dustin commissioned a new feature: a tool that takes `.stl` / `.3mf` / triangulated `.step`/`.stp` and reduces triangle count **only where it cannot affect the geometry** (over-tessellated flat faces — from 2-triangle quads up to thousands of triangles on a single plane). Use case: "freeing flat surfaces for editing while making no changes." **Status at this handoff: design + corpus recon complete; NO feature code written yet** (Dustin: "prepare a handoff before you get to writing any code").
+>
+> **Workflow (agreed):** work happens in a **separate git worktree** `/home/dustin/cadrev-planar-decimation` on branch **`feature/planar-decimation`**, branched from `origin/main` (`9f9d62d`, Grok's tip then — origin has since advanced to `da8da1d`, Grok's `--recovery=mix`/`best` work, so rebase the branch onto the latest origin/main before merging) — NOT from the stale local `main` (`d3bb549`), and NOT in the main checkout (Grok is editing files there right now). Dustin will have **Grok merge the branch into main** later; it may fall 20+ commits behind → keep the footprint **additive** (new module + tests + new doc; no `main.py`/README edits while Grok is active) for a conflict-free merge. **Doc updates (STATE/HANDOFF) go on main only, never on the feature branch** (avoids newest-first doc conflicts). **GOTCHA:** `git worktree add -b feature/planar-decimation origin/main` auto-set the branch's upstream to **origin/main** — a bare `git push` would target main; push explicitly with `git push -u origin feature/planar-decimation` (G11).
+>
+> **Dustin's decisions (2026-12-30):** output format = **STEP/STP** (accept `.step`/`.stp` in, write `.step` by default) — the point is freeing flat surfaces for CAD editing, so output stays in the STEP family; input = faceted files. Planarity = **default tol 1e-6 mm + a `--strict` flag** (exact-coplanar only); deviation always measured + reported; tol-only (non-exact) patches stay faceted on STEP export (merging a ~1-nm-off wire into a true planar face risks sewing cracks). **Synthetic test STLs allowed** ("Feel free to create any .stl files you need"). Edits to existing files OK if they don't bloat the project or hurt runtime — but stay additive on the branch.
+>
+> **Algorithm (v1):** group adjacent triangles into planar patches (shared-edge + normal-angle + within-tol distance test) → retessellate each patch's boundary polygon (holes included) using **only its boundary vertices** (ear-clipping with hole-bridging, implemented in-module) → drop every interior vertex of the patch. Non-planar regions stay bit-identical. Safety by construction: patch boundaries never change → adjacent faces untouched → watertightness/genus/volume preserved; verified after the fact, and if any invariant breaks the tool refuses to write and keeps the original. **v2 opt-in (not v1):** collinear-boundary "straightening" (touches interfaces with neighboring faces). No new pip packages (shared venv): numpy + the repo's own `io3mf.py`/`stl_io.py` + in-module ear-clipping. Verified absent: lib3mf, networkx, shapely, mapbox_earcut, triangle, open3d, fast-simplification. Present: trimesh 5.2.6, numpy 2.5.5, scipy 1.18.1, cadquery 2.8.0 (OCP), pymeshlab 2025.7.
+>
+> **STEP export plan (phases 2–3):** per planar patch build ONE planar B-Rep face from its boundary wires (outer + hole wires, `BRepBuilderAPI_MakeFace`); non-planar triangles stay individual faces; sew (`BRepBuilderAPI_Sewing`) → `BRepBuilderAPI_MakeSolid` → `BRepCheck_Analyzer` validity gate → export STEP (cadquery `exporters.export`) → re-import + compare volume/face-count. **De-risk spike WRITTEN but NOT yet run:** `/tmp/opencode/step_spike.py` (subdivided box → merge 6 planar patches → sew solid → STEP round-trip). **Running it is the first next step.**
+>
+> **Corpus audit (2026-12-30, all 66 `fixtures/stl/*.stl`, tol 1e-6; scripts `/tmp/opencode/decimate_analysis.py` + `funnelcake_analysis.py` — EPHEMERAL, /tmp clears on reboot; findings recorded here):** only **3 of 66** fixtures have ANY reducible triangles — Chair_Tray (208), Filament_Feeder_Meshbody (112), Part_Holder (162) = **482 tris total (~0.05% of corpus)**. Everything else is already minimally tessellated on flat faces (CAD exporters merge coplanar facets). **Funnel_Cake (Dustin's question):** largest flat face = 439 tris but **0 interior vertices** — count is boundary-driven (437 boundary verts + 3 loops → min triangulation 439 = current, provably minimal); all 5 Funnel_Cake files are 100% faceted (no curved surfaces). → Excellent **no-op/invariant** test cases, useless for positive-reduction tests. **Design insight:** on a flat face, triangle count is driven by boundary complexity, not over-tessellation; a boundary-preserving decimator can only remove INTERIOR vertices (G12). Positive-reduction tests therefore need **synthetic over-tessellated meshes** (Dustin approved).
+>
+> **Phasing (each commit tested, on the branch):** (1) mesh engine `decimate.py` (planar-patch grouping + hole-aware ear-clipping + invariants) → (2) STEP export (sewn shell → solid → validated) → (3) single-face merge for flat patches → (4) CLI `decimate.py IN OUT [--planar-tol T] [--strict]` + `DECIMATE.md` + `tests/test_decimate.py`. Integration into `main.py` deferred to a tiny separate change on main after Grok's merge. Tracker/golden/runs.csv untouched by this feature.
+>
+> **Next steps:** (1) run `step_spike.py` to de-risk the STEP B-Rep path; (2) build `decimate.py` engine + in-memory unit tests; (3) generate synthetic test meshes; (4) STEP export + single-face merge; (5) CLI + docs. No open blocking questions — Dustin's two decisions (STEP out; tol+strict) are made.
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on
@@ -773,6 +789,23 @@ commit, push.
   (`golden_<name>.step`). Related: `shutil.copyfile(fallback.step,
   out_path)` copies STEP bytes regardless of the out name, which is
   why the 3 fallback-routed STLs "passed" despite the bug.
+- **G11. The feature branch `feature/planar-decimation`'s upstream is
+  `origin/main`.** `git worktree add -b feature/planar-decimation
+  origin/main` auto-set the branch's upstream, so a bare `git push`
+  (or `git push origin HEAD`) would target **main**. Always push
+  explicitly: `git push -u origin feature/planar-decimation` (which
+  also re-points the upstream at the feature branch). Added 2026-12-30
+  for the planar-decimation feature (follow-up 7).
+- **G12. Flat-face triangle count is boundary-driven, not
+  over-tessellation.** A boundary-preserving decimator (retessellating
+  a planar patch using only its boundary vertices) can only remove
+  INTERIOR vertices; a patch whose triangulation already uses only
+  boundary vertices — minimum count `nb + 2·(loops−1) − 2` — is
+  untouchable. All Funnel_Cake files and the vast majority of
+  CAD-derived fixtures are in this already-minimal state (corpus audit
+  2026-12-30: only 3 of 66 fixtures have any interior redundancy). Such
+  files are no-op/invariant test cases, not reduction tests;
+  positive-reduction tests need synthetic over-tessellated meshes.
 
 ## 7. Pointer map (source of truth)
 
