@@ -190,6 +190,44 @@ def extract_skip_chamfers(argv):
     return rest, level
 
 
+
+_RECOVERY_MODES = ("parametric", "simple", "mix", "best")
+
+
+def extract_recovery(argv):
+    """Pull --recovery[=MODE] out of argv. -> (remaining argv, mode).
+
+    Accepts --recovery=MODE and --recovery MODE.  Default is parametric.
+    A missing or unknown mode is a usage error (exit 3).
+    """
+    mode = "parametric"
+    rest = []
+    i = 0
+    while i < len(argv):
+        tok = argv[i]
+        if tok == "--":
+            rest.extend(argv[i:])
+            break
+        if tok == "--recovery" or tok.startswith("--recovery="):
+            if "=" in tok:
+                value = tok.split("=", 1)[1]
+            else:
+                if i + 1 >= len(argv) or argv[i + 1].startswith("--"):
+                    _usage("argument --recovery: expected one of "
+                           + ", ".join(_RECOVERY_MODES))
+                i += 1
+                value = argv[i]
+            value = value.strip().lower()
+            if value not in _RECOVERY_MODES:
+                _usage(f"argument --recovery: invalid mode {value!r} (choose from "
+                       + ", ".join(_RECOVERY_MODES) + ")")
+            mode = value
+            i += 1
+            continue
+        rest.append(tok)
+        i += 1
+    return rest, mode
+
 def parse_args(argv):
     argv, skip_level = extract_skip_fillets(list(argv))
     p = _Parser(prog="main.py", add_help=False,
@@ -228,6 +266,18 @@ def parse_args(argv):
                         "behave like low. Countersinks, hole-mouth cones, tapers, "
                         "cones, concave chamfers and structural angled faces are kept. "
                         "May be combined with --skip-fillets")
+    p.add_argument("--recovery", default="parametric", metavar="MODE",
+                   choices=list(_RECOVERY_MODES),
+                   help="recovery policy: parametric|simple|mix|best (default "
+                        "parametric). parametric is full analytic recovery "
+                        "(existing behavior). simple keeps features that recover "
+                        "analytically. On a fidelity failure (exit 4) with one "
+                        "localized failing region, only that region is replaced "
+                        "by a simple analytic edit, kept only if valid and "
+                        "better (exit 0), else exit 4 stays. On a decline "
+                        "(exit 2) with no output, extruded section prisms are "
+                        "the last resort. mix and best are not yet implemented and "
+                        "behave like parametric")
     p.add_argument("--units", default="", metavar="U",
                    help="unit of STL input coordinates (mm|cm|inch|ft|m|"
                         "micron; default mm). 3MF/STEP carry their own "
@@ -635,7 +685,10 @@ def _apply_skip_chamfers(in_path, out_path, code, fidelity_check=True,
 
 def run(in_path, out_path, min_fam=None, fidelity_check=True,
         in_scale=1.0, out_scale=1.0, skip_fillets=False,
-        skip_chamfers=False):
+        skip_chamfers=False, recovery="parametric"):
+    if recovery not in _RECOVERY_MODES:
+        raise ValueError(f"unknown recovery mode {recovery!r}; choose from "
+                         + ", ".join(_RECOVERY_MODES))
     diagnostics = {}
     token = _gap_diagnostics.set(diagnostics)
     try:
@@ -666,6 +719,13 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True,
         try:
             code = _run_with_fallbacks(effective_in, out_path, min_fam,
                                        fidelity_check, out_scale=out_scale)
+            if recovery != "parametric":
+                # Recovery policy runs on the parametric result, before the
+                # optional simplification passes, so they see its output.
+                import recovery as recovery_policy
+                code = recovery_policy.apply(
+                    recovery, effective_in, out_path, code,
+                    fidelity_check=fidelity_check, out_scale=out_scale)
             if skip_fillets and skip_fillets != "off" and code in (EXIT_OK, EXIT_FIDELITY):
                 code = _apply_skip_fillets(
                     effective_in, out_path, min_fam, code,
@@ -1059,11 +1119,14 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     argv, chamfer_level = extract_skip_chamfers(list(argv))
+    argv, recovery_mode = extract_recovery(list(argv))
     in_path, out_path, min_fam, in_scale, out_scale, skip_level = parse_args(argv)
     try:
         extra = {"skip_fillets": skip_level} if skip_level != "off" else {}
         if chamfer_level != "off":
             extra["skip_chamfers"] = chamfer_level
+        if recovery_mode != "parametric":
+            extra["recovery"] = recovery_mode
         if "--no-fidelity-check" in argv:
             return run(in_path, out_path, min_fam, fidelity_check=False,
                       in_scale=in_scale, out_scale=out_scale, **extra)

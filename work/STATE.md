@@ -5,6 +5,14 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (--recovery mode flag implemented):_
+- --recovery=parametric|simple|mix|best and --recovery MODE (default parametric; unknown or missing mode exits 3). Python API: main.run(..., recovery="parametric"). Parsed by extract_recovery in main.py before parse_args (return signature unchanged). Policy lives in new recovery.py, called from run after _run_with_fallbacks and before --skip-fillets / --skip-chamfers, and only when the mode is not parametric, so the default path is unchanged.
+- simple, exit 4 with retained analytic output: per-region fallback. Disagreeing fidelity surface samples (farther than the deviation limit, both directions) are clustered (link radius 8% of diagonal). If the largest cluster holds >=70% of them and its bbox diagonal is <=60% of the body diagonal, that region alone is edited: fill with its bbox, cut with its bbox, or fill the region's column through the body and cut a rectangular pocket from the bbox side it opens on (depths 25-80% of the region). Candidates must be valid manifold with the same solid count and no worse topology; the best is kept only if its score (volume error/2% + deviation/limit + 3 per topology/manifold fault) beats the retained output. Then exit 0 with a log of the region and the before/after metrics. Otherwise the retained output and exit 4 are kept (no relabeling of an unchanged failure).
+- simple, exit 2 with no output (STL/3MF, closed bodies): last resort, per body extruded section prisms along X/Y/Z at several section positions, optionally simplified profiles, plus bounding box; exit 0. Declined STEP inputs are not approximated.
+- mix/best: stub, log "not yet implemented; using parametric". Fill in recovery.apply.
+- Example: synthetic 40x30x10 box with a through hole R3 and a spherical blind pocket R6 on top. Parametric exit 4: pocket recovered as a narrow through hole, 8 faces, volume 11265.78 -> 11373.15 (0.953%), Euler 0 -> -2, deviation 3.3057 mm (limit 0.2550). Simple exit 0: region filled and rectangular pocket cut from the top, 12 faces, volume 11239.18 (0.236%), Euler 0 -> 0, deviation 3.1079 mm; the box and the real hole are unchanged. The approximation still fails the fidelity gate; exit 0 means an approximation was applied, not that fidelity passed.
+- cone_R10_H25__coarse.stl: disagreement spread over several regions, simple keeps exit 4 and the retained output. Spherical bump on a box: region found but no edit improved it, exit 4 kept. Stock.stl declined exit 2 -> simple exit 0 prism, 22 planar faces.
+- tests/test_recovery.py: 23 passed (~54 s). GUI untouched.
 _2026-12-29 (exit-4 reason reporting, Layer 3 Phase 1):_
 - Report-only: optional `fidelity.check(..., collector=None)` records
   `reasons` (`count`, `deviation`, `empty`, `manifold`, `topology`, `volume`)

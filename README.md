@@ -79,6 +79,18 @@ Requires Python 3.12 and: `cadquery==2.8.0`, `OCP==7.9.3.1`, `trimesh`,
 # kept if the simplified solid is invalid or its topology changes.
 .venv/bin/python main.py --skip-chamfers <input> <output.step>
 
+# recovery policy: --recovery=parametric|simple|mix|best (default parametric).
+# parametric: full analytic recovery (existing behavior).
+# simple: runs the full analytic recovery first. If that run fails fidelity
+# (exit 4) and the disagreement is one localized region, only that region of
+# the retained analytic solid is replaced by a simple analytic edit (fill or
+# cut its bounding box, or fill it and cut a rectangular pocket); the other
+# recovered features stay. Kept only if valid and better; otherwise the
+# retained output and exit 4 stay. If the run declines (exit 2) with no
+# output, each body becomes an extruded section prism (last resort).
+# mix and best are not yet implemented and behave like parametric.
+.venv/bin/python main.py --recovery=simple <input> <output.step>
+
 # regenerate the fixture ground truth
 .venv/bin/python make_fixtures.py
 ```
