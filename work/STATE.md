@@ -5,6 +5,63 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (late night II; planar-decimation PHASE 2 COMPLETE — STEP
+export committed as `d334062` on feature/planar-decimation and pushed;
+corpus probes found ONE DECISION NEEDED: degenerate-tri pipeline gap):_
+- **Phase 2 of planar-decimation done:** `step_export.py` (323 lines) +
+  `tests/test_step_export.py` (10 tests) committed as `d334062` on
+  `feature/planar-decimation` (on top of phase 1 `15ed0ab`) and pushed.
+  Pipeline: reuse the engine's real loop-walking → one planar face per
+  patch >= MIN_PATCH_FACES (outer-CCW / hole-CW wires,
+  `BRepBuilderAPI_MakeFace`) + per-tri faces otherwise → sew →
+  single-SHELL + `NbFreeEdges == 0` + `BRepCheck_Analyzer` + positive-
+  volume gates → cadquery STEP export → `verify_step()` re-import hard
+  gate (1 solid + rel volume <= 1e-6). Per-patch `_patch_face` failure
+  falls back to per-tri faces (counted in stats). **Full worktree pytest
+  at `d334062`: 345 passed / 10 skipped, exit 0** (23:59) — the commit
+  gate. Real-fixture STEP validation (`check_real_fixture_step.py`):
+  Chair Tray 19.0s → valid solid, 4184 patch + 12794 tri faces, 0
+  fallbacks, round-trip Δ 1.4e-13; Part_Holder 46.4s → valid solid, 4548
+  + 39574 faces, 0 fallbacks, round-trip Δ 4.3e-15.
+- **DECISION NEEDED — degenerate-tri pipeline gap (do NOT fix
+  unilaterally):** Filament_Feeder cannot be exported end-to-end. It has
+  83 zero-area **collinear slivers** (mid-vertex ON a segment; volume
+  contribution −7.3e-11) that are (a) topologically load-bearing —
+  dropping them opens 133 boundary edges, mesh stops being watertight —
+  and (b) impossible as B-Rep faces. The engine PRESERVES them verbatim
+  (phase-1 documented stance: "the user's data"; gate refuses only NEW
+  degeneracies — verified: decimate in=83 out=83), while step_export
+  REFUSES them → `decimate → step_export` fails on Filament_Feeder
+  ("83 degenerate triangle(s) cannot be exported"). Options (full
+  analysis: `FINDINGS_degenerate_20261230.md` on the feature branch,
+  uncommitted): **(A)** collapse slivers in the engine preprocessing
+  (reverses the phase-1 stance), **(B)** collapse in step_export
+  preprocessing, **(C)** accept the limitation (document
+  degeneracy-free-input requirement). Sliver collapse = merge the two
+  tris across the sliver's short edges, drop sliver + T-vertex;
+  locally verified watertight-preserving. Dustin to pick.
+- **Coplanarity probe (shapes phase 3):** tol-only patches are COMMON in
+  the real corpus — Chair Tray 171/362, Filament_Feeder 88/367,
+  Part_Holder 652/1413 mergeable patches have nonzero deviation;
+  Part_Holder has 29 patches > 1×tol (max 1.999e-6 mm, bounded by the
+  engine's 2×tol global planarity gate at decimate.py:216 — chained
+  drift, by design). KEY EMPIRICAL RESULT: the current step_export
+  absorbs ALL of them gracefully (0 fallbacks on Part_Holder incl. the
+  29 drift patches; OCCT tolerates ~2e-6 mm non-planarity; no sewing
+  cracks) → Dustin's "tol-only stays faceted" concern did NOT
+  materialize; phase-3 exact-coplanarity filter is a policy refinement,
+  not a correctness necessity. Caveat: Part_Holder solid-vs-mesh volume
+  differs ~3e-9 rel (planarized tol-only faces shift the boundary),
+  still 3 orders below the 1e-6 gate.
+- Probes + findings persisted in the feature worktree's
+  `work/preserve_20261230/` (uncommitted dev artifacts):
+  `check_coplanarity.py`, `check_real_fixture_step.py`,
+  `check_degenerate.py`, `check_degen_neighborhood.py`,
+  `FINDINGS_coplanarity_20261230.md`, `FINDINGS_degenerate_20261230.md`.
+- **Next:** Dustin's degenerate call (A/B/C) → phase 3 single-face merge
+  for flat patches (exact-coplanarity gate per the probe findings) →
+  phase 4 CLI + `DECIMATE.md`. Docs stay on main only.
+
 _2026-12-30 (late night; planar-decimation PHASE 1 COMPLETE — engine +
 19 tests committed as `15ed0ab` on feature/planar-decimation and pushed;
 phase 2 STEP export drafted + sandbox-validated; GUI log-behavior option

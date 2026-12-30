@@ -67,6 +67,36 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
 ## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan + GUI Layer-3 parser + --recovery drop-down + GUI exit-5 APPROXIMATED, rebased on Dustin's `bc66785` → `ae40eb2` → `4e52ca6` → `aa88284` — re-verify, don't trust)
 
+> **Latest (2026-12-30, late-night session II — planar-decimation PHASE 2
+> COMPLETE as `d334062`; ONE DECISION NEEDED on degenerate tris):**
+> `step_export.py` (323 lines) + `tests/test_step_export.py` (10 tests)
+> committed as `d334062` on `feature/planar-decimation` (on top of phase
+> 1 `15ed0ab`) and pushed. Pipeline: engine's real loop-walking → one
+> planar face per patch >= MIN_PATCH_FACES (outer-CCW/hole-CW wires) +
+> per-tri faces otherwise → sew → single-SHELL + `NbFreeEdges == 0` +
+> `BRepCheck_Analyzer` + positive-volume gates → STEP export →
+> `verify_step()` re-import hard gate (1 solid + rel vol <= 1e-6);
+> per-patch face failure falls back to per-tri (counted in stats). Full
+> worktree pytest **345 passed / 10 skipped, exit 0** (23:59) = the
+> commit gate. Real fixtures: Chair Tray → valid solid (round-trip Δ
+> 1.4e-13, 0 fallbacks, 19 s), Part_Holder → valid solid (Δ 4.3e-15, 0
+> fallbacks, 46 s) — **tol-only/drift patches absorbed gracefully**
+> (probe: 29 Part_Holder patches > 1×tol, max 1.999e-6 mm, bounded by
+> the engine's 2×tol global gate; OCCT tolerates it, no sewing cracks →
+> phase-3 exact-coplanarity filter is policy, not correctness).
+> **⚠ DECISION NEEDED — degenerate-tri pipeline gap:** Filament_Feeder
+> CANNOT be exported end-to-end: its 83 zero-area collinear slivers are
+> (a) load-bearing (dropping opens 133 boundary edges → not watertight)
+> and (b) impossible as faces; the engine PRESERVES them verbatim
+> (phase-1 "user's data" stance; verified in=83 out=83) while
+> step_export REFUSES them. Options: **(A)** collapse in engine
+> preprocessing (reverses phase-1 stance), **(B)** collapse in
+> step_export preprocessing, **(C)** accept + document. Full analysis +
+> probes: `work/preserve_20261230/FINDINGS_degenerate_20261230.md` +
+> `FINDINGS_coplanarity_20261230.md` (feature worktree, uncommitted).
+> **Do not fix unilaterally.** Next: Dustin's A/B/C call → phase 3
+> single-face merge → phase 4 CLI + `DECIMATE.md`.
+>
 > **Latest (2026-12-30, late-night session — planar-decimation PHASE 1
 > COMPLETE):** `decimate.py` (640-line mesh engine) +
 > `tests/test_decimate.py` (19 tests) committed as `15ed0ab` on
@@ -292,6 +322,8 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > **Next steps:** (1) run `step_spike.py` to de-risk the STEP B-Rep path; (2) build `decimate.py` engine + in-memory unit tests; (3) generate synthetic test meshes; (4) STEP export + single-face merge; (5) CLI + docs. No open blocking questions — Dustin's two decisions (STEP out; tol+strict) are made.
 >
 > **Follow-up 8 (2026-12-30, late night — planar-decimation PHASE 1 SHIPPED as `15ed0ab`; GUI log option shipped on main `2b87cd0`):** Follow-up 7's next steps (1)–(3) are DONE. (1) `step_spike.py` RAN GREEN (`79d72a0`: subdivided box → 6 planar patches → sew → validated solid → STEP round-trip; fixed a toy-mesh + boundary_loops bug en route — the spike's angle-sort loop walker is a TOY; phase 2 must reuse `decimate.py`'s real loop-walking). (2) `decimate.py` engine + (3) synthetic test meshes DONE: `tests/test_decimate.py` 19 tests green, committed `15ed0ab` on `feature/planar-decimation`, pushed (G11; `--force-with-lease` over old-base `a6a7045` — the remote branch predated the rebase). Gates: per-patch boundary-edge-set, new-degeneracy-only refusal, watertight-input volume backstop (`DEFAULT_VOL_TOL = 1e-4`). Real-fixture verification: Chair_Tray −208 / Filament_Feeder −112 / Part_Holder −148 tris, all exact vs potential, watertight in/out. Full worktree pytest at `15ed0ab`: 335 passed / 10 skipped, exit 0. Dustin's GUI log-behavior fallback task DONE on main (`2b87cd0`, pushed): per-run / daily / append(5 MB, roll) modes persisted as `log_mode`, testable via `batch_report_path()` (AST convention), headless smoke green. Remaining: step (4) — integrate phase 2 (STEP export; drafted + sandbox-validated 15/15 + 10/10, see the Latest block + `work/preserve_20261230/` on the feature branch) then phase 3 single-face merge; step (5) CLI + `DECIMATE.md`. Integration into `main.py` deferred to a tiny separate change on main after Grok's merge (unchanged plan).
+>
+> **Follow-up 9 (2026-12-30, late night II — planar-decimation PHASE 2 SHIPPED as `d334062`; degenerate-tri DECISION NEEDED):** Follow-up 8's remaining step (4) is DONE: phase 2 STEP export committed as `d334062` on `feature/planar-decimation` (pushed; `step_export.py` 323 lines + 10 tests; full worktree pytest 345/10 exit 0 = gate). Real-fixture validation: Chair Tray + Part_Holder export VALID solids with 0 fallbacks and exact round-trips (Δ 1.4e-13 / 4.3e-15) — tol-only/drift patches (up to 2e-6 mm, the engine's 2×tol global-gate bound) are absorbed gracefully, so phase 3's exact-coplanarity filter is a policy refinement, not a correctness fix. **NEW OPEN DECISION (blocks full-corpus export, NOT phase 3):** Filament_Feeder cannot export end-to-end — 83 zero-area collinear slivers are topologically load-bearing (drop → 133 boundary edges) yet impossible as faces; engine preserves them verbatim (phase-1 stance, verified in=83 out=83), step_export refuses them. Options A (engine preprocessing collapse) / B (export preprocessing collapse) / C (accept + document) — analysis in `FINDINGS_degenerate_20261230.md` (feature worktree `work/preserve_20261230/`, uncommitted). Dustin to pick before or alongside phase 3. Then: phase 3 single-face merge → phase 4 CLI + `DECIMATE.md`.
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on
