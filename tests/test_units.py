@@ -108,6 +108,41 @@ def test_gui_unit_choices_cover_known_units():
         assert u in choices
 
 
+def test_gui_batch_report_path_modes():
+    # Log-behavior shapes for the batch csv report (Options menu):
+    # per-run / daily / append, with an unknown mode falling back to
+    # the per-run shape.
+    import ast
+    from pathlib import Path
+    with open(os.path.join(ROOT, "stl_to_step_gui.py"), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    func = None
+    modes = None
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "batch_report_path":
+            func = node
+        elif isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "LOG_MODES"
+                for t in node.targets):
+            modes = ast.literal_eval(node.value)
+    assert func is not None, "batch_report_path not found in stl_to_step_gui.py"
+    assert modes == ("per-run", "daily", "append")
+    namespace = {"Path": Path}
+    exec(compile(ast.Module(body=[func], type_ignores=[]),
+                 "stl_to_step_gui.py", "exec"), namespace)
+    batch_report_path = namespace["batch_report_path"]
+    dest = Path("/tmp/out")
+    stamp = "20261230_101112"
+    assert batch_report_path(dest, stamp, "per-run") == \
+        dest / "conversion_report_20261230_101112.csv"
+    assert batch_report_path(dest, stamp, "daily") == \
+        dest / "conversion_report_20261230.csv"
+    assert batch_report_path(dest, stamp, "append") == \
+        dest / "conversion_report.csv"
+    assert batch_report_path(dest, stamp, "bogus") == \
+        dest / f"conversion_report_{stamp}.csv"
+
+
 # ---------------------------------------------------------------- CLI E2E
 
 def test_default_is_mm(cube, tmp_path):

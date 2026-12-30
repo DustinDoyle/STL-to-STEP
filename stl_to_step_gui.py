@@ -69,6 +69,21 @@ CHAMFER_LEVEL_FLAGS = {"Low": "low", "Medium": "med", "High": "high"}
 # Persisted via gui_settings.json key "recovery_mode".
 RECOVERY_MODES = ("parametric", "simple", "mix", "best")
 
+# Batch log behavior (Options menu): the shape of the conversion csv
+# report written to the destination folder when "Write batch log
+# files" is on.
+#   "per-run"  one conversion_report_<YYYYMMDD_HHMMSS>.csv per batch
+#              (the default; the historical behavior).
+#   "daily"    append to conversion_report_<YYYYMMDD>.csv -- one
+#              file per calendar day.
+#   "append"   one continuous conversion_report.csv that grows
+#              forever; once it reaches LOG_MAX_BYTES it rolls aside
+#              to conversion_report.1.csv (replacing the previous
+#              roll) and a fresh capped log starts.
+# Persisted via gui_settings.json key "log_mode".
+LOG_MODES = ("per-run", "daily", "append")
+LOG_MAX_BYTES = 5 * 1024 * 1024
+
 HELP_TEXT = """\
 CADREV STL-to-STEP BATCH HARNESS — QUICK REFERENCE
 
@@ -161,8 +176,12 @@ BATCH REPORTS & COLLISION POLICY
   "If file exists" picks the collision policy (Ask / Auto-increment /
   Overwrite / Skip); both it and the unit choices are remembered
   between sessions (gui_settings.json).  Options menu: "Write batch
-  log files" toggles the per-batch csv report in the
-  destination folder (the on-screen table is unaffected).  For a
+  log files" toggles the csv report in the destination folder (the
+  on-screen table is unaffected).  "Log behavior" picks the report's
+  shape: Per run (one timestamped conversion_report file per batch,
+  the default), Per day (append to conversion_report_YYYYMMDD.csv) or
+  Continuous (one conversion_report.csv that appends forever, rolling
+  to conversion_report.1.csv once it reaches 5 MB).  For a
   fidelity-gate failure (exit 4) the csv's fidelity_summary column
   carries a one-line digest (volume error, deviation vs. limit,
   topology, body-count mismatch, volume deficit) and fidelity_lines
@@ -184,6 +203,19 @@ def unique_output_path(dest_dir: Path, stem: str, suffix: str = ".step") -> Path
         candidate = dest_dir / f"{stem}_{counter:03d}{suffix}"
         counter += 1
     return candidate
+
+
+def batch_report_path(dest_dir: Path, stamp: str, mode: str) -> Path:
+    """Destination csv path for the batch report under log-behavior `mode`
+    (one of LOG_MODES; unknown modes fall back to "per-run").  `stamp` is
+    the batch timestamp YYYYMMDD_HHMMSS."""
+    if mode == "daily":
+        base = dest_dir / f"conversion_report_{stamp[:8]}"
+    elif mode == "append":
+        base = dest_dir / "conversion_report"
+    else:
+        base = dest_dir / f"conversion_report_{stamp}"
+    return base.with_suffix(".csv")
 
 
 # Plain-English explanations of the conversion tools' exit codes, shown in
@@ -886,13 +918,27 @@ class STLToSTEPGui:
 
         # --- Options menu (Dustin 2026-12-28: "add an options drop-down
         # field, we can add things to it later") ---
+        settings = self._load_settings()
         self.write_reports_var = tk.BooleanVar(
-            value=bool(self._load_settings().get("write_reports", True)))
+            value=bool(settings.get("write_reports", True)))
+        # Log behavior: the shape of the batch csv report (see LOG_MODES).
+        saved_log_mode = settings.get("log_mode", "per-run")
+        if saved_log_mode not in LOG_MODES:
+            saved_log_mode = "per-run"
+        self.log_mode_var = tk.StringVar(value=saved_log_mode)
         menubar = tk.Menu(self.root)
         options_menu = tk.Menu(menubar, tearoff=0)
         options_menu.add_checkbutton(
             label="Write batch log files",
             variable=self.write_reports_var)
+        options_menu.add_separator()
+        options_menu.add_command(label="Log behavior (when enabled):",
+                                 state="disabled")
+        for mode, label in (("per-run", "Per run (new file each batch)"),
+                            ("daily", "Per day (append)"),
+                            ("append", "Continuous (append, size-capped)")):
+            options_menu.add_radiobutton(
+                label=label, value=mode, variable=self.log_mode_var)
         menubar.add_cascade(label="Options", menu=options_menu)
         # Help as its own top-level menubar entry, right of Options
         # (Dustin 2026-12-28: "move help out of the options dropdown and
@@ -1013,6 +1059,7 @@ class STLToSTEPGui:
             settings["in_units"] = self.units_var.get()
             settings["out_units"] = self.out_units_var.get()
             settings["write_reports"] = bool(self.write_reports_var.get())
+            settings["log_mode"] = self.log_mode_var.get()
             # Fillet/chamfer simplification (Dustin 2026-12-28).
             settings["fillet_simplify"] = bool(self.fillet_simplify_var.get())
             settings["fillet_level"] = self.fillet_level_var.get()
@@ -1685,8 +1732,30 @@ class STLToSTEPGui:
     def _write_reports(self, dest: Path, stamp: str, results: list[dict]) -> list[Path]:
         if not self.write_reports_var.get():
             return []  # Options > Write batch log files is off
-        base = dest / f"conversion_report_{stamp}"
-        csv_path = base.with_suffix(".csv")
+        mode = self.log_mode_var.get()
+        if mode not in LOG_MODES:
+            mode = "per-run"
+        csv_path = batch_report_path(dest, stamp, mode)
+
+        # Append semantics per log behavior: "per-run" names carry the
+        # batch timestamp, so an existing file is always replaced with a
+        # fresh header; "daily"/"append" reuse the day's / the single
+        # continuous file (header only when the file is created).  The
+        # continuous log is size-capped: at LOG_MAX_BYTES it rolls aside
+        # to conversion_report.1.csv (replacing the previous roll) and a
+        # fresh capped log starts; if the roll fails, the log keeps
+        # appending (completeness beats the cap).
+        append = False
+        if csv_path.exists() and mode in ("daily", "append"):
+            if (mode == "append"
+                    and csv_path.stat().st_size >= LOG_MAX_BYTES):
+                roll = csv_path.with_name(csv_path.stem + ".1.csv")
+                try:
+                    os.replace(csv_path, roll)
+                except OSError:
+                    append = True
+            else:
+                append = True
 
         # Single CSV report per batch (Dustin 2026-12-29: csv-only — nothing
         # in the repo reads these files, so the .md table (redundant with the
@@ -1699,10 +1768,11 @@ class STLToSTEPGui:
             "input_bytes", "output_bytes", "exit_code", "stderr_snippet",
             "fidelity_summary", "fidelity_lines",
         ]
-        with csv_path.open("w", newline="", encoding="utf-8") as f:
+        with csv_path.open("a" if append else "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=fields,
                                     extrasaction="ignore")
-            writer.writeheader()
+            if not append:
+                writer.writeheader()
             writer.writerows(results)
 
         return [csv_path]
