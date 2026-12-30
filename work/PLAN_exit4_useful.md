@@ -117,20 +117,122 @@ def fidelity_summary(stdout_text: str) -> str | None:
   PASS numbers are useful QA data) but only DISPLAY it for failures.
 - Reports remain opt-in (`write_reports` setting) — unchanged behavior.
 
-### Layer 3 (OPTIONAL — needs Dustin's sign-off: main.py/fidelity.py are his)
+### Layer 3 — machine-readable exit-4 reasons (PRECISE PLAN, awaiting Dustin's sign-off)
 
-Pipeline-side machine-readable summary so the GUI (and CLI users) don't parse
-prose:
-- `main.run` passes `metrics=[]` to the main-path `fidelity.check` and appends
-  `reason=volume,topology,deviation` tokens (or one `CADREV_FIDELITY: {json}`
-  line) to the `RESULT: FIDELITY_FAILED` line.
-- Pros: robust, benefits CLI too, future-proofs format changes.
-- Cons: touches his files; anything asserting on RESULT-line format must be
-  updated (`run_local_tests.py RESULT_RE`, skip-fillets/chamfers tests). Zero
-  geometry risk (stdout-only) but golden/tier test churn.
-- **Recommendation: skip for now.** Layers 1+2 deliver ~90% of the value with
-  zero pipeline risk. Revisit if Dustin wants CLI parity or the stdout format
-  becomes unstable.
+Touches `fidelity.py` + `main.py` (Dustin's files) → plan-first, not
+implemented. Goal: the GUI (and CLI users) get exit-4 *reasons* from a
+stable machine-readable token instead of parsing prose.
+
+#### Design history (why a `metrics` param existed and vanished)
+
+`94bbf22` added `fidelity.check(input_path, solids, metrics=None)` (per-body
+dicts: deviation / volume_error / topology) so its assemble path could
+**prefer a smooth solid with worse volume error**. Dustin's revert `2e19aef`
+removed that param as part of unwinding 94bbf22's *candidate-preference*
+behavior (the Shoulder_Pad fix moved to `sculpted_plate.py`). The proposal
+below is orthogonal: **report-only, no candidate logic, no behavior change**.
+
+#### Token set (derived from the same conditions that build `issues`)
+
+`fidelity.check` builds `issues` from exactly four per-body conditions plus
+two early exits — each maps 1:1 to a token:
+
+| condition (fidelity.py, check())            | token      |
+|---------------------------------------------|------------|
+| volume error > MAX_VOLUME_ERROR (2%)        | `volume`   |
+| Euler/closed-flag mismatch                  | `topology` |
+| output surface not closed/manifold          | `manifold` |
+| surface deviation > limit                   | `deviation`|
+| body-count mismatch (early)                 | `count`    |
+| no bodies to compare (early)                | `empty`    |
+
+#### Change 1 — `fidelity.py` (~12 lines, additive)
+
+```python
+def check(input_path, solids, collector=None):
+```
+- `collector` is a **dict the caller owns**; each `check()` call **replaces**
+  its contents (never appends), so a caller can pass the same dict through a
+  sequence of candidate checks and read the verdict of the *last* check:
+  - `collector["reasons"]`: sorted list of tokens (empty list = PASS).
+  - `collector["worst"]`: dict of the worst failing body's numbers
+    (`volume_error`, `deviation`, `limit`, `euler_in`, `euler_out`) — powers
+    richer notes later; unused in Phase 1.
+- Default `None` → **zero behavior change**; all 10 existing call sites
+  (main.py ×8, cavities.py ×2, planar_polyhedra.py, sculpted_plate.py,
+  spheroid.py) keep working untouched.
+- Stdout is **byte-identical** (body lines, WARNINGs, PASS/FAIL all
+  unchanged). Reasons are collected in-memory only, from the same boolean
+  conditions that append to `issues` — never parsed from strings.
+
+#### Change 2 — `main.py` main path (~8 lines, Phase 1 = main path only)
+
+- Before the fidelity block (~:862): `metrics = {}`; pass it to the main
+  `fidelity.check(work, solids)` and to the candidate checks at :880/:917/
+  :962/:988 (same dict — last check wins, matching the final `solids` the
+  RESULT line reports, including the retained-superior-fallback case).
+- At the main-path `RESULT: FIDELITY_FAILED` (~:1028), append:
+  ` reason=` + `,`.join(metrics["reasons"]) → e.g.
+  `RESULT: FIDELITY_FAILED exit=4 in=... out=... solids=1 volume=... (output retained for inspection) reason=volume,deviation`
+- Token goes at **end of line**, after the existing parenthetical.
+- **Deferred (Phase 2, optional):** the other three FIDELITY_FAILED emitters
+  — :492 (`--skip-fillets`), :630 (`--skip-chamfers`), :740 (spheroid; the
+  check lives inside `spheroid.recover`, so it needs a spheroid.py change
+  too). They keep the prose today; the GUI fallback below covers them.
+
+#### Change 3 — `stl_to_step_gui.py` (~20 lines)
+
+- New `_FIDELITY_REASON_RE = re.compile(r"RESULT: FIDELITY_FAILED .*? reason=([a-z,]+)")`.
+- `fidelity_summary()`: if the token is present, the note's reason list
+  comes from it (`volume, deviation`); otherwise the current prose parse
+  (unchanged fallback → skip-fillets/chamfers/spheroid exits and any future
+  format drift still render).
+
+#### Compatibility audit (verified 2026-12-29)
+
+- `run_local_tests.py` `RESULT_RE` = `^RESULT: (?:OK|FIDELITY_FAILED) exit=(\d+) .*?solids=(\d+) volume=(NUM)` —
+  **no end anchor** → appending `reason=...` is safe; CSV schema unchanged
+  (Phase 2 option: a `reason` column = schema change, deferred).
+- `work/gen_golden.py` keys on returncode + geometry hashes, never parses
+  RESULT lines → **no golden-ledger churn**.
+- Only stdout-format assertion in tests: `tests/test_cavities.py:82`
+  (`deviation max=` from the fidelity *body* line) → body lines unchanged.
+- `tests/test_skip_fillets.py` / `test_units.py` use substring/`volume=`
+  regexes → unaffected.
+- `fidelity.check` return type unchanged (bool).
+
+#### Tests + verification loop (when implemented)
+
+1. New unit tests: synthetic solids → `collector["reasons"]` matches the
+   failing conditions (volume/deviation/topology/count cases);
+   `collector=None` behavior unchanged; last-check-wins across sequential
+   calls.
+2. GUI parser checks in `work/gui_smoke.py`: token preferred, prose
+   fallback, garbage → None (extend the existing 109-check suite).
+3. Integration: run `main.py` on a fast known exit-4 input
+   (`fixtures/synthetic_revolved/torus_fillet_spherical_dome_rotated.step`,
+   3.8 s) → assert the RESULT line carries `reason=`.
+4. Regression: `py_compile` on the three files; `tests/test_cavities.py`,
+   `test_units.py`, `test_skip_fillets.py`; full pytest once; golden-pin
+   2/2 (proves no ledger impact); one targeted tier run (CSV unchanged).
+
+#### Risks
+
+- **Low.** Stdout body lines untouched; only one line grows a trailing
+  token. Worst case (a missed parser) degrades to the existing prose
+  fallback, never to a wrong verdict. Geometry untouched → no fidelity/
+  golden/tier behavior change. The only "churn" is the RESULT-line format
+  itself, which every consumer has been audited above.
+
+#### Effort
+
+~40 lines of product code (fidelity ~12, main ~8, GUI ~20) + ~80 lines of
+tests. One short session including the full verification loop.
+
+**Recommendation:** worth doing now that Layers 1+2 are in and stable — it
+retires prose parsing as the *primary* path while keeping it as fallback.
+Phase 1 (main path) is the high-value 80%; Phase 2 only if CLI parity for
+skip-fillets/chamfers/spheroid exits is wanted. **Awaiting Dustin's go.**
 
 ## 4. Edge cases
 

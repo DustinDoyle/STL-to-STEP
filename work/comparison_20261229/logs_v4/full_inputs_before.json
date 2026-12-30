@@ -1,0 +1,1454 @@
+{
+ "commit": "2d7dd49",
+ "fixtures": {
+  "fixtures/3mf/4_Squares_Medium_Difficulty.3mf": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 101242.678445,
+    "faces": 50,
+    "manifold": true,
+    "solids": 4,
+    "types": {
+     "BSPLINE": 4,
+     "CONE": 1,
+     "CYLINDER": 18,
+     "PLANE": 23,
+     "SPHERE": 4
+    },
+    "volume": 708446.707785
+   },
+   "geometry_hash": "f5c6bbb75612d08acea27f187ab897949af0d89cbd0b0bc9e1723b0abdf061df",
+   "secs": 106.8,
+   "sha256": "f118e378a75b546907a93bd2c0c7367afeefbac36826517129f79c2b2e810186"
+  },
+  "fixtures/3mf/Funnel_Cake_Medium_Difficulty.3mf": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 37405.666972,
+    "faces": 22,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 2,
+     "CYLINDER": 13,
+     "PLANE": 5,
+     "TORUS": 2
+    },
+    "volume": 364744.604649
+   },
+   "geometry_hash": "4d6f50286dfe7ed90874c538ecb90bc4a3ff4455bead132dbe997c8462ed4e81",
+   "secs": 27.6,
+   "sha256": "c14d736c92359b124bc45364cfffc8c79d5a2ad53dff4780b36d819acab8bb11"
+  },
+  "fixtures/chamfered_box.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.7,
+   "sha256": null
+  },
+  "fixtures/cone_R10_H25.step": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 1160.058975,
+    "faces": 2,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "PLANE": 1
+    },
+    "volume": 2617.993878
+   },
+   "geometry_hash": "46af98a04c1778528e0236c964d73a65b10439fcbeb6d333c108646b17c671ee",
+   "secs": 3.5,
+   "sha256": "10b936d262b2968f8cb2b180e8abc00336542bdc44f177b73bd3a3e3d9ea8ae0"
+  },
+  "fixtures/cube_20.step": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 2400.0,
+    "faces": 6,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "PLANE": 6
+    },
+    "volume": 8000.0
+   },
+   "geometry_hash": "b7ebe5f039492c88c1cc704cf37e09a04c02ae1e7d50c28e8d6c627f858aca7b",
+   "secs": 4.5,
+   "sha256": "28f92ad6495b63e625a0fa6992a2a6d124b8135ffe5e5ce242e13abebda4230a"
+  },
+  "fixtures/cyl_R10_H30.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 3.2,
+   "sha256": null
+  },
+  "fixtures/filleted_box4.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 8800.0,
+    "faces": 6,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "PLANE": 6
+    },
+    "volume": 48000.0
+   },
+   "geometry_hash": "f628fc8368cb8a102f15caba89c77480cb86320fdaf3c1f3b61b18040e295fef",
+   "secs": 4.5,
+   "sha256": "2c1cd2166d7153649ab399159a1b54132c04660180dd127f7aab5f30c2fa4b34"
+  },
+  "fixtures/filleted_box_all.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 2513.274123,
+    "faces": 8,
+    "manifold": true,
+    "solids": 8,
+    "types": {
+     "SPHERE": 8
+    },
+    "volume": 4188.790205
+   },
+   "geometry_hash": "0789149b17e8f9c01b5867fa00f2edb5780b2db24547c3971a78ef58c5a4e2d8",
+   "secs": 6.0,
+   "sha256": "62cee892013cf31729b66e0b4375de1b72e84e1025a785774a5773f024c8aa9a"
+  },
+  "fixtures/filleted_cyl.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 829.04677,
+    "faces": 1,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "TORUS": 1
+    },
+    "volume": 1243.570155
+   },
+   "geometry_hash": "89b4780cd3da8ae4273523ab30feb3f2af9d7559084ccd8197d71d9888747051",
+   "secs": 3.5,
+   "sha256": "ab345fefe1895c5664170d2097c7da8ad65af8568465f1d92348751fb4791fa4"
+  },
+  "fixtures/pill_R5_L20.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 628.318531,
+    "faces": 2,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "SPHERE": 2
+    },
+    "volume": 1047.197551
+   },
+   "geometry_hash": "4808163afdf84eb960a755e89a360bf1de91f55f06b97add1d95e8e7f6a957a3",
+   "secs": 4.5,
+   "sha256": "18b87074f453f33188f2e67cd71363f8752c4026f9e73f2502ca1f5c15e51583"
+  },
+  "fixtures/plate_holes.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.7,
+   "sha256": null
+  },
+  "fixtures/prism96_R5_H40.step": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 1413.716694,
+    "faces": 3,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 1,
+     "PLANE": 2
+    },
+    "volume": 3141.592654
+   },
+   "geometry_hash": "d230c9a0c3ab2a895479b927dae1143f568879d11d697657d5156440e2dab19e",
+   "secs": 3.9,
+   "sha256": "31c9a14e9baba5bd7d4e5ed50bc355de9c78356791b720ff00b58caece211f75"
+  },
+  "fixtures/rotated_cyl.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.5,
+   "sha256": null
+  },
+  "fixtures/stl/5-10_arc_with_flats_extruded_fine_detail.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 1117.531918,
+    "faces": 38,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 1,
+     "PLANE": 37
+    },
+    "volume": 2463.214812
+   },
+   "geometry_hash": "a77cd3c4820453d6e5ee0177f4be63c59fb57cb667aff973840e28f39fc55f3f",
+   "secs": 8.0,
+   "sha256": "ae3a650e79263a17c05f9a0daf1877e90d6acd6ca3680f3f5019740ff8c08765"
+  },
+  "fixtures/stl/5-10_arc_with_flats_extruded_low_detail.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 1117.588437,
+    "faces": 6,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 4
+    },
+    "volume": 2463.49539
+   },
+   "geometry_hash": "f22d2a78a6cc8c88e9f009e8a1c93d75744950bf9c5ca715563cd9e1d6de1dc4",
+   "secs": 5.5,
+   "sha256": "5739076c8d1ac33fd6d380796e5e3e81e058f9b7333cd75e5c66ab735e6bf114"
+  },
+  "fixtures/stl/5-10_arc_with_flats_extruded_medium_detail.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 1117.588449,
+    "faces": 6,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 4
+    },
+    "volume": 2463.495443
+   },
+   "geometry_hash": "b2dc203db8224ad45aa54b25ee39f7615d36e6fbf81b1d2cfd92727ed8b3847f",
+   "secs": 6.2,
+   "sha256": "086de51dd32a299e2497c34f0f12f985ef111c957c1f77fe07e37b599067a40a"
+  },
+  "fixtures/stl/Funnel_Cake_Hard_Difficulty.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 39190.036967,
+    "faces": 36,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 6,
+     "CYLINDER": 17,
+     "PLANE": 7,
+     "TORUS": 6
+    },
+    "volume": 360211.172317
+   },
+   "geometry_hash": "f3f034b5625993297bed3ddf6b9435a8a65d552aadd7f3c9a3a5a9fdcbbdbf15",
+   "secs": 67.8,
+   "sha256": "186f884a87b72368586ae3f07bc689853946fa9f8609aac29b23180aff51a667"
+  },
+  "fixtures/stl/Funnel_Cake_Medium_Difficulty.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 37460.905105,
+    "faces": 22,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 2,
+     "CYLINDER": 13,
+     "PLANE": 5,
+     "TORUS": 2
+    },
+    "volume": 364405.312013
+   },
+   "geometry_hash": "4510021eb182d60f5b0b26dc3fc02b73d667763369dad9d0332c44b27190b46f",
+   "secs": 32.1,
+   "sha256": "bce4c7ba0f96aae871b9def5f44dd8f143ea8cbc46743cce04750758abd51c10"
+  },
+  "fixtures/stl/Shoulder_Pad.stl": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 7111.438332,
+    "faces": 68,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 35,
+     "PLANE": 25,
+     "TORUS": 8
+    },
+    "volume": 27352.461372
+   },
+   "geometry_hash": "d4541f7f3cacb742e3530a9b06042895f8a0e528ecd99fe1a0356867d32efb97",
+   "secs": 41.6,
+   "sha256": "04fb19a857879471c7305cf88e77737001e89e8545ef3ebb41bae134be00a56a"
+  },
+  "fixtures/stl/Stock.stl": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 16.4,
+   "sha256": null
+  },
+  "fixtures/synthetic_plates/plate_blind_cone.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 996.093665,
+    "faces": 2,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "PLANE": 1
+    },
+    "volume": 1206.371579
+   },
+   "geometry_hash": "7114a29749ca2f086816a50881a42f8ece8484636abd8dc6c81ed164ca9e187a",
+   "secs": 3.9,
+   "sha256": "c9a9933580a67cf7f7ec3b0a7767568811bfafbe57a9d6b8acdbfefe5e76122c"
+  },
+  "fixtures/synthetic_plates/plate_blind_cone__fine.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 18573.43884,
+    "faces": 9,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 2,
+     "PLANE": 6
+    },
+    "volume": 81587.256839
+   },
+   "geometry_hash": "6c692166ad4a530b7b3a31267a7199c53c9f9660d09156eb3b38bb67aee6b413",
+   "secs": 27.8,
+   "sha256": "2e226c47926600fc4290914f9e99410633e0bcf9aeaa3a55f4c8058317468878"
+  },
+  "fixtures/synthetic_plates/plate_mitered_rounds.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 254.160185,
+    "faces": 2,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "PLANE": 1
+    },
+    "volume": 261.799388
+   },
+   "geometry_hash": "a3926fd5f1bcdc94d61ad1b95a73cb0eca4ffeb6f24607a6971331832e04db64",
+   "secs": 3.8,
+   "sha256": "4e6fd5c365230f98fb77f86729d4dd3180a942d1611b0ab52c65f4384f1b8ac1"
+  },
+  "fixtures/synthetic_plates/plate_mitered_rounds__fine.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 16682.155542,
+    "faces": 11,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 4,
+     "PLANE": 6
+    },
+    "volume": 96340.34662
+   },
+   "geometry_hash": "830de504cad5dbbf95b41d9ccbdf2703b35aa6a686a960fce840f3c8624b028f",
+   "secs": 61.3,
+   "sha256": "776ef1aab54e540541cc8307b90078ab3359c54dcfa53c5f0325f2719b809798"
+  },
+  "fixtures/synthetic_plates/plate_mixed_fillets.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.8,
+   "sha256": null
+  },
+  "fixtures/synthetic_plates/plate_mixed_fillets__fine.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 18069.274225,
+    "faces": 11,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 5,
+     "PLANE": 6
+    },
+    "volume": 82086.583932
+   },
+   "geometry_hash": "74bb5181e739a22aa550caa666407b64f9baf60a8ed6032944b2c0a11accec05",
+   "secs": 20.1,
+   "sha256": "45d74d3a2c053e220f4ff16018d1ff586bc184e0b15086a91ce148fc6794d0eb"
+  },
+  "fixtures/synthetic_plates/plate_mixed_holes.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.7,
+   "sha256": null
+  },
+  "fixtures/synthetic_plates/plate_mixed_holes__fine.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 21128.340467,
+    "faces": 14,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 1,
+     "PLANE": 13
+    },
+    "volume": 78730.36761
+   },
+   "geometry_hash": "51443545859018b23fc0366c5eeff4b7ab5041330842c80705c6b3e89e9fe4a7",
+   "secs": 13.0,
+   "sha256": "f692cc9f11171111e34558e5f197983cfd0085597644534102b1c28f626510ba"
+  },
+  "fixtures/synthetic_plates/plate_pocket_step.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.5,
+   "sha256": null
+  },
+  "fixtures/synthetic_plates/plate_pocket_step__fine.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 16642.123858,
+    "faces": 13,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 11
+    },
+    "volume": 68393.628435
+   },
+   "geometry_hash": "57d30a415385e6400135b20313710f12a7d2d75a6647a97f309f4f8d100e708b",
+   "secs": 20.2,
+   "sha256": "993538d563f567789f0ba0dbda8b9eed08bf111353748ffb45e0c527e5e64e2f"
+  },
+  "fixtures/synthetic_plates/plate_slot_hole.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.5,
+   "sha256": null
+  },
+  "fixtures/synthetic_plates/plate_slot_hole__fine.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 16962.672516,
+    "faces": 12,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 4,
+     "PLANE": 8
+    },
+    "volume": 60700.973558
+   },
+   "geometry_hash": "6edc86580c59706d935f70a0a9eeee212c1fc2d3d5a97e054e7dede898cc7953",
+   "secs": 22.0,
+   "sha256": "79f0961a45f8b338b73c6d98e8fb31a7d8946726d17d4bbd80342d2182faf36c"
+  },
+  "fixtures/synthetic_plates/plate_stepped_notched.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.7,
+   "sha256": null
+  },
+  "fixtures/synthetic_plates/plate_stepped_notched__fine.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 15207.87608,
+    "faces": 16,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 14
+    },
+    "volume": 54711.947017
+   },
+   "geometry_hash": "c662852bab33c49bd7f0e70f9fda885aaae2956718e50f4920178c6c6b6939b2",
+   "secs": 20.1,
+   "sha256": "8ec8f425155bac111dea9891dbdadd3dd3ff1b8f952367be0901116fc1b1292d"
+  },
+  "fixtures/synthetic_plates/plate_varied_fillets.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 1421.223034,
+    "faces": 3,
+    "manifold": true,
+    "solids": 3,
+    "types": {
+     "TORUS": 3
+    },
+    "volume": 1421.223034
+   },
+   "geometry_hash": "f614a37078a1caac09850b978b65aa0cff0bc6ca5a9550984634c2379e9812cf",
+   "secs": 4.2,
+   "sha256": "fb1a3c8836da2a58a3304505c7b9cfb34b825b5a671647d43b340959c5ea0d27"
+  },
+  "fixtures/synthetic_plates/plate_varied_fillets__fine.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 17699.384945,
+    "faces": 19,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 9,
+     "PLANE": 6,
+     "REVOLUTION": 1,
+     "TORUS": 3
+    },
+    "volume": 90338.936596
+   },
+   "geometry_hash": "f0a506780d99b2f4edaa16a1d511525deb9e0032339f3622ba40952e1f08459f",
+   "secs": 143.6,
+   "sha256": "512dad826eb6ba5440bee88e08ca2ebcaa75e4a5d2b82583d4707a7368192803"
+  },
+  "fixtures/synthetic_revolved/capsule_rotated.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 3619.114737,
+    "faces": 2,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "SPHERE": 2
+    },
+    "volume": 14476.458948
+   },
+   "geometry_hash": "1e1d2195db0c6e0fbe64a88022b8861fe8fb7e8cfa113dbae0923b82411ec803",
+   "secs": 3.7,
+   "sha256": "d6c091b70ae573ae21befc5879d940ce6223c5754d46cf56da7ce9dc1f2bbb31"
+  },
+  "fixtures/synthetic_revolved/capsule_rotated__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 3317.483526,
+    "faces": 3,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 1,
+     "SPHERE": 2
+    },
+    "volume": 16285.693531
+   },
+   "geometry_hash": "319bf125dce6226dcd297f27d5db57c6f76008fc7811a36bf83b335b70d04c81",
+   "secs": 14.5,
+   "sha256": "5a8418a8cc24f8a5e256df07a49e1c65f75ebd1a856ff0e02212e67bfad83701"
+  },
+  "fixtures/synthetic_revolved/cone_spherical_cap_rotated.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 5158.428765,
+    "faces": 4,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CONE": 1,
+     "PLANE": 2,
+     "SPHERE": 1
+    },
+    "volume": 21676.150312
+   },
+   "geometry_hash": "cb6fc3fb6c332a9b29c28e7d4fb918c9d7eb9933f99754361cc25c28577a6e46",
+   "secs": 3.4,
+   "sha256": "26862c73765e845b622146235dbb6834f8afe9a54bd98020ba1048cdfd64a38a"
+  },
+  "fixtures/synthetic_revolved/cone_spherical_cap_rotated__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 3461.962279,
+    "faces": 3,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "volume": 15568.841024
+   },
+   "geometry_hash": "a82cb999dc530c7ac50a2271df994384cd98af8f05ea8551f4f67cf6e43b2725",
+   "secs": 13.5,
+   "sha256": "a3b8c2d958e7e159f3efdcb62e95eb61f2ff454bb59dadec663a8f589e01df9d"
+  },
+  "fixtures/synthetic_revolved/cone_torus.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 6784.910001,
+    "faces": 7,
+    "manifold": true,
+    "solids": 3,
+    "types": {
+     "CONE": 2,
+     "PLANE": 4,
+     "TORUS": 1
+    },
+    "volume": 19553.374685
+   },
+   "geometry_hash": "0c938c20cd15af3e60b027affc6b5f754f759f55bc2613fea0762596fa9ff943",
+   "secs": 5.5,
+   "sha256": "1e0852ab4f7448d7ac6e9f4e2725be66b60c96771bfd14958baa0b05b0bff616"
+  },
+  "fixtures/synthetic_revolved/cone_torus__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 3536.980368,
+    "faces": 5,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 17995.000584
+   },
+   "geometry_hash": "72b87d567d0b275250d6dc3edfc4ddbb2ca8506d88aa92b1fa4044594f4ff187",
+   "secs": 23.3,
+   "sha256": "de3205c7674675e01257f9c491be5ceb5a3b8ec0024423445907ef54c58b6bdc"
+  },
+  "fixtures/synthetic_revolved/cone_torus_rotated.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 6784.910001,
+    "faces": 7,
+    "manifold": true,
+    "solids": 3,
+    "types": {
+     "CONE": 2,
+     "PLANE": 4,
+     "TORUS": 1
+    },
+    "volume": 19553.374685
+   },
+   "geometry_hash": "0c938c20cd15af3e60b027affc6b5f754f759f55bc2613fea0762596fa9ff943",
+   "secs": 4.4,
+   "sha256": "4fc0bcc3dd6c5ab2d6aa6c37664586b6da9dcad46c9997c5cc3a43b09c1411b9"
+  },
+  "fixtures/synthetic_revolved/cone_torus_rotated__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 3536.980249,
+    "faces": 5,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 17994.999738
+   },
+   "geometry_hash": "7747468d274bb43b7b350dc960928497da4574c83425aabdd64c0f37720e7fdc",
+   "secs": 24.0,
+   "sha256": "235e806806c4fd57048fcefb9c6e0fdc2d301089fe05417cfceb015d81f13874"
+  },
+  "fixtures/synthetic_revolved/cylinder_cylindrical_cavity.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 3.1,
+   "sha256": null
+  },
+  "fixtures/synthetic_revolved/cylinder_cylindrical_cavity__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 4838.052687,
+    "faces": 6,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 4
+    },
+    "volume": 20106.192983
+   },
+   "geometry_hash": "0dcfa1f1111cf520525171e267a2c4eb93e6921dc07ac1a172b6ffe33899a15a",
+   "secs": 15.4,
+   "sha256": "10d8833f74a28b3ccba4cdd816b20f5fd31c18b320bc9caf4639d98c4bc02c53"
+  },
+  "fixtures/synthetic_revolved/cylinder_dome.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 1809.557368,
+    "faces": 1,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "SPHERE": 1
+    },
+    "volume": 7238.229474
+   },
+   "geometry_hash": "09c953995fa406c0d189587523de2a51c189bdd59c9a6cfcc1d49ca2697ee73d",
+   "secs": 5.6,
+   "sha256": "720cdfe41fce9072f3598d79251f7aeaeab433dc5913e823a204586a95f0cd86"
+  },
+  "fixtures/synthetic_revolved/cylinder_dome__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 2865.132519,
+    "faces": 3,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 1,
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "volume": 12666.901689
+   },
+   "geometry_hash": "5ce1e525170fa25c77f0c66a158f6fbf28947a868eaa9877cb43d792cb834d3a",
+   "secs": 7.4,
+   "sha256": "d60b36caa0e2fc855ef1a0c4cd64291ef079a00f8068d462be76562d84e1bb48"
+  },
+  "fixtures/synthetic_revolved/cylinder_dome_rotated.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 1809.557368,
+    "faces": 1,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "SPHERE": 1
+    },
+    "volume": 7238.229474
+   },
+   "geometry_hash": "09c953995fa406c0d189587523de2a51c189bdd59c9a6cfcc1d49ca2697ee73d",
+   "secs": 5.6,
+   "sha256": "28e5cc1d4f41e1a07988fd98ba1068bbde0530a262a966e9b0314bfa209d5771"
+  },
+  "fixtures/synthetic_revolved/cylinder_dome_rotated__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 2865.132471,
+    "faces": 3,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 1,
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "volume": 12666.901339
+   },
+   "geometry_hash": "d225643e88b2af9eb44de9db0154346cbba9ca3947180e43863842ef5c26d142",
+   "secs": 7.4,
+   "sha256": "9957d93e0bc914ef7c09e677064bcbbb8f370b5046383d246b5f76969be6217d"
+  },
+  "fixtures/synthetic_revolved/cylinder_dome_through_bore_rotated.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 1809.557368,
+    "faces": 1,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "SPHERE": 1
+    },
+    "volume": 7238.229474
+   },
+   "geometry_hash": "09c953995fa406c0d189587523de2a51c189bdd59c9a6cfcc1d49ca2697ee73d",
+   "secs": 4.2,
+   "sha256": "28e5cc1d4f41e1a07988fd98ba1068bbde0530a262a966e9b0314bfa209d5771"
+  },
+  "fixtures/synthetic_revolved/cylinder_dome_through_bore_rotated__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 3404.130803,
+    "faces": 4,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "volume": 11767.480718
+   },
+   "geometry_hash": "b40a65f909e0b7e01878fd466c7e47ae5470376ffa4545c801d716608b2506a7",
+   "secs": 16.3,
+   "sha256": "933a776cf72c60ffdb214341a3340b3cae5f5e403836df2144eac14eea0100be"
+  },
+  "fixtures/synthetic_revolved/cylinder_spherical_zone.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 1809.557368,
+    "faces": 1,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "SPHERE": 1
+    },
+    "volume": 7238.229474
+   },
+   "geometry_hash": "09c953995fa406c0d189587523de2a51c189bdd59c9a6cfcc1d49ca2697ee73d",
+   "secs": 4.6,
+   "sha256": "aaadc29b63a08f2c93d8bdb1bf7a398b5272b372a47ed23fc84ce668e732bd03"
+  },
+  "fixtures/synthetic_revolved/cylinder_spherical_zone__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 2882.37591,
+    "faces": 5,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "SPHERE": 1
+    },
+    "volume": 11479.386865
+   },
+   "geometry_hash": "766c400088ad016e2f314abcc10c6e837359755f0a452308b8bebdc565a5ee67",
+   "secs": 11.9,
+   "sha256": "9726582834acd000e4165db0f0d32ccd27a2e6fd0b57e5b56cf557fc4cbd0b86"
+  },
+  "fixtures/synthetic_revolved/cylinder_through_bore.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 2960.88132,
+    "faces": 1,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "TORUS": 1
+    },
+    "volume": 7402.203301
+   },
+   "geometry_hash": "fce72ab1f05f14b711917abe84f61d7ca2fe0bbdbfd68a42d247fdab305d13a8",
+   "secs": 4.9,
+   "sha256": "d4bd5cf2376435cf39626271d3598382db59ae428597499973901983d9a5e78f"
+  },
+  "fixtures/synthetic_revolved/cylinder_through_bore__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 6002.388067,
+    "faces": 5,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 28815.888081
+   },
+   "geometry_hash": "4cf4b60cb9d498a28f031eb69e8bedf8cf2f979e7af8afd8e186db6b855414e1",
+   "secs": 15.5,
+   "sha256": "45918d5acfc4b8a620c728b23793f938da2174e965b3fcd1ee4d076be800af7e"
+  },
+  "fixtures/synthetic_revolved/hemisphere.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 1809.557368,
+    "faces": 1,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "SPHERE": 1
+    },
+    "volume": 7238.229474
+   },
+   "geometry_hash": "09c953995fa406c0d189587523de2a51c189bdd59c9a6cfcc1d49ca2697ee73d",
+   "secs": 4.5,
+   "sha256": "8df6c3ce9e1426698b7574c347056bb0663a94184a5029474572a508918e3565"
+  },
+  "fixtures/synthetic_revolved/hemisphere__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 1357.168047,
+    "faces": 2,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "volume": 3619.114761
+   },
+   "geometry_hash": "421effd74fb5313a4310276757c01a1f80ddad4f446f8d5052ef142b5779d723",
+   "secs": 5.2,
+   "sha256": "cf91e52e9a1fa74864051da601eda7fa37f4949e19ed3fd87ec5f2955d924e94"
+  },
+  "fixtures/synthetic_revolved/hollow_sphere.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 2425.309529,
+    "faces": 2,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "SPHERE": 2
+    },
+    "volume": 8674.984514
+   },
+   "geometry_hash": "18cfd9d37307941d40011cb90e97ba7a3069efcd4a6f558e23158f905fcf9bd1",
+   "secs": 3.8,
+   "sha256": "814fd2d53bde7f46c16218a582bfa847f000921fde2af6e3641ca636a8dda07c"
+  },
+  "fixtures/synthetic_revolved/hollow_sphere__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 2425.294628,
+    "faces": 2,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "SPHERE": 2
+    },
+    "volume": 5801.434764
+   },
+   "geometry_hash": "032e2d424eee5d8ee8c4ecd3299af020c6506c4d58e1c3ee74dcac690cb7c282",
+   "secs": 11.1,
+   "sha256": "ca1031515d39057115fb282e7a1ee41da0b33938c924d250e8b90ea899539376"
+  },
+  "fixtures/synthetic_revolved/nested_cone_torus_ring.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 24941.447311,
+    "faces": 13,
+    "manifold": true,
+    "solids": 5,
+    "types": {
+     "CONE": 4,
+     "PLANE": 8,
+     "TORUS": 1
+    },
+    "volume": 104351.243591
+   },
+   "geometry_hash": "03af4d2816048c3dbe9a28cc909ef1046c26d6f10dd4e4ffaa0fcd7f9f8a8f01",
+   "secs": 4.0,
+   "sha256": "778a01413b82e1106850b1b4f8b9b9878a43a27a9bab2a784132bbd49139a623"
+  },
+  "fixtures/synthetic_revolved/nested_cone_torus_ring__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 15033.3414,
+    "faces": 10,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CONE": 4,
+     "CYLINDER": 1,
+     "PLANE": 4,
+     "TORUS": 1
+    },
+    "volume": 52125.263063
+   },
+   "geometry_hash": "f3d5d601c79a1ff4d2cde3de3096be4d23ad131a07620d1702b36bc1a79a82ac",
+   "secs": 21.7,
+   "sha256": "34ab68fa819c17954d0f2545c673b4a2af6f8a126cb2cc7029629651ba64bbee"
+  },
+  "fixtures/synthetic_revolved/spherical_cap.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 1256.637061,
+    "faces": 1,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "SPHERE": 1
+    },
+    "volume": 4188.790205
+   },
+   "geometry_hash": "6d097a151ba99df71b3948c10ecad1cfc96959c97679b716843d98f64fbbd7ed",
+   "secs": 3.6,
+   "sha256": "87d48b34e6a01928663fcd9104a7a490688888fe920720a9a81ee0eb43287b6e"
+  },
+  "fixtures/synthetic_revolved/spherical_cap__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 640.884876,
+    "faces": 2,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "PLANE": 1,
+     "SPHERE": 1
+    },
+    "volume": 904.778618
+   },
+   "geometry_hash": "d3e3e45e239cea8ba5f73d4c0b521bc2c9d4a738444566af0504853fa0ffd2a6",
+   "secs": 4.8,
+   "sha256": "8e07deb04fb471adc2ffb1ff754042f7157d97989179abf12170f21dfb5beace"
+  },
+  "fixtures/synthetic_revolved/stepped_dome_rotated.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 1809.557368,
+    "faces": 1,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "SPHERE": 1
+    },
+    "volume": 7238.229474
+   },
+   "geometry_hash": "09c953995fa406c0d189587523de2a51c189bdd59c9a6cfcc1d49ca2697ee73d",
+   "secs": 3.3,
+   "sha256": "28e5cc1d4f41e1a07988fd98ba1068bbde0530a262a966e9b0314bfa209d5771"
+  },
+  "fixtures/synthetic_revolved/stepped_dome_rotated__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 3254.689971,
+    "faces": 5,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "SPHERE": 1
+    },
+    "volume": 13483.715292
+   },
+   "geometry_hash": "a1d2d182955b9efb79929985d2745d5747c70871175205ddf5ace16eb68c6183",
+   "secs": 12.1,
+   "sha256": "5837caf89a52f74cd4413434c411b72a6f58620d69dd3ed384786eb5ceb3a795"
+  },
+  "fixtures/synthetic_revolved/tiered_blind_bore.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 4480.002527,
+    "faces": 4,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CONE": 1,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 9126.937668
+   },
+   "geometry_hash": "b004411f495fa85339c0264a6bd4d6d4f02ae14b21ca49656341cecd57911c58",
+   "secs": 4.3,
+   "sha256": "c17333d8c5e4b6af58ca8fe2aac21e7151000543c4822e5bb1c1527ba11b1c9c"
+  },
+  "fixtures/synthetic_revolved/tiered_blind_bore__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 6421.951797,
+    "faces": 8,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 3,
+     "PLANE": 3,
+     "TORUS": 1
+    },
+    "volume": 29833.764099
+   },
+   "geometry_hash": "062b60a4f23c53d5b8a1d31dc221ae279e0a6ee459079065d19081b3df7026f6",
+   "secs": 15.0,
+   "sha256": "4c81a3b64b179311c963c8cb4e8a257c907b631f700855a267ee33eb89bda7da"
+  },
+  "fixtures/synthetic_revolved/tiered_solid.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 4480.002527,
+    "faces": 4,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CONE": 1,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 9126.937668
+   },
+   "geometry_hash": "b004411f495fa85339c0264a6bd4d6d4f02ae14b21ca49656341cecd57911c58",
+   "secs": 3.3,
+   "sha256": "c17333d8c5e4b6af58ca8fe2aac21e7151000543c4822e5bb1c1527ba11b1c9c"
+  },
+  "fixtures/synthetic_revolved/tiered_solid__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 5699.385483,
+    "faces": 6,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 31640.179894
+   },
+   "geometry_hash": "c359059edc7c069b413c9602a811f0c1beb3dd88a2050d0d79c53af9a7154206",
+   "secs": 14.4,
+   "sha256": "dfd24735e80f10af610c6e9ad6898a8ac0725d3ca66e3f1ca74bbae673b23423"
+  },
+  "fixtures/synthetic_revolved/tiered_solid_rotated.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 4480.002527,
+    "faces": 4,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CONE": 1,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 9126.937668
+   },
+   "geometry_hash": "b004411f495fa85339c0264a6bd4d6d4f02ae14b21ca49656341cecd57911c58",
+   "secs": 4.2,
+   "sha256": "2f8aa36d6f28db4bff8dfb7531a5377d8a8de6fe088d82ce26e31795d7161f93"
+  },
+  "fixtures/synthetic_revolved/tiered_solid_rotated__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 5699.385515,
+    "faces": 6,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 31640.18032
+   },
+   "geometry_hash": "663593eeaf5bc638105e6acea5f19b465b37be6b28250fa5cbcd01162d0b1ba7",
+   "secs": 14.0,
+   "sha256": "8d846c09c42afdfb13b446da02a0fc69b852d99192860a4995ed81d887f476f0"
+  },
+  "fixtures/synthetic_revolved/tiered_spherical_cavity.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 1963.022688,
+    "faces": 4,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CONE": 1,
+     "PLANE": 2,
+     "SPHERE": 1
+    },
+    "volume": 4247.433268
+   },
+   "geometry_hash": "2fbb0451e1f2a5b7fbf8d9e672ccc98b33880a451ad5adeac2e7e8bb09d27f62",
+   "secs": 4.0,
+   "sha256": "2c7bedf7570b15c5b4d589caf049eb075b106ded60ba86eec193e3e18db25683"
+  },
+  "fixtures/synthetic_revolved/tiered_spherical_cavity__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 3722.314574,
+    "faces": 6,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 2,
+     "PLANE": 2,
+     "SPHERE": 1
+    },
+    "volume": 15335.161155
+   },
+   "geometry_hash": "3acedca258555a5057221a251c08db0cf2d724885cf5a8c16d43fd1e95ceef6a",
+   "secs": 53.4,
+   "sha256": "6889b5e3a80f5eec49d4967efbf407ff268993534cea7bb2e52343fd1d37daf1"
+  },
+  "fixtures/synthetic_revolved/tiered_stepped_bore.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 4480.002527,
+    "faces": 4,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CONE": 1,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 9126.937668
+   },
+   "geometry_hash": "b004411f495fa85339c0264a6bd4d6d4f02ae14b21ca49656341cecd57911c58",
+   "secs": 4.2,
+   "sha256": "c17333d8c5e4b6af58ca8fe2aac21e7151000543c4822e5bb1c1527ba11b1c9c"
+  },
+  "fixtures/synthetic_revolved/tiered_stepped_bore__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 6629.296904,
+    "faces": 9,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 4,
+     "PLANE": 3,
+     "TORUS": 1
+    },
+    "volume": 28775.047422
+   },
+   "geometry_hash": "c13ecc289f7a1bd139e015b0f9ad6f9c7208a693be0484d7d2f6e8f8d2fadb3c",
+   "secs": 16.5,
+   "sha256": "2e3f556f0bf0194bd745f8f01590f737ca800bf192f398bed41dcc90fa0f381a"
+  },
+  "fixtures/synthetic_revolved/tiered_through_bore.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 4480.002527,
+    "faces": 4,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CONE": 1,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 9126.937668
+   },
+   "geometry_hash": "b004411f495fa85339c0264a6bd4d6d4f02ae14b21ca49656341cecd57911c58",
+   "secs": 4.1,
+   "sha256": "c17333d8c5e4b6af58ca8fe2aac21e7151000543c4822e5bb1c1527ba11b1c9c"
+  },
+  "fixtures/synthetic_revolved/tiered_through_bore__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 6579.03143,
+    "faces": 7,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 3,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 29048.365927
+   },
+   "geometry_hash": "5654b8487ec075e69b3a7571aa9d80037edaf7079c9b4efc47b0515e95d52e5b",
+   "secs": 15.7,
+   "sha256": "9f4cbf09d6f5dec59dac1e86fef392d65b1e32c57b74f2ad7f7b1cce248d92e9"
+  },
+  "fixtures/synthetic_revolved/tiered_through_bore_rotated.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 4480.002527,
+    "faces": 4,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CONE": 1,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 9126.937668
+   },
+   "geometry_hash": "b004411f495fa85339c0264a6bd4d6d4f02ae14b21ca49656341cecd57911c58",
+   "secs": 3.9,
+   "sha256": "2f8aa36d6f28db4bff8dfb7531a5377d8a8de6fe088d82ce26e31795d7161f93"
+  },
+  "fixtures/synthetic_revolved/tiered_through_bore_rotated__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 6579.031375,
+    "faces": 7,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 3,
+     "PLANE": 2,
+     "TORUS": 1
+    },
+    "volume": 29048.365685
+   },
+   "geometry_hash": "e4e2448ed0c728d632e98d1f3471068e1fbff9abd517e5fd73486f3e94f4e193",
+   "secs": 16.1,
+   "sha256": "9fce553ecd3263df309f6939ab86ac909413b87b3f664ef70edd9e0f2a7a6f5b"
+  },
+  "fixtures/synthetic_revolved/torus_fillet_spherical_dome_rotated.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 2914.953061,
+    "faces": 2,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "SPHERE": 1,
+     "TORUS": 1
+    },
+    "volume": 8343.625167
+   },
+   "geometry_hash": "f69cd3a85403ef29cc8a498ff2a7c17282fe84692b5ddcc8f8bfa80f4d97424f",
+   "secs": 4.7,
+   "sha256": "360a6a3acc7e569bdca3152fe20db1a7ab4832db03e374bf76c63852e07e3026"
+  },
+  "fixtures/synthetic_revolved/torus_fillet_spherical_dome_rotated__medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 3292.277911,
+    "faces": 7,
+    "manifold": true,
+    "solids": 1,
+    "types": {
+     "CYLINDER": 3,
+     "PLANE": 2,
+     "SPHERE": 1,
+     "TORUS": 1
+    },
+    "volume": 14857.75033
+   },
+   "geometry_hash": "35416d952d5d5ea5fba1e5ca7e6801b8f207bb82bb3fee1d34b708b18d12b93a",
+   "secs": 17.3,
+   "sha256": "79117ef1a87b5f56e4f7b9174c7c948da3b9399fb95e51f3de0ab139b1e93063"
+  },
+  "fixtures/tetris_L.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.7,
+   "sha256": null
+  },
+  "fixtures/tetris_T.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 3.4,
+   "sha256": null
+  },
+  "fixtures/twobody_cyl.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 2.9,
+   "sha256": null
+  },
+  "inbox/4_Squares_Easy.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 99434.716611,
+    "faces": 40,
+    "manifold": true,
+    "solids": 4,
+    "types": {
+     "BSPLINE": 4,
+     "CYLINDER": 16,
+     "PLANE": 16,
+     "SPHERE": 4
+    },
+    "volume": 713388.577987
+   },
+   "geometry_hash": "0657b5a1f133d997f97a8f1690b56ed2f7801f5676e493605bd0ea6761dc21d2",
+   "secs": 108.4,
+   "sha256": "10c2a7f21552751a826f3006603197795f039b5a075a26a3f2f2d3e95cb040fa"
+  },
+  "inbox/4_Squares_Medium.stl": {
+   "exit": 0,
+   "fingerprint": {
+    "area": 101244.286651,
+    "faces": 49,
+    "manifold": true,
+    "solids": 4,
+    "types": {
+     "BSPLINE": 4,
+     "CONE": 1,
+     "CYLINDER": 17,
+     "PLANE": 23,
+     "SPHERE": 4
+    },
+    "volume": 708463.511271
+   },
+   "geometry_hash": "ce8121790890e273a94fd01a6ccb8f283f79eff4799bd97f481a1c6ed7978f34",
+   "secs": 107.0,
+   "sha256": "3abbd70f039fb61f6322ba9d17bedf1c0a7a6a86d4e99cb8280abf7ddea371cf"
+  },
+  "inbox/5-10_arc_with_flats_extruded.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 3.1,
+   "sha256": null
+  },
+  "inbox/Stock_A3_Simple.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 4322.808231,
+    "faces": 10,
+    "manifold": true,
+    "solids": 2,
+    "types": {
+     "CYLINDER": 2,
+     "PLANE": 8
+    },
+    "volume": 6418.613189
+   },
+   "geometry_hash": "85c30867f6104c701030a428b52b187fb5167ef447e5aff02a71e0c29abd02b1",
+   "secs": 59.2,
+   "sha256": "ee694b381769542634721be5764ef36f1039717728ad46d1bf251c5e21ea7e0c"
+  },
+  "inbox/Stock_A3_Very_Simple.step": {
+   "exit": 2,
+   "fingerprint": null,
+   "geometry_hash": null,
+   "secs": 11.0,
+   "sha256": null
+  },
+  "inbox/Stock_with_A3.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 11098.615626,
+    "faces": 38,
+    "manifold": true,
+    "solids": 12,
+    "types": {
+     "CONE": 1,
+     "CYLINDER": 6,
+     "PLANE": 26,
+     "SPHERE": 2,
+     "TORUS": 3
+    },
+    "volume": 13058.326058
+   },
+   "geometry_hash": "5b2a8c53d291dbc32417e8e67e45b6c29e0eebc38694db7b7175017996c3c567",
+   "secs": 163.3,
+   "sha256": "6465d0cec9c3c9a98c8714e1d4ac00f674d14db16b806e1927836914ea7e2aa6"
+  },
+  "inbox/Stock_with_A3_v2.step": {
+   "exit": 4,
+   "fingerprint": {
+    "area": 8990.249521,
+    "faces": 30,
+    "manifold": true,
+    "solids": 6,
+    "types": {
+     "CYLINDER": 6,
+     "PLANE": 24
+    },
+    "volume": 11870.354187
+   },
+   "geometry_hash": "f89c1b8f84a3e933696300f2d6b382d550692ed6bfc926c7b6dbfc0bab3caa0b",
+   "secs": 218.0,
+   "sha256": "ecd4813dc0dbaedba90edf539b6b83319f635219a678483ad1988cde5c015700"
+  }
+ },
+ "side": "before",
+ "worktree": "/tmp/opencode/cadrev_v4_before"
+}

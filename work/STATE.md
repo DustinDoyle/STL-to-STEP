@@ -5,6 +5,85 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (night successor session, cont. 5: all-input coverage
+answer + Shoulder_Pad promotion + Layer-3 plan; Dustin's `bc66785`
+(Shoulder_Pad v5) landed mid-session, rebased on top):_
+- **(1) Dustin's question — "how many stl/3mf/step input files had
+  different outputs after the torus fillet code was added? Did you test
+  every last part in fixtures (and sub folders)?"** — **Answer: exactly
+  2 of 155 on-disk inputs changed — both are the byte-identical
+  Shoulder_Pad mesh (`fixtures/stl/Shoulder_Pad.stl` +
+  `inbox/Shoulder_Pad.stl`, 437,084 bytes, same sha256), exit 4 → 0.
+  153/155 identical** (exit code + geometry hash). Method: the 63
+  ledger fixtures from the committed v4 comparison + the **92 non-ledger
+  inputs** hashed both sides of `6729f61` by the new
+  `work/comparison_20261229/run_full_inputs.py` (same gen_golden
+  fingerprint/geometry-hash method; isolated worktrees `2d7dd49` =
+  `6729f61^` vs `6729f61`; 8 workers/side; isolated TMP; single-thread
+  env; results `logs_v4/full_inputs_{before,after}.json`; docs
+  `per_part_comparison_v4.md` § "All-input coverage"). 91/92 identical;
+  only `fixtures/stl/Shoulder_Pad.stl` flipped (4→0, after hash
+  `85e6c78ccd8d…`, 68 faces CYL:35/PLANE:25/TORUS:8, vol 27,347.860614
+  mm³ — matches the ledger's `inbox/Shoulder_Pad.stl` exactly). Clean
+  after-side exit census: 44 × exit 0, 16 × exit 2 (DECLINED), 32 ×
+  exit 4; 76 real geometry hashes, 0 fingerprint errors.
+- **Harness bug found + fixed mid-run (no conclusion affected):** the
+  first pass named outputs after the inputs, keeping their extension —
+  but `cq.exporters.export()` picks the format from the **output**
+  extension, so `.stl`/`.3mf` inputs received STL/3MF bytes where
+  main.py re-imports STEP (main.py:855) → 38 spurious exit-1 "STEP File
+  could not be loaded" (identical both sides → first-pass diff was
+  still apples-to-apples, but those files had no real geometry hash;
+  the 3 fallback-routed STLs "passed" only because `shutil.copyfile`
+  writes STEP bytes regardless of the out name). Fixed: outputs always
+  `out_<input>.step` (input extension stripped). The golden-ledger
+  comparison never had this bug (`gen_golden.py` always writes
+  `.step`). Both sides re-run clean after the fix; the numbers above
+  are from the clean runs. Gotcha **G10** added to CURRENT_HANDOFF.
+- **(2) Shoulder_Pad promoted** per Dustin ("Please promote sholder
+  pad"): `local_test_tiers.json` real_parts entry `status: "passing"`.
+  Verified at v4 (`6729f61`): targeted tier run **1 PASS** (was XPASS),
+  dev 0.3880 mm vs 0.4456 limit. No GT-volume check exists for it
+  (`volume_dustin: null`) — permanently skipped for GT in the tier.
+- **(3) Layer 3 (machine-readable exit-4 reasons) precise plan**
+  written up in `work/PLAN_exit4_useful.md` § Layer 3 — **awaiting
+  Dustin's sign-off, NOT implemented** (main.py/fidelity.py are his):
+  optional collector dict on `fidelity.check` (default None → zero
+  behavior change; collects `reasons` tokens from the same boolean
+  conditions that build `issues`: volume/topology/manifold/deviation/
+  count/empty) → `reason=` token appended at end of the main-path
+  `RESULT: FIDELITY_FAILED` line (~main.py:1028); GUI prefers the token
+  with prose fallback; Phase 2 (optional) covers the skip-fillets/
+  chamfers/spheroid emitters. Compatibility audit verified:
+  `run_local_tests.py` RESULT_RE has no end anchor; gen_golden never
+  parses RESULT lines; only stdout-format test is test_cavities.py:82
+  (fidelity *body* lines — unchanged). History note: a `metrics` param
+  existed on `fidelity.check` in `94bbf22`; Dustin's revert `2e19aef`
+  removed it as part of unwinding that commit's candidate-preference
+  behavior — the new proposal is report-only, no candidate logic.
+  ~40 lines product code + ~80 lines tests, one short session.
+- **Dustin's `bc66785`** (Shoulder_Pad v5 — general groove edge fillet
+  detection + pure-analytic recovery; `analytic_relief.py` +348 /
+  `sculpted_plate.py` +29 / `tests/test_analytic_relief.py` +121 /
+  `tests/test_shoulder_pad.py` tightened / ledger regenerated: 80 faces
+  47 CYL/25 PLANE/8 TORUS, 27,231.418038 mm³ = +0.052% vs mesh, dev
+  0.3172 mm, geometry_hash `1fb91f43…`, `tree: 4cf9714` = his unpushed
+  local commit) landed mid-session on top of `54b942a`; rebased
+  fast-forward, no conflicts. VERIFIED at `bc66785`:
+  `test_shoulder_pad.py` + `test_analytic_relief.py` **11 passed**;
+  targeted tier run **1 PASS, max dev 0.3172 mm** (matches his STATE
+  dev number exactly); promotion note updated to v5 numbers. Golden
+  pin **2/2 PASS** (445.81 s) at `bc66785` — the pushed code reproduces
+  his regenerated ledger exactly (all 63 fixtures; the other 62 entries
+  unchanged, so `bc66785` is output-neutral outside Shoulder_Pad).
+  Discrepancy resolved for Dustin: his STATE entry's printed
+  face/volume (102 faces / 27,301.52 mm³) does NOT match the ledger he
+  committed (80 / 27,231.418) — the pin proves ledger == pushed code,
+  so the STATE prose is stale intermediate-run text and the ledger is
+  authoritative (its volume matches his own "+0.052%" claim to the
+  digit). The `tree: 4cf9714` stamp was his local commit at generation
+  time; its contents match the pushed tree.
+
 _2026-12-29 (night successor session: exit-4 fidelity diagnostics
 Layers 1+2 landed; batch reports consolidated to csv-only):_
 - Dustin's request: "make exit code 4 in the gui more useful" — the

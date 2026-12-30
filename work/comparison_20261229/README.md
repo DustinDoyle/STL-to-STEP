@@ -22,6 +22,15 @@ same way but are not required per-commit.
 > directory (`e1d2411`, `1a14210`) are the pre-rebase originals; after
 > rebasing onto `6729f61` they are `9919a6b` + `da41d69` (pipeline
 > content unchanged — GUI/docs only).
+>
+> **Follow-up (all-input coverage):** every on-disk pipeline input was
+> then compared both sides — the 63 ledger fixtures (above) **plus the
+> 92 non-ledger inputs** (`run_full_inputs.py`, same hash method;
+> `logs_v4/full_inputs_{before,after}.json`). Result: **2 of 155
+> changed — both copies of the byte-identical Shoulder_Pad mesh**
+> (`fixtures/stl/` + `inbox/`, exit 4 → 0); 153/155 identical. Details +
+> a fixed output-extension harness bug (no conclusion affected):
+> `per_part_comparison_v4.md` § "All-input coverage".
 
 ## What was compared
 

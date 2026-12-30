@@ -65,8 +65,68 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (exit-4 diagnostics Layers 1+2 + csv-only reports, rebased on Dustin's `2d7dd49` then `6729f61` — re-verify, don't trust)
+## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan, rebased on Dustin's `bc66785` — re-verify, don't trust)
 
+> Successor session (2026-12-29, night, cont. 5): Dustin's three
+> follow-up requests, all answered —
+> **(1) All-input coverage (his question: "how many stl/3mf/step inputs
+> had different outputs after the torus fillet code? Did you test every
+> last part in fixtures?")**: ALL 155 on-disk pipeline inputs (fixtures/**
+> + inbox/**) compared both sides of `6729f61`. The 63 ledger fixtures
+> came from the committed v4 comparison; the **92 non-ledger inputs**
+> were hashed by the new `work/comparison_20261229/run_full_inputs.py`
+> (same gen_golden fingerprint/geometry-hash method; isolated worktrees
+> `2d7dd49` = `6729f61^` vs `6729f61`; results in
+> `logs_v4/full_inputs_{before,after}.json`; docs in
+> `per_part_comparison_v4.md` § "All-input coverage"). **Answer: exactly
+> 2 of 155 changed — both copies of the byte-identical Shoulder_Pad mesh
+> (`fixtures/stl/` + `inbox/`, exit 4→0); 153/155 identical** (exit code
+> + geometry hash). **Harness bug found + fixed mid-run**: the first
+> pass named outputs after the inputs, keeping their extension — but
+> `cq.exporters.export()` picks the format from the **output**
+> extension, so `.stl`/`.3mf` inputs received STL/3MF bytes where
+> main.py re-imports STEP (38 spurious exit-1 "STEP File could not be
+> loaded", identical both sides → first-pass diff still apples-to-apples,
+> but no real geometry hashes for those files; the ledger comparison
+> never had the bug — gen_golden always writes `.step`). Fixed (outputs
+> always `out_<input>.step`), both sides re-run clean; see gotcha G10.
+> **(2) Shoulder_Pad promoted** per Dustin ("Please promote sholder
+> pad"): `local_test_tiers.json` real_parts entry `status: "passing"`;
+> verified with a targeted tier run → **1 PASS** (was XPASS). First
+> verified at v4 (`6729f61`: exit 0, dev 0.3880 mm, vol +0.479%), then
+> RE-verified at v5 (`bc66785`, see below: exit 0, dev 0.3172 mm, vol
+> +0.05%) — the promotion note tracks the latest.
+> **(3) Layer 3 (machine-readable exit-4 reasons) precise plan** written
+> up in `work/PLAN_exit4_useful.md` § Layer 3 — collector dict on
+> `fidelity.check` (default None, zero behavior change) → `reason=`
+> token appended to the main-path `RESULT: FIDELITY_FAILED` line; GUI
+> prefers the token with prose fallback; full compatibility audit
+> (RESULT_RE has no end anchor; gen_golden unaffected; only
+> test_cavities.py:82 parses stdout and reads body lines, unchanged).
+> **Awaiting Dustin's sign-off — NOT implemented** (main.py/fidelity.py
+> are his). Note for the plan: a `metrics` param existed on
+> `fidelity.check` in `94bbf22` and Dustin's revert `2e19aef` removed it
+> as part of unwinding that commit's candidate-preference behavior —
+> the new proposal is report-only, no candidate logic.
+>
+> **Mid-session, Dustin pushed `bc66785`** (Shoulder_Pad v5 — general
+> groove edge fillet detection + analytic recovery; `analytic_relief.py`
+> +348 / `sculpted_plate.py` +29 / tests / **ledger regenerated**:
+> 80 faces 47 CYL/25 PLANE/8 TORUS, 27,231.418 mm³ = +0.052% vs mesh,
+> geometry_hash `1fb91f43…`, generated at his unpushed local tree
+> `4cf9714`): rebased on top (fast-forward, no conflicts). VERIFIED at
+> `bc66785`: `tests/test_shoulder_pad.py` + `test_analytic_relief.py`
+> **11 passed**; targeted tier run **1 PASS, max dev 0.3172 mm** (his
+> STATE's dev number, exact). His STATE entry's printed face/volume
+> (102 faces / 27,301.52 mm³) does NOT match the ledger he committed
+> (80 / 27,231.418) — golden pin **2/2 PASS** (445.81 s) at this HEAD
+> proves the ledger == pushed code (all 63 fixtures; the other 62
+> unchanged, so `bc66785` is output-neutral outside Shoulder_Pad), so
+> the STATE prose is stale intermediate-run text and the ledger is
+> authoritative (its volume matches his own "+0.052%" claim to the
+> digit). The `tree: 4cf9714` stamp was his local commit at generation;
+> its contents match the pushed tree.
+>
 > Successor session (2026-12-29, night, cont. 3): fetched Dustin's two
 > mid-session pushes — **`2e19aef`** (reverts `94bbf22`'s shared edits
 > in assemble.py/fidelity.py; adds `sculpted_plate.py` fallback wired
@@ -429,10 +489,13 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   null`; harness `user_stl_section` patched to skip the volume check on
   null GT (tracker + tier-runner were already None-safe); mesh vol kept
   as `volume_mesh`. Fix ownership RESOLVED — Dustin's `94bbf22` added
-  analytic corners + counterbored holes (dev 2.4464→1.6720 mm), but it
-  is still exit 4 (volume +5.58% vs input mesh; underside bevel / grip
-  groove unmodeled per his STATE). Remains XFAIL in the tier; further
-  tuning is his.
+  analytic corners + counterbored holes (dev 2.4464→1.6720 mm, still
+  exit 4), `6729f61` (toroidal fillet detector) flipped it to **exit 0**
+  (dev 0.3880 mm), and `bc66785` (v5 groove edge fillets) improved it
+  again (dev 0.3172 mm, vol +0.05%). **Promoted to `passing`** in
+  `local_test_tiers.json` per Dustin's request 2026-12-29 (verified at
+  both v4 and v5: targeted tier run PASS, was XPASS). No GT-volume
+  check exists for it (`volume_dustin: null`).
 - 4 user-GT FAILs above — his ruling on whether input-mesh properties
   count as pipeline defects.
 - Fillet policy Q2/Q3/Q5 — `work/FILLETS.md` §4 (box-rule vol_tol,
@@ -520,6 +583,20 @@ commit, push.
   GUI fine-grained levels note: `_build_command` skips the flag when the
   user template already contains `--skip-fillets` (any form, incl.
   `--skip-fillets=med`).
+- **G10. Export format follows the OUTPUT file's extension.**
+  `cq.exporters.export(shape, path)` (reconstruct.py:646,
+  assemble.py:7943) writes STEP/STL/3MF according to `path`'s
+  extension — and main.py re-imports its own output as STEP
+  (main.py:855). A batch/comparison driver that names outputs after
+  the input (`out_x.stl`) therefore receives STL bytes where STEP is
+  expected → exit 1 + "STEP File could not be loaded" on re-import
+  (hit 2026-12-29 in the first all-inputs pass: 38/92 spurious
+  failures, all mesh inputs; STEP inputs were fine). Always force
+  `.step` output names (strip the input extension — fixed in
+  `run_full_inputs.py`). `gen_golden.py` was always correct
+  (`golden_<name>.step`). Related: `shutil.copyfile(fallback.step,
+  out_path)` copies STEP bytes regardless of the out name, which is
+  why the 3 fallback-routed STLs "passed" despite the bug.
 
 ## 7. Pointer map (source of truth)
 
