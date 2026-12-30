@@ -860,7 +860,8 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
         vol = sum(s.Volume() for s in solids)
         if fidelity_check:
             import fidelity
-            faithful = fidelity.check(work, solids)
+            metrics, candidate_metrics = {}, {}
+            faithful = fidelity.check(work, solids, collector=metrics)
             tried_assemble = False
             # Blind conical recesses do not produce cylindrical hole patches,
             # so routing may choose additive reconstruction. Retry subtractive
@@ -877,10 +878,11 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                     assemble.assemble_main(route_jsons, out_path=fallback)
                     alt = (cq.importers.importStep(fallback).solids().vals()
                            if os.path.isfile(fallback) else [])
-                    if alt and fidelity.check(work, alt):
+                    if alt and fidelity.check(work, alt, collector=candidate_metrics):
                         import shutil
                         shutil.copyfile(fallback, out_path)
                         solids = alt
+                        metrics = dict(candidate_metrics)
                         vol = sum(s.Volume() for s in solids)
                         faithful = True
                         print("main: accepted subtractive fallback")
@@ -889,6 +891,7 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                         import shutil
                         shutil.copyfile(fallback, out_path)
                         solids = alt
+                        metrics = dict(candidate_metrics)
                         vol = sum(s.Volume() for s in solids)
                         print("main: retained superior subtractive fallback "
                               "for inspection (still failed fidelity)")
@@ -914,10 +917,11 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                         assemble.assemble_main(route_jsons, out_path=fallback)
                         alt = (cq.importers.importStep(fallback).solids().vals()
                                if os.path.isfile(fallback) else [])
-                        if alt and fidelity.check(work, alt):
+                        if alt and fidelity.check(work, alt, collector=candidate_metrics):
                             import shutil
                             shutil.copyfile(fallback, out_path)
                             solids = alt
+                            metrics = dict(candidate_metrics)
                             vol = sum(s.Volume() for s in solids)
                             faithful = True
                             print("main: accepted rotated revolved fallback")
@@ -959,10 +963,11 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                             assemble.assemble_main(route_jsons, out_path=fallback)
                     if os.path.isfile(fallback):
                         alt = cq.importers.importStep(fallback).solids().vals()
-                        if alt and fidelity.check(work, alt):
+                        if alt and fidelity.check(work, alt, collector=candidate_metrics):
                             import shutil
                             shutil.copyfile(fallback, out_path)
                             solids = alt
+                            metrics = dict(candidate_metrics)
                             vol = sum(s.Volume() for s in solids)
                             faithful = True
                             print("main: accepted revolved fallback")
@@ -985,10 +990,11 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                         assemble.assemble_main(route_jsons, out_path=fallback)
                         alt = (cq.importers.importStep(fallback).solids().vals()
                                if os.path.isfile(fallback) else [])
-                        if alt and fidelity.check(work, alt):
+                        if alt and fidelity.check(work, alt, collector=candidate_metrics):
                             import shutil
                             shutil.copyfile(fallback, out_path)
                             solids = alt
+                            metrics = dict(candidate_metrics)
                             vol = sum(s.Volume() for s in solids)
                             faithful = True
                             print("main: accepted filleted assembly fallback")
@@ -997,6 +1003,7 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                             import shutil
                             shutil.copyfile(fallback, out_path)
                             solids = alt
+                            metrics = dict(candidate_metrics)
                             vol = sum(s.Volume() for s in solids)
                             print("main: retained superior subtractive fallback "
                                   "for inspection (still failed fidelity)")
@@ -1007,9 +1014,11 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                     import sculpted_plate
                     sp_solids, sp_faithful = sculpted_plate.recover(
                         work, out_path, hinge_json, tors,
-                        existing_solids=solids, td=td)
+                        existing_solids=solids, td=td,
+                        collector=candidate_metrics)
                     if sp_solids:
                         solids = sp_solids
+                        metrics = dict(candidate_metrics)
                         vol = sum(s.Volume() for s in solids)
                         faithful = sp_faithful
                 except Exception as exc:
@@ -1027,7 +1036,7 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
                         pass
                 print(f"RESULT: FIDELITY_FAILED exit={EXIT_FIDELITY} in={in_path} "
                       f"out={out_path} solids={len(solids)} volume={vol:.4f} "
-                      "(output retained for inspection)")
+                      f"(output retained for inspection) reason={','.join(metrics['reasons'])}")
                 return EXIT_FIDELITY
         if out_scale != 1.0:
             # --out-units: scale the reconstructed solid AFTER the fidelity

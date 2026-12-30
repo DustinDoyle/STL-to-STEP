@@ -665,7 +665,8 @@ def _measure_solid(in_path, solid):
     return passed, float(verr), dev, topo
 
 
-def recover(in_path, out_path, hinge_json, tori, existing_solids=None, td=None):
+def recover(in_path, out_path, hinge_json, tori, existing_solids=None, td=None,
+            collector=None):
     """Attempt sculpted-plate fallback recovery after a fidelity failure.
 
     Returns (solids, faithful) if accepted, else (None, False).
@@ -733,7 +734,8 @@ def recover(in_path, out_path, hinge_json, tori, existing_solids=None, td=None):
                 accept = True
         if not accept:
             return None, False
-        faithful = fidelity.check(in_path, alt)
+        faithful = (fidelity.check(in_path, alt) if collector is None else
+                    fidelity.check(in_path, alt, collector=collector))
         shutil.copyfile(cand_path, out_path)
         return alt, faithful
 

@@ -67,6 +67,14 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
 ## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan, rebased on Dustin's `bc66785` — re-verify, don't trust)
 
+> **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
+> path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on
+> the main `RESULT: FIDELITY_FAILED` line. Tests: `tests/test_fidelity_reasons.py`;
+> verification details are in the top entry of `work/STATE.md`. GUI parsing and
+> the skip-fillets/chamfers/spheroid emitters remain for the local GUI agent /
+> deferred Phase 2. Older entries below describe the earlier plan.
+
+
 > Successor session (2026-12-29, night, cont. 5): Dustin's three
 > follow-up requests, all answered —
 > **(1) All-input coverage (his question: "how many stl/3mf/step inputs

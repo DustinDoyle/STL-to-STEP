@@ -292,7 +292,7 @@ def _genus(body):
     return "?"
 
 
-def check(input_path, solids):
+def check(input_path, solids, collector=None):
     """Print per-body diagnostics; return True only if every body matches."""
     from scipy.optimize import linear_sum_assignment
 
@@ -302,13 +302,21 @@ def check(input_path, solids):
         inputs = _group_cavities(inputs)
     outputs = [_solid_body(s) for s in solids]
     ok = True
+    if collector is not None:
+        reasons, worst, worst_score = set(), None, None
     print(f"fidelity: input bodies={len(inputs)} output solids={len(outputs)}")
     if len(inputs) != len(outputs):
         print(f"WARNING: fidelity body-count mismatch: input={len(inputs)} "
               f"output={len(outputs)}")
         ok = False
+        if collector is not None:
+            reasons.add("count")
     if not inputs or not outputs:
         print("WARNING: fidelity check found no bodies to compare")
+        if collector is not None:
+            reasons.add("empty")
+            collector.clear()
+            collector.update(reasons=sorted(reasons), worst=None)
         return False
 
     cost = np.empty((len(inputs), len(outputs)), dtype=np.float64)
@@ -335,14 +343,31 @@ def check(input_path, solids):
         if not np.isfinite(verr) or verr > MAX_VOLUME_ERROR:
             issues.append(f"volume error {verr * 100:.3f}% > "
                           f"{MAX_VOLUME_ERROR * 100:.3f}%")
+            if collector is not None:
+                reasons.add("volume")
         topo = a["euler"] == b["euler"] and a["closed"] == b["closed"]
         if not topo:
             issues.append(f"topology mismatch Euler {a['euler']} -> {b['euler']}, "
                           f"closed {a['closed']} -> {b['closed']}")
+            if collector is not None:
+                reasons.add("topology")
         if not b["closed"]:
             issues.append("output surface is not closed/manifold")
+            if collector is not None:
+                reasons.add("manifold")
         if not np.isfinite(dev) or dev > limit:
             issues.append(f"surface deviation {dev:.4f} mm > {limit:.4f} mm")
+            if collector is not None:
+                reasons.add("deviation")
+        if collector is not None and issues:
+            # Worst failing body: largest normalized volume or deviation error.
+            score = max(float(verr) / MAX_VOLUME_ERROR, dev / limit)
+            if not np.isfinite(score):
+                score = float("inf")
+            if worst is None or score > worst_score:
+                worst_score = score
+                worst = dict(volume_error=float(verr), deviation=dev, limit=float(limit),
+                             euler_in=a["euler"], euler_out=b["euler"])
         status = "FAIL" if issues else "PASS"
         print(f"fidelity: body {i} -> solid {j}: {status} "
               f"volume={a['volume']:.4f} -> {b['volume']:.4f} mm3 "
@@ -370,6 +395,9 @@ def check(input_path, solids):
                   f"(output volume={b['volume']:.4f} mm3, Euler={b['euler']})")
     print(f"fidelity: {'PASS' if ok else 'FAIL'} "
           f"({time.perf_counter() - start:.3f} s)")
+    if collector is not None:
+        collector.clear()
+        collector.update(reasons=sorted(reasons), worst=worst)
     return ok
 
 

@@ -5,6 +5,21 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (exit-4 reason reporting, Layer 3 Phase 1):_
+- Report-only: optional `fidelity.check(..., collector=None)` records
+  `reasons` (`count`, `deviation`, `empty`, `manifold`, `topology`, `volume`)
+  and `worst`; the main-path `RESULT: FIDELITY_FAILED` line now ends with
+  `reason=...` for the retained output. Discarded fallback candidates do not
+  change the reported reasons; `sculpted_plate.recover` forwards an optional
+  collector so retained sculpted results are reported correctly.
+  `collector=None` is unchanged. GUI, skip-fillets/chamfers, and spheroid
+  emitters are unchanged (deferred).
+- **Verified (light):** `py_compile`; `tests/test_fidelity_reasons.py` 8 passed;
+  `tests/test_units.py` 28 passed; cavity box test passed; 2 targeted
+  `tests/test_unfilled_volume.py` cases passed. A combined fillet/diagnostic
+  run and a separate default-fillet test timed out; those are not verified.
+  Full pytest, golden pins, and tier runs were not run.
+
 _2026-12-29 (night successor session, cont. 5: all-input coverage
 answer + Shoulder_Pad promotion + Layer-3 plan; Dustin's `bc66785`
 (Shoulder_Pad v5) landed mid-session, rebased on top):_
