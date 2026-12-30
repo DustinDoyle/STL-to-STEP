@@ -534,6 +534,16 @@ def _clip_middle(text, limit=140):
     return text[:head] + "…" + text[-(keep - head):]
 
 
+def _fmt_min_sec(seconds):
+    """Duration as m:ss.00 for the batch-table Time column (Dustin
+    2026-12-30): minutes unpadded, seconds zero-padded to two digits with
+    hundredths — 65.23 -> '1:05.23', 5.2 -> '0:05.20', 3661.5 -> '61:01.50'.
+    Rounds to hundredths FIRST so 59.999 rolls over to '1:00.00', not '0:60.00'."""
+    total_cs = int(round(max(0.0, float(seconds)) * 100))  # hundredths of a second
+    minutes, rest = divmod(total_cs, 6000)
+    return f"{minutes}:{rest // 100:02d}.{rest % 100:02d}"
+
+
 # -----------------------------------------------------------------------------
 # WSL / pasted-path intake helpers
 #
@@ -967,7 +977,7 @@ class STLToSTEPGui:
             # default window width (Dustin 2026-12-27); only "note"
             # stretches when the window is resized.
             "status": ("Status", 75),
-            "time_s": ("Time (s)", 65),
+            "time_s": ("Time", 65),
             "in_kb": ("In (KB)", 65),
             "out_kb": ("Out (KB)", 65),
             "exit": ("Exit", 40),
@@ -1571,7 +1581,7 @@ class STLToSTEPGui:
                         "fidelity_lines": "",
                     }
                     results.append(rec)
-                    self._update_row(iid, "Skipped", "0.00", "-", "-", "File exists")
+                    self._update_row(iid, "Skipped", _fmt_min_sec(0.0), "-", "-", "File exists")
                     self._update_progress(idx, total)
                     continue
                 elif action in ("auto-increment", "increment"):
@@ -1684,7 +1694,7 @@ class STLToSTEPGui:
             self._update_row(
                 iid,
                 status,
-                f"{elapsed:.2f}",
+                _fmt_min_sec(elapsed),
                 f"{round(out_bytes / 1024, 1)}" if out_bytes else "-",
                 str(exit_code),
                 note,
