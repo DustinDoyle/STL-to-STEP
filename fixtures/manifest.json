@@ -3725,6 +3725,36 @@
      "e2e_status_20261230": "DECLINED exit 2 at e6e173e (default flags): 0 solids reconstructed -- 153 plane patches (0 cylinders/spheres/tori/cones), 137/153 non-axis-aligned, box grouping fails (box=no, vol_ratio=nan); no output written. Registered as stabilizing in local_test_tiers.json (family Stock); exit 2 is in the XFAIL set {2,4,5}, so the full tier reports XFAIL until the decline is fixed."
     }
    }
+  },
+  "Stock_Simple": {
+   "source": "Dustin -- real user part (stock blank, 'simple'). Added to fixtures/stl/ (tracked as 63ac5a2) 2026-12-30 per Dustin directive. Dustin stats 2026-12-30: Steel, mass 562.726 g at 0.008 g/mm^3, bbox 25.00 x 105.50 x 82.49 mm, center of mass 0.00 / 177.236 / -29.62 mm. Probed via trimesh 2026-12-30: watertight, euler 0 (genus 1 -- one through-hole body), 5200 tris / 2600 verts, mesh volume 71684.8498 mm^3, area 35913.88 mm^2; Dustin GT and mesh agree to <0.01 mm3.",
+   "bbox_extents_measured": [25.0002, 105.5, 82.49],
+   "files": {
+    "stock_simple": {
+     "file": "Stock_Simple.stl",
+     "volume_dustin": 71684.851,
+     "volume_mesh": 71684.8498,
+     "tris": 5200,
+     "watertight": true,
+     "euler": 0,
+     "e2e_status_20261230": "FIDELITY_FAILED exit 4 at 4346b27 (default flags), two stages: (1) raw additive reconstruct ('no hole features') -> 4 solids; body 0 vs solid 0 fails badly (3321.50 mm^3 = -95.4%, Euler 0->2 genus 1->0 MISMATCH, dev max 72.6911 > 0.6812 limit). (2) fillet fallback -> 1 solid 72279.0628 mm^3 (+0.83% vs mesh), Euler 0->0 genus 1->1 topology=match, but dev max 1.5241 mm > 0.6812 limit -> final FAIL, reason=deviation. The through-hole topology IS preserved by the fallback; surface deviation is the sole remaining gate failure at the final stage. Output retained for inspection. Registered as stabilizing in local_test_tiers.json (family Stock)."
+    }
+   }
+  },
+  "Stock_Very_Simple": {
+   "source": "Dustin -- real user part (stock blank, 'very simple'). Added to fixtures/stl/ (tracked as 63ac5a2) 2026-12-30 per Dustin directive. Dustin stats 2026-12-30: Steel, mass 125.437 g at 0.008 g/mm^3, bbox 25.00 x 30.50 x 64.629 mm, center of mass 0.001 / 133.112 / -21.651 mm. Probed via trimesh 2026-12-30: watertight, euler 0 (genus 1), 2550 tris / 1275 verts, mesh volume 15979.2847 mm^3, area 10245.56 mm^2. NOTE: same 127584-byte file size as Stock.stl but different sha256 -- distinct geometry, not a duplicate.",
+   "bbox_extents_measured": [25.0002, 30.5, 64.6292],
+   "files": {
+    "stock_very_simple": {
+     "file": "Stock_Very_Simple.stl",
+     "volume_dustin": 15979.287,
+     "volume_mesh": 15979.2847,
+     "tris": 2550,
+     "watertight": true,
+     "euler": 0,
+     "e2e_status_20261230": "FIDELITY_FAILED exit 4 at 4346b27 (default flags), two stages: (1) raw additive reconstruct -> 1 solid 1371.4275 mm^3 (-91.4% vs mesh), Euler 0->2 genus 1->0 MISMATCH, dev max 45.9128 > 0.3786 limit; the RESULT line reports this stage (volume=1371.4275, reason=deviation,topology,volume). (2) fillet fallback -> 1 solid 15971.9902 mm^3 (-0.046% vs mesh!), Euler 0->0 genus 1->1 topology=match, dev max 3.6414 mm > 0.3786 limit -> FAIL on deviation. The through-hole topology IS preserved by the fallback; surface deviation is the sole remaining gate failure at the final stage. Registered as stabilizing in local_test_tiers.json (family Stock)."
+    }
+   }
   }
  }
 }

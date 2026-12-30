@@ -5,6 +5,49 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (Stock_Simple.stl + Stock_Very_Simple.stl: pushed +
+registered stabilizing; surface deviation is the only remaining
+gate failure):_
+- Dustin: "do the same, test push and the like for the other
+  stock_ files I added to fixtures/stl" + GT stats for both parts.
+- Pushed as `63ac5a2`.  Mesh verification (trimesh): both
+  watertight, single body, winding consistent, **Euler 0 (genus 1
+  -- one through-hole each)**; Stock_Simple 5200 tris / volume
+  71684.8498 mm3 / bbox 25.00 x 105.5 x 82.49 (Dustin GT 71684.851
+  agrees to <0.01 mm3; area 35913.88); Stock_Very_Simple 2550 tris
+  / 15979.2847 mm3 / bbox 25.00 x 30.5 x 64.629 (Dustin GT
+  15979.287).  Stock_Very_Simple is the same 127584-byte size as
+  Stock.stl but a different sha256 -- distinct geometry, not a
+  duplicate.
+- First E2E (default flags, tree `4346b27`): both **FIDELITY_FAILED
+  exit 4**, two stages:
+  - Raw additive reconstruct ("no hole features") fails hard --
+    Stock_Simple: 4 solids, body-0->solid-0 volume -95.4%, genus
+    1->0, dev max 72.6911 > 0.6812; Stock_Very_Simple: 1 solid
+    1371.4275 mm3 (-91.4%), genus 1->0, dev 45.9128 > 0.3786.  The
+    RESULT line reports this stage for Very_Simple
+    (reason=deviation,topology,volume).
+  - **Fillet-fallback solid preserves the through-hole** (Euler
+    0->0, topology match) at excellent volume (Simple 72279.06 =
+    +0.83%; Very_Simple 15971.99 = **-0.046%**) -- fails on
+    **surface deviation alone**: 1.5241 mm > 0.6812 / 3.6414 mm >
+    0.3786 limits.  Deviation is the sole remaining gate failure
+    at the final stage (contrary to a first read of the logs, the
+    hole is NOT lost in the retained output).
+- Registered: `local_test_tiers.json` (both stabilizing, family
+  Stock, notes record the two stages; full tier now 26 real = 18
+  passing + 8 stabilizing; Stock family = 7 entries: 4 STL + 3
+  STEP) + `fixtures/manifest.json` (two new families with Dustin's
+  GT `volume_dustin` + two-stage `e2e_status_20261230` records).
+- Verified: JSONs parse; `--list` shows both; harness single-part
+  runs -> **XFAIL -> LOCAL TESTS PASSED**.  (Harness "max dev" =
+  max of all `deviation max=` in the final-check section --
+  1.5241/3.6414, the final-stage numbers.)
+- Tracker/golden untouched (same reasoning as the
+  Stock_Extremely_Simple entry); the manifest-driven tracker set
+  picks both up on the next `track_runs.py --set all` +
+  `gen_golden.py`.
+
 _2026-12-30 (Stock_Extremely_Simple.stl: pushed + registered as
 stabilizing):_
 - Dustin: "push fixtures/stl/stock extremely simple.stl", then "It

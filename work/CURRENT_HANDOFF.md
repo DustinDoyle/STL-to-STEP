@@ -191,6 +191,28 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > names); the next `track_runs.py --set all` + `gen_golden.py`
 > picks the fixture up automatically (declined parts pin as
 > exit-2/no-output entries, like `Stock_A3_*.step`).
+>
+> **Follow-up 5 (2026-12-30, Dustin: "do the same for the other
+> stock_ files"):** `Stock_Simple.stl` + `Stock_Very_Simple.stl`
+> pushed as `63ac5a2` (Very_Simple is the same 127584 bytes as
+> Stock.stl but a different sha256 — not a duplicate). Both
+> watertight, genus 1 (Euler 0, one through-hole); Dustin's GT
+> stats match the meshes to <0.01 mm³. First E2E (tree `4346b27`):
+> both **FIDELITY_FAILED exit 4** with the same two-stage
+> signature — the raw additive reconstruct fails hard (Simple: 4
+> solids, body-0 volume -95.4%, genus 1→0, dev 72.69 mm;
+> Very_Simple: 1 solid, -91.4%, genus 1→0, dev 45.91 mm — the
+> RESULT line reports this stage for Very_Simple), but the
+> **fillet-fallback solid preserves the hole** (Euler 0→0,
+> topology match) at excellent volume (Simple +0.83%, Very_Simple
+> **-0.046%**); the only remaining gate failure is **surface
+> deviation**: 1.5241 > 0.6812 mm / 3.6414 > 0.3786 mm. Both
+> registered **stabilizing** (family Stock; full tier now 26 real:
+> 18 passing + 8 stabilizing) + manifest families with Dustin's
+> GT. Verified: harness single-part runs → both XFAIL → LOCAL
+> TESTS PASSED. Stock family now 7 entries (4 STL + 3 STEP), all
+> stabilizing. Tracker/golden untouched (same reasoning as
+> follow-up 4).
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on
