@@ -1,5 +1,5 @@
 {
-  "description": "Local test tiers and real-part registry. To promote a real part, change its status from stabilizing to passing; it will then run in medium. Set smoke to true to include a passing part in smoke as well. Stabilizing parts are non-strict expected failures: exits 2 and 4 are reported as XFAIL; crashes, timeouts and missing files still fail.",
+  "description": "Local test tiers and real-part registry. To promote a real part, change its status from stabilizing to passing; it will then run in medium. Set smoke to true to include a passing part in smoke as well. Stabilizing parts are non-strict expected failures: exits 2, 4 and 5 are reported as XFAIL; crashes, timeouts and missing files still fail.",
   "tiers": {
     "smoke": {
       "description": "Fast smoke / regression",

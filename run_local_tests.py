@@ -660,7 +660,10 @@ def execute_job(job, args, run_dir, env, processes):
 
     if not problems:
         status = "PASS" if job["status"] == "passing" else "XPASS"
-    elif (job["status"] == "stabilizing" and rc in (2, 4)
+    elif (job["status"] == "stabilizing" and rc in (2, 4, 5)
+          # Dustin 2026-12-29: exit 5 (approximation applied via
+          # --recovery) is the same class of expected non-pass as
+          # declined (2) / fidelity-reject (4).
           and not args.strict):
         status = "XFAIL"
     else:

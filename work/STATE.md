@@ -5,6 +5,39 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (Dustin's call: exit 5 counts as XFAIL for stabilizing
+jobs; implemented same day):_
+- Dustin: "I believe exit 5 should count as a xfail." Implemented in
+  `run_local_tests.py`: the stabilizing-job XFAIL branch now covers
+  `rc in (2, 4, 5)` (was `(2, 4)`, dated comment added); the
+  `local_test_tiers.json` description updated to match ("exits 2, 4
+  and 5 are reported as XFAIL").  XFAIL = expected failure for a
+  stabilizing-tier part (declined / fidelity-rejected / approximated,
+  non-strict mode): reported in the CSV but not a regression —
+  crashes, timeouts and missing output still FAIL.  Edge case noted:
+  exit 5 can carry a PASSED informational check of the approximation
+  (recovery.py allows passed=True); it still XFAILs — consistent with
+  "the part is not a faithful parametric reconstruction".
+- Verified: run_local_tests.py imports clean, tiers JSON parses, new
+  branch present; no other rc-2/4 branch exists in the harness
+  (grep); track_runs.py has no XFAIL logic (display-only tracker).
+- Fit-check reporting question (Dustin's): YES — on the exit-5 path
+  recovery.py runs the SAME `fidelity.check()` as the main gate, so
+  stdout carries the full per-body block (volume in->out + error %,
+  deviation max vs limit, Euler/genus/topology) + final
+  "fidelity: PASS/FAIL"; Dustin's NOTE line gives the verdict
+  ("passed" / "NOT passed" / "unavailable (check disabled or
+  skipped)" when fidelity_check=False or the check raises); the
+  RESULT line carries output volume.  GUI: the CSV already captures
+  all of it (fidelity_lines = fidelity block + NOTE + RESULT; and
+  fidelity_summary parses the approximation's FAIL block to
+  "volume 1.619% (76,250.00 -> 75,015.43 mm3), deviation 0.3000 mm >
+  0.2500 mm limit" — verified on synthetic exit-5 stdout; an
+  all-PASS approximation check yields summary None per the clean-pass
+  rule).  The Note COLUMN shows only mode/kind — extending it with
+  the gate verdict is a small offer, not done (Dustin's display
+  call).
+
 _2026-12-29 (GUI-side exit 5 APPROXIMATED; rebased on Dustin's
 `aa88284`; closes the GUI item in his entry below):_
 - Rebased onto `aa88284` (fast-forward — it sits directly on

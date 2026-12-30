@@ -123,6 +123,15 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > new RESULT line (regex alternation + verdict-map `5:` entries —
 > zero behavior change today; neither passes --recovery yet). §8
 > remains the design record.
+>
+> **Same-day follow-up:** Dustin decided exit 5 counts as XFAIL for
+> stabilizing-tier jobs — implemented in `run_local_tests.py`
+> (`rc in (2, 4, 5)`) + `local_test_tiers.json` description updated.
+> Also answered his fit-check question: the exit-5 path runs the same
+> `fidelity.check()` as the main gate, so stdout carries the full
+> per-body volume/deviation block + Dustin's verdict NOTE; the GUI
+> CSV captures it all (Note column shows mode/kind only — verdict
+> extension offered, not done).
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on
