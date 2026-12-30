@@ -150,14 +150,14 @@ interfaces with the arc/sector prisms (x=0, y=5). The interfaces are not
 boundary faces of the union, so the box rule sees only one plane level along
 X and Y and no pure plane-based rule can emit the block.
 
-- **(a) Implemented now:** keep the honest sector-only additive output and
+- **(a) Implemented, retained as fallback:** keep the honest sector-only additive output and
   explicitly report unfilled volume in mm3 and percent when the total output
   volume is more than the existing 2% fidelity tolerance below the input.
   reconstruct.py labels the additive-stage diagnostic; main.py reports the
   final retained output after all fallbacks. Over-filled outputs and normal
   passing solids do not get a final unfilled-volume warning. Geometry, exit
   codes, and fidelity thresholds are unchanged.
-- **(c) Preferred follow-on if this pattern becomes common:** boolean-union
+- **(c) Implemented 2026-12-29 (see below); original proposal:** boolean-union
   sector prisms when their radial faces are coplanar with already-detected
   walls, filling the exact rectangular region analytically.
 - **(b) Avoided for now:** convex-hull / tangent-plane fills risk over-filling
@@ -166,6 +166,58 @@ X and Y and no pure plane-based rule can emit the block.
 The existing main-pipeline subtractive fallback already recovers the complete
 5-10 solid at all three detail levels (exit 0); that fallback is preserved.
 In that case only the additive-stage diagnostic describes the intermediate gap.
+
+#### Option (c) coplanar sector-union fill (2026-12-29)
+
+Option (c) is implemented (2026-12-29) in `sector_union.py`, called by
+`reconstruct.main` after sector-prism recovery and the normal fusion step.
+It is geometry-driven: no fixture name, fixed dimension, or fixed axis is used.
+
+- **Mechanism:** find partial-cylinder sector prisms sharing one extrusion axis
+  and axial span, and require at least one sector radial face to be coplanar
+  with a detected planar wall. Arrange the sector radial lines and detected
+  side-wall lines in the cross-section, excluding tessellation chords of the
+  sectors. Each bounded cell whose center lies inside the input mesh, outside
+  all recovered solids, and which touches a radial line is extruded over the
+  shared span. These polygonal extrusions are fuzzy-fused with the solids at
+  1e-4 mm, and coplanar faces are merged with `ShapeUpgrade_UnifySameDomain`.
+  No convex hull is used.
+- **Gates:** accept only one valid manifold solid, no B-spline or Bezier
+  surfaces, Euler characteristic matching the single input body, and both
+  absolute volume error and maximum bidirectional surface deviation improved.
+- **Fallback:** if no fill is found, a gate rejects the union, or an exception
+  occurs, retain the previous sector-only result and its unfilled-volume
+  report (option a). The existing main-pipeline subtractive fallback remains
+  available.
+- **Toggle:** enabled by default; `CADREV_SECTOR_UNION=0` disables it.
+
+Results for `5-10_arc_with_flats_extruded` (true volume 2463.4954 mm3).
+Deviations are input-to-output / output-to-input. The "before" additive
+columns describe the intermediate sector-only result; the previous default
+CLI already reached a complete solid through the subtractive fallback.
+
+| Detail | Before additive volume | Before additive deviation (mm) | Before final CLI volume; deviation (mm); faces | After filled volume | After deviation (mm) | After volume error vs mesh |
+|---|---:|---:|---:|---:|---:|---:|
+| Low | 1963.4137 | 5.0000 / 3.3333 | 2463.4954; 0.0137 / 0.0157; 6 | 2463.4954 | 0.0137 / 0.0157 | +0.200% |
+| Medium | 1963.4136 | 5.0000 / 3.3333 | 2463.4954; 0.0071 / 0.0107; 6 | 2463.4953 | 0.0071 / 0.0107 | +0.136% |
+| Fine | 1963.4137 | 5.0000 / 3.3333 | 2463.2148; 0.0052 / 0.0044; 38 | 2463.4953 | 0.0027 / 0.0024 | +0.017% |
+
+Before deviations above were measured across both sector-only solids. All three detail levels exit 0 before and after. The filled
+additive result at every level is one valid solid with 6 faces (2 cylinders,
+4 planes), Euler 2, no B-splines, and no unfilled-volume warning; the
+subtractive fallback is no longer needed. Remaining deviation against the
+mesh comes mainly from tessellation.
+
+Verification: full pytest (excluding `test_gui_unit_choices_cover_known_units`)
+306 passed, 10 skipped, 1 deselected, 0 failed. Regression tests are in
+`tests/test_sector_union.py`, including synthetic parts of different sizes and
+a rotated part; `tests/test_unfilled_volume.py` retains the fallback diagnostic
+coverage with the pass disabled. Cube 20 medium, 4 Squares medium (3MF),
+Angle Bracket Fillet Medium, Funnel Cake Hard, Chair Tray, and Part Holder
+all exit 0 with the same volumes, face counts, and face types as `bb18243`.
+Golden check: 60/63 match; the three mismatches are missing `inbox/` inputs
+(Funnel Cake Hard, Funnel Cake Medium, Shoulder Pad). The 5-10 fixtures are
+not pinned in the golden ledger.
 
 ## 4. Open questions for Dustin
 

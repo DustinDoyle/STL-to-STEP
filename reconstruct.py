@@ -642,6 +642,17 @@ def main(json_paths, out_path="reconstructed.step", full_span=350.0, axis_tol=0.
         before = len(solids)
         solids = fuse_solids(solids)
         print(f"  fused solids: {before} -> {len(solids)}")
+    # Coplanar sector-union fill (flat-block / concave-fill option c): join
+    # sector prisms across a missing flat block bounded by their radial faces
+    # and detected walls.  Accepted only when the union is a single valid
+    # analytic solid that improves volume and deviation; otherwise the
+    # sector-only solids (and their unfilled-volume report) are kept.
+    if any(True for _ in solids):
+        try:
+            import sector_union
+            solids, _filled = sector_union.fill_sector_gaps(solids, patches)
+        except Exception:
+            pass
     comp = cq.Compound.makeCompound(solids)
     cq.exporters.export(comp, out_path)
 

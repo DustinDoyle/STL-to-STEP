@@ -27,7 +27,9 @@ def _gaps(capsys):
 
 
 @pytest.fixture
-def additive_arc(tmp_path, capsys):
+def additive_arc(tmp_path, monkeypatch, capsys):
+    # Exercise the sector-only fallback and its unfilled-volume diagnostics.
+    monkeypatch.setenv("CADREV_SECTOR_UNION", "0")
     h = str(tmp_path / "hinge.json")
     p = str(tmp_path / "planes.json")
     out = str(tmp_path / "additive.step")
@@ -60,7 +62,8 @@ def test_additive_arc_reports_missing_flat_block(additive_arc):
     assert "2 sector/arc prism(s)" in final
 
 
-def test_default_arc_fallback_has_no_final_gap(tmp_path, capsys):
+def test_default_arc_fallback_has_no_final_gap(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("CADREV_SECTOR_UNION", "0")
     out = str(tmp_path / "arc.step")
     assert main.run(ARC, out) == main.EXIT_OK
     lines = _gaps(capsys)
@@ -70,6 +73,23 @@ def test_default_arc_fallback_has_no_final_gap(tmp_path, capsys):
     assert len(solids) == 1
     assert solids[0].isValid()
     assert solids[0].Volume() == pytest.approx(2463.4954, abs=0.001)
+
+
+def test_default_arc_sector_union_has_no_gap(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("CADREV_SECTOR_UNION", raising=False)
+
+    def no_fallback(*args, **kwargs):
+        return 0, True
+
+    monkeypatch.setattr(assemble, "assemble_main", no_fallback)
+    out = str(tmp_path / "arc.step")
+    assert main.run(ARC, out) == main.EXIT_OK
+    assert _gaps(capsys) == []
+    solids = cq.importers.importStep(out).solids().vals()
+    assert len(solids) == 1
+    assert solids[0].isValid()
+    assert solids[0].Volume() == pytest.approx(2463.4954, abs=0.001)
+    assert fidelity.final_unfilled_volume_message(ARC, solids) is None
 
 
 def test_final_underfilled_output_reports_gap(tmp_path, monkeypatch, capsys):
@@ -89,6 +109,8 @@ def test_final_underfilled_output_reports_gap(tmp_path, monkeypatch, capsys):
 
 
 def test_final_arc_gap_when_fallback_unavailable(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("CADREV_SECTOR_UNION", "0")
+
     def no_fallback(*args, **kwargs):
         return 0, True
 
