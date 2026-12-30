@@ -190,7 +190,8 @@ def unique_output_path(dest_dir: Path, stem: str, suffix: str = ".step") -> Path
 # the batch table's "Output / Error Snippet" column (Dustin 2026-12-28:
 # the column itself should explain the error type — no tooltip needed).
 # Exit-code semantics are tool-specific, so the command template picks the
-# table: main.py uses 1=error, 2=declined, 3=usage, 4=fidelity-gate;
+# table: main.py uses 1=error, 2=declined, 3=usage, 4=fidelity-gate,
+# 5=approximated;
 # convert_3mf.py uses 1=error, 2=strict-watertight failure (argparse also
 # exits 2 on bad flags).
 _MAIN_PY_EXIT_HELP = {
@@ -200,9 +201,8 @@ _MAIN_PY_EXIT_HELP = {
     3: "usage error — bad arguments (input path/extension or command template)",
     4: ("fidelity gate failure — the reconstructed STEP did not match the "
         "input within tolerance (volume/topology/deviation)"),
-    5: ("approximation applied (--recovery fallback: region fill, pocket "
-        "cut or whole-body prism) — the output STEP was written but is not "
-        "a fidelity pass; inspect it before use"),
+    5: ("approximation applied — the output STEP was written but is not a "
+        "fidelity pass; inspect it before use"),
 }
 _CONVERT_3MF_EXIT_HELP = {
     1: "conversion failed (generic error)",
@@ -464,6 +464,31 @@ def approx_summary(stdout_text):
         if m:
             parts.append(f"{key}={m.group(1)}")
     return ", ".join(parts)
+
+
+# Dustin's aa88284 NOTE line (recovery.py _report_approximation) states the
+# verdict of the approximation's own fidelity check in prose; these three
+# phrases are its complete, mutually exclusive set.
+_APPROX_GATE_PHRASES = (
+    ("the fidelity check of the approximation passed", "passed"),
+    ("the fidelity gate was NOT passed", "failed"),
+    ("the fidelity gate result is unavailable", "unavailable"),
+)
+
+
+def gate_verdict(stdout_text):
+    """Verdict of the approximation's own fidelity check, parsed from the
+    one-shot "main: NOTE: exit 5 — ..." line Dustin's aa88284 emits.
+    Returns "passed" / "failed" / "unavailable" (check disabled or raised),
+    or "" when no NOTE line is present (truncated stdout, non-recovery
+    run).  The full per-body numbers live in fidelity_lines (CSV); this
+    feeds the Note column's exit-5 suffix (Dustin 2026-12-29)."""
+    if not stdout_text:
+        return ""
+    for phrase, verdict in _APPROX_GATE_PHRASES:
+        if phrase in stdout_text:
+            return verdict
+    return ""
 
 
 def _clip_middle(text, limit=140):
@@ -1576,13 +1601,20 @@ class STLToSTEPGui:
                 # failure (exit 4) the captured stdout's per-body numbers
                 # lead the note when they parse (Dustin 2026-12-29); for
                 # the applied approximation (exit 5, aa88284) the RESULT
-                # line's recovery=/kind= fields do; the note stays ~140
-                # chars (mid-clipped), the CSV keeps the full summary +
-                # raw lines.
+                # line's recovery=/kind= fields do, followed by the
+                # approximation's own gate verdict parsed from Dustin's
+                # NOTE line (Dustin 2026-12-29); the note stays ~140 chars
+                # (mid-clipped), the CSV keeps the full summary + raw lines.
                 if exit_code == 4 and fsum:
                     expl = _clip_middle(f"Exit 4: fidelity gate failed — {fsum}")
                 elif exit_code == 5 and afields:
-                    expl = _clip_middle(f"Exit 5: approximation applied — {afields}")
+                    gate = gate_verdict(stdout_text)
+                    note5 = f"Exit 5: approximation applied — {afields}"
+                    if gate == "unavailable":
+                        note5 += "; gate verdict unavailable"
+                    elif gate:
+                        note5 += f"; approximation gate {gate}"
+                    expl = _clip_middle(note5)
                 else:
                     expl = explain_exit_code(exit_code, self.cmd_var.get(),
                                              stdout_text)

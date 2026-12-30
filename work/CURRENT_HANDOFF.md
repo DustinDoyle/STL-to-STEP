@@ -132,6 +132,22 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > per-body volume/deviation block + Dustin's verdict NOTE; the GUI
 > CSV captures it all (Note column shows mode/kind only — verdict
 > extension offered, not done).
+>
+> **Same-day follow-up 2:** Dustin approved the verdict extension
+> (with his wording for the fieldless case). Implemented in
+> `stl_to_step_gui.py`: new `gate_verdict()` parses the three
+> aa88284 NOTE phrases (passed / failed / unavailable); field-carrying
+> exit-5 notes append `; approximation gate failed|passed` (or
+> `; gate verdict unavailable`); fieldless `--skip-fillets`/
+> `--skip-chamfers` notes become Dustin's plain text "Exit 5:
+> approximation applied — the output STEP was written but is not a
+> fidelity pass; inspect it before use" (the `_MAIN_PY_EXIT_HELP[5]`
+> entry dropped its `(--recovery fallback: …)` parenthetical to match;
+> `explain_exit_code` has a single call site, so nothing else moved).
+> Smoke **152/152** (+5: 4 `gate_verdict` unit checks + a failed-gate
+> e2e worker run); `test_units` + `test_planar_polyhedra` **33
+> passed** (the AST-extracted `explain_exit_code` is unaffected by the
+> wording change — it pins exit 2 / convert_3mf / code 0 only).
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on

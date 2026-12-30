@@ -8,7 +8,8 @@ flag-append logic, folder memory (dialogs reopen in the last folder;
 working dir + destination folder persist), the exit-4 fidelity parser /
 note / csv-only report + Layer-3 reason=-token parsing
 (work/PLAN_exit4_useful.md Layers 1-3) + the exit-5 APPROXIMATED row /
-note / csv capture, then destroys without saving settings."""
+note (incl. the gate-verdict suffix) / csv capture, then destroys
+without saving settings."""
 import csv
 import json
 import os
@@ -670,9 +671,11 @@ check("summary: reason= regex anchored to the FIDELITY_FAILED RESULT line",
 
 # --- Exit 5 (Dustin's aa88284): APPROXIMATED status + note ---
 # recovery.py's _report_approximation emits the NOTE + RESULT lines below;
-# approx_summary() feeds the Note column's field prefix, the exit-help
-# table is the fallback (fieldless --skip-fillets/--skip-chamfers emitters),
-# and fidelity_lines captures both lines for the CSV.
+# approx_summary() feeds the Note column's field prefix, gate_verdict()
+# parses the NOTE line's gate verdict (Dustin 2026-12-29: appended to the
+# note when the RESULT line carries fields), the exit-help table is the
+# fallback (fieldless --skip-fillets/--skip-chamfers emitters -> Dustin's
+# plain wording), and fidelity_lines captures both lines for the CSV.
 APPROX_NOTE = (
     "main: NOTE: exit 5 — an approximation was applied (--recovery=simple, "
     "localized region edit); the fidelity check of the approximation passed. "
@@ -703,11 +706,27 @@ check("approx: OK / FIDELITY_FAILED RESULT lines ignored",
                          "RESULT: FIDELITY_FAILED exit=4 volume=1.0\n") == "")
 check("approx: empty/None stdout -> ''",
       gui.approx_summary("") == "" and gui.approx_summary(None) == "")
+# gate_verdict() (Dustin 2026-12-29): the verdict of the approximation's
+# own fidelity check, parsed from Dustin's aa88284 NOTE line.
+check("gate: NOTE 'passed' variant",
+      gui.gate_verdict(APPROX_STDOUT) == "passed",
+      repr(gui.gate_verdict(APPROX_STDOUT)))
+check("gate: NOTE 'NOT passed' variant",
+      gui.gate_verdict(APPROX_NOTE.replace(
+          "the fidelity check of the approximation passed.",
+          "the fidelity gate was NOT passed.")) == "failed")
+check("gate: NOTE 'unavailable' variant",
+      gui.gate_verdict(APPROX_NOTE.replace(
+          "the fidelity check of the approximation passed.",
+          "the fidelity gate result is unavailable (check disabled or "
+          "skipped).")) == "unavailable")
+check("gate: no NOTE line / empty stdout -> ''",
+      gui.gate_verdict(APPROX_RESULT) == "" and gui.gate_verdict("") == ""
+      and gui.gate_verdict(None) == "")
 _ex = gui.explain_exit_code(5, "python main.py {input} {output}")
-check("exit-5 help: main.py table entry",
-      _ex == ("Exit 5: approximation applied (--recovery fallback: region "
-              "fill, pocket cut or whole-body prism) — the output STEP was "
-              "written but is not a fidelity pass; inspect it before use"),
+check("exit-5 help: main.py table entry (Dustin 2026-12-29 wording)",
+      _ex == ("Exit 5: approximation applied — the output STEP was written "
+              "but is not a fidelity pass; inspect it before use"),
       repr(_ex))
 check("exit-5 help: convert_3mf table lacks 5 -> generic fallback",
       gui.explain_exit_code(5, "python convert_3mf.py {input} {output}")
@@ -866,10 +885,10 @@ try:
             (iid, status, ex, note))
         gui.subprocess.Popen = _FakePopenApprox
         app._run_worker(dest4)
-        check("worker: exit-5 note leads with recovery=/kind= fields",
-              bool(notes3) and notes3[-1][3].startswith(
+        check("worker: exit-5 note = fields + gate verdict",
+              bool(notes3) and notes3[-1][3] == (
                   "Exit 5: approximation applied — recovery=simple, "
-                  "kind=localized"),
+                  "kind=localized; approximation gate passed"),
               repr(notes3[-1][3]) if notes3 else "no rows")
         check("worker: row records APPROXIMATED + exit 5",
               bool(notes3) and notes3[-1][1] == "APPROXIMATED"
@@ -889,6 +908,34 @@ try:
                   bool(rows4) and rows4[0]["status"] == "APPROXIMATED"
                   and rows4[0]["exit_code"] == "5")
 
+        # exit 5 where the approximation's own fidelity check FAILED
+        # (Dustin 2026-12-29: the note carries the verdict)
+        notes3b = []
+        dest6 = work_dir / "dest6"
+        dest6.mkdir()
+        app._update_row = lambda iid, status, t, ok, ex, note: notes3b.append(
+            (iid, status, ex, note))
+
+        class _FakePopenApproxFailGate:
+            returncode = 5
+
+            def __init__(self, args, **kwargs):
+                pass
+
+            def communicate(self):
+                return (APPROX_NOTE.replace(
+                            "the fidelity check of the approximation passed.",
+                            "the fidelity gate was NOT passed.")
+                        + APPROX_RESULT), ""
+
+        gui.subprocess.Popen = _FakePopenApproxFailGate
+        app._run_worker(dest6)
+        check("worker: exit-5 note carries the FAILED gate verdict",
+              bool(notes3b) and notes3b[-1][3] == (
+                  "Exit 5: approximation applied — recovery=simple, "
+                  "kind=localized; approximation gate failed"),
+              repr(notes3b[-1][3]) if notes3b else "no rows")
+
         # fieldless exit-5 (the --skip-fillets/--skip-chamfers emitters)
         # -> note falls back to the exit-help table entry
         notes4 = []
@@ -899,8 +946,10 @@ try:
         gui.subprocess.Popen = _FakePopenApproxSkip
         app._run_worker(dest5)
         check("worker: fieldless exit-5 falls back to the help-table note",
-              bool(notes4) and notes4[-1][3].startswith(
-                  "Exit 5: approximation applied (--recovery fallback:"),
+              bool(notes4) and notes4[-1][3] == (
+                  "Exit 5: approximation applied — the output STEP was "
+                  "written but is not a fidelity pass; inspect it before "
+                  "use"),
               repr(notes4[-1][3]) if notes4 else "no rows")
 
         # _write_reports direct: schema uniformity + unknown-key robustness

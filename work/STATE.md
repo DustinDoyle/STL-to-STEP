@@ -5,6 +5,41 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (exit-5 Note column carries the approximation's gate
+verdict; Dustin approved the before/after preview with his wording
+for the fieldless case):_
+- `stl_to_step_gui.py`: new `gate_verdict()` parses Dustin's aa88284
+  NOTE line (`recovery.py _report_approximation`) — three mutually
+  exclusive phrases: "the fidelity check of the approximation
+  passed" → passed; "the fidelity gate was NOT passed" → failed;
+  "the fidelity gate result is unavailable" → unavailable (check
+  disabled or raised); "" when no NOTE line is present.  Exit-5 notes
+  with RESULT fields append `; approximation gate failed|passed` (or
+  `; gate verdict unavailable`), e.g. "Exit 5: approximation applied —
+  recovery=simple, kind=localized; approximation gate failed"; with no
+  NOTE line the note stays field-only (truncated-stdout safe).
+- Fieldless `--skip-fillets`/`--skip-chamfers` exit-5 notes become
+  Dustin's exact wording: "Exit 5: approximation applied — the output
+  STEP was written but is not a fidelity pass; inspect it before use"
+  (no parenthetical, no verdict — his 2026-12-29 directive).  The
+  `_MAIN_PY_EXIT_HELP[5]` entry dropped its "(--recovery fallback:
+  region fill, pocket cut or whole-body prism)" parenthetical to match;
+  `explain_exit_code` has a single call site (the note block), so no
+  other surface moved.  Table-header comment now lists 5=approximated.
+- Em-dash kept (codebase convention across all exit notes; Dustin's
+  message typed " - " casually).
+- `work/gui_smoke.py`: +5 checks → **152/152** (4 `gate_verdict` unit
+  checks over all three NOTE variants + no-NOTE; a failed-gate e2e
+  worker run driving the real `_run_worker` with Dustin's exact
+  emitter text); the field-carrying + fieldless note checks upgraded
+  from startswith to exact-match.  `test_units` +
+  `test_planar_polyhedra` **33 passed** (1:52) — the AST-extracted
+  `explain_exit_code` pins exit 2 / convert_3mf / code 0 only, so the
+  wording change is invisible to it.
+- Status stays APPROXIMATED even when the approximation's check
+  PASSED — the check is informational (prism-path header says so) and
+  the output is an approximation either way; the note now says which.
+
 _2026-12-29 (Dustin's call: exit 5 counts as XFAIL for stabilizing
 jobs; implemented same day):_
 - Dustin: "I believe exit 5 should count as a xfail." Implemented in
