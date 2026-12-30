@@ -65,6 +65,14 @@ try:
     check("persisted recovery value is valid",
           app.recovery_var.get() in gui.RECOVERY_MODES,
           repr(app.recovery_var.get()))
+    # Tooltip text is pinned: it drifted once (the pre-aa88284 "exit 0
+    # then means an approximation" claim) -- keep the hover text honest
+    # about exit 5 (aa88284; Dustin 2026-12-29).
+    _rtip = getattr(app, "recovery_tip", None)
+    check("recovery tooltip documents exit 5 (aa88284)",
+          _rtip is not None and "5 (APPROXIMATED)" in _rtip.text
+          and "then means an approximation" not in _rtip.text,
+          repr(_rtip.text[-64:]) if _rtip else "no recovery_tip ref")
 
     # Help button near the top (row 0 of the config area per layout)
     help_btns = [w for w in root.winfo_children()]

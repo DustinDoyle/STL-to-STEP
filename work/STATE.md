@@ -5,6 +5,42 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (full test at Dustin's `176ba03` + recovery-tooltip
+correction):_
+- Pulled `176ba03` (option-c sector-union fill: new `sector_union.py`
+  + `reconstruct.py` hook + tests). Full battery, all green:
+  - Full pytest: **319 passed, 2 skipped, 0 failed** (21:50).  The 2
+    skips are `test_golden_outputs.py` — opt-in via `CADREV_GOLDEN=1`,
+    skipped by default; Dustin's golden baseline at this commit
+    (60/63, the 3 mismatches = `inbox/` inputs not in git) stands and
+    was not re-run.  His STATE tally (306/10/1-deselected) predates
+    the final test-file state in the commit (321 collected here,
+    including `test_gui_unit_choices_cover_known_units` which he
+    deselected but which passes here in 0.32s); everything present
+    passed.
+  - `run_local_tests.py --tier medium --skip-pytest`: **46/46 PASS**
+    (4.1 min, 6 workers; artifacts `out/local_tests/
+    20261229-224736-medium-kpx278mf`, summary.json complete).  All
+    three 5-10 arc sector-union fixtures match Dustin's table
+    (volumes 2463.4954 / 2463.4953 / 2463.4953 mm3, max dev 0.0157 /
+    0.0107 / 0.0027 mm).  football_b10_a30__medium now passes as a
+    core case.  Medium tier runs 0 stabilizing parts, so the rc-5
+    XFAIL change is not exercised here (full-tier only).
+  - GUI smoke **152/152** at `176ba03` (before the tooltip fix).
+- Dustin: "update the gui to have the correct mouse over text for the
+  recovery policy options" — the combobox tooltip was the last stale
+  pre-`aa88284` text in the GUI ("simple ... exit 0 then means an
+  approximation was applied, NOT a fidelity pass").  Corrected to
+  exit-5 semantics, grounded in main.py's own `--recovery` help
+  (kept-only-if-valid-and-better -> exit 5; mix/best behave like
+  parametric; exit 0 = faithful parametric pass).  The ToolTip is
+  kept as `self.recovery_tip` (first kept reference of the 13
+  ToolTips) + a smoke check pins "5 (APPROXIMATED)" present and the
+  stale claim absent — the text had already drifted once.  Smoke
+  **153/153**; `test_units` + `test_planar_polyhedra` **33 passed**
+  (the AST readers of the GUI source are unaffected by the string
+  change).
+
 _2026-12-29 (flat-block / concave-fill option c sector union):_
 Option (c) is implemented (2026-12-29) in `sector_union.py`, called by
 `reconstruct.main` after sector-prism recovery and the normal fusion step.

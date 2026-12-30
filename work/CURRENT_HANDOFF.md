@@ -148,6 +148,25 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > e2e worker run); `test_units` + `test_planar_polyhedra` **33
 > passed** (the AST-extracted `explain_exit_code` is unaffected by the
 > wording change — it pins exit 2 / convert_3mf / code 0 only).
+>
+> **Same-day follow-up 3 (Dustin: "pull and fully test", then the
+> tooltip fix):** Pulled `176ba03` (option-c sector-union fill) and
+> ran the full battery: full pytest **319 passed / 2 skipped / 0
+> failed** (21:50 — the 2 skips are the opt-in `CADREV_GOLDEN=1`
+> golden module; Dustin's 60/63 golden baseline at this commit
+> stands, the 3 mismatches are the `inbox/` inputs that never enter
+> git); `run_local_tests.py --tier medium --skip-pytest` **46/46
+> PASS** (all three 5-10 arc sector-union fixtures match Dustin's
+> STATE table: max dev 0.0157 / 0.0107 / 0.0027 mm). Then Dustin
+> asked for the recovery-policy mouse-over text: the combobox
+> tooltip still carried the pre-`aa88284` claim "exit 0 then means
+> an approximation was applied" — corrected to the exit-5 semantics
+> ("applied approximation exits 5 (APPROXIMATED) ... Exit 0 always
+> means a faithful parametric reconstruction"). The ToolTip
+> reference is kept as `self.recovery_tip` and pinned by a new
+> smoke check so the hover text can't silently drift again (it
+> already did once). Smoke **153/153**; AST GUI tests **33
+> passed**.
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on

@@ -727,14 +727,19 @@ class STLToSTEPGui:
                                          values=list(RECOVERY_MODES),
                                          state="readonly", width=10)
         self.recovery_box.grid(row=5, column=1, sticky="w", padx=6, pady=4)
-        ToolTip(self.recovery_box,
+        # Tooltip text pinned by work/gui_smoke.py: it drifted once
+        # already (the pre-aa88284 "exit 0 means approximation" claim),
+        # so keep the reference for the regression check.
+        self.recovery_tip = ToolTip(self.recovery_box,
                 "--recovery: what to do when the parametric run fails\n"
                 "(default parametric = standard behavior, exit 4 on\n"
                 "fidelity failure).\n"
                 "simple: analytic fallback -- localized region edit on\n"
-                "fidelity failure, whole-body prism on decline; exit 0\n"
-                "then means an approximation was applied, NOT a fidelity\n"
-                "pass.  mix/best: stubs -- log and use parametric.")
+                "fidelity failure, whole-body prism on decline.  An\n"
+                "applied approximation exits 5 (APPROXIMATED) -- not a\n"
+                "fidelity pass; inspect the STEP before use.  Exit 0\n"
+                "always means a faithful parametric reconstruction.\n"
+                "mix/best: stubs -- log and run parametric.")
 
         cfg_frame.columnconfigure(1, weight=1)
         cfg_frame.columnconfigure(3, weight=1)
