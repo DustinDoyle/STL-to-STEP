@@ -3710,6 +3710,21 @@
     }
    },
    "pipeline_status_20261229": "GT SKIPPED per Dustin 2026-12-29 (no original STEP): volume_dustin null. Mesh vol 27217.3882 mm^3 recorded as volume_mesh. Mesh is watertight, euler -2 (genus 2, two through-holes), BB 25.0 x 84.21 x 15.0 mm. First E2E (default flags, 2026-12-29): assemble route (4 hole-cylinder patches, 5 section slabs), exit 4 FIDELITY_FAILED -- volume +3.043% vs input mesh, dev 2.4464 mm; topology matches. Untuned new part."
+  },
+  "Stock_Extremely_Simple": {
+   "source": "Dustin -- real user part (stock blank, 'extremely simple'). Added to fixtures/stl/ (tracked) 2026-12-30 per Dustin directive; fixture pushed as e6e173e. Dustin stats 2026-12-30: Steel, mass 52.898 g at 0.008 g/mm^3, bbox 25.00 x 6.50 x 58.914 mm, center of mass 0.001 / 120.914 / -20.682 mm. Probed via trimesh 2026-12-30: watertight, euler 2 (genus 0, single body), 1128 tris, mesh volume 6738.5729 mm^3.",
+   "bbox_extents_measured": [25.0002, 6.5, 58.9138],
+   "files": {
+    "stock_extremely_simple": {
+     "file": "Stock_Extremely_Simple.stl",
+     "volume_dustin": 6738.577,
+     "volume_mesh": 6738.5729,
+     "tris": 1128,
+     "watertight": true,
+     "euler": 2,
+     "e2e_status_20261230": "DECLINED exit 2 at e6e173e (default flags): 0 solids reconstructed -- 153 plane patches (0 cylinders/spheres/tori/cones), 137/153 non-axis-aligned, box grouping fails (box=no, vol_ratio=nan); no output written. Registered as stabilizing in local_test_tiers.json (family Stock); exit 2 is in the XFAIL set {2,4,5}, so the full tier reports XFAIL until the decline is fixed."
+    }
+   }
   }
  }
 }

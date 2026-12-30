@@ -5,6 +5,50 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (Stock_Extremely_Simple.stl: pushed + registered as
+stabilizing):_
+- Dustin: "push fixtures/stl/stock extremely simple.stl", then "It
+  will likely fail for now, but please add it where appropriate."
+- Pushed the fixture as `e6e173e` (on-disk name
+  `Stock_Extremely_Simple.stl`, 56 KB; the `:Zone.Identifier`
+  sidecar is gitignored per `.gitignore:27`).  Pre-push mesh
+  verification (trimesh, per the no-raw-read rule): watertight,
+  winding consistent, Euler 2 (genus 0, single body), 1128 tris /
+  566 vertices, extents 25.0002 x 6.5 x 58.9138 mm, volume
+  6738.5729 mm3.  Matches Dustin's stats exactly (Steel, mass
+  52.898 g at 0.008 g/mm^3, bbox 25.00 x 6.50 x 58.914 mm, center
+  of mass 0.001 / 120.914 / -20.682 mm).
+- First E2E (default flags, at `e6e173e`): **DECLINED exit 2** --
+  "0 solids reconstructed ... NOTHING TO RECONSTRUCT", no output
+  written.  Root cause visible in the log: 153 plane patches (0
+  cylinders/spheres/tori/cones), 137/153 non-axis-aligned, box
+  grouping fails (`box=no`, `vol_ratio=nan`).  A reconstruct-stage
+  decline, worse than a fidelity reject.
+- Registered in both places (the "where appropriate"):
+  - `local_test_tiers.json`: family **Stock** (existing family:
+    Stock.stl + 3 tracked STEP inputs), status **stabilizing**
+    (exit 2 is in the XFAIL set {2,4,5}), `smoke: false`, note
+    records the decline.  Full tier is now 24 real (18 passing +
+    6 stabilizing); medium unchanged (passing only).
+  - `fixtures/manifest.json`: new user_stl family
+    `Stock_Extremely_Simple` following the Shoulder_Pad pattern --
+    family `source` (Dustin's stats), `bbox_extents_measured`,
+    file entry with `volume_dustin: 6738.577`, `volume_mesh:
+    6738.5729`, `tris: 1128`, `watertight: true`, `euler: 2`, and
+    an `e2e_status_20261230` decline record.
+- Verified: both JSONs parse; `run_local_tests.py --list` shows the
+  entry; single-part harness run (`--tier smoke --skip-pytest
+  --only-real --real-filter Stock_Extremely_Simple
+  --include-stabilizing`) -> **XFAIL "declined" -> LOCAL TESTS
+  PASSED**.
+- Tracker/golden deliberately untouched: `track_runs.py`'s funnel
+  set is manifest-driven (all user_stl files), so the next
+  `--set all` picks the fixture up automatically; `gen_golden.py`
+  sources from the latest `runs.csv` run and declined fixtures pin
+  as `exit: 2, fingerprint: null` entries (like `Stock_A3_*.step`).
+  `runs.csv`/ledger unchanged, so the opt-in
+  `test_golden_ledger_complete` still compares 63 <-> 63 names.
+
 _2026-12-29 (full test at Dustin's `176ba03` + recovery-tooltip
 correction):_
 - Pulled `176ba03` (option-c sector-union fill: new `sector_union.py`

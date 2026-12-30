@@ -95,6 +95,7 @@
     {"path":"fixtures/stl/Tent_Frame_2-375_Cuts.stl","family":"Tent_Frame","status":"passing","smoke":false,"note":"Promoted to passing (exit 0; vol -0.15%, max dev 1.77 mm; ~141s)"},
     {"path":"fixtures/stl/Shoulder_Pad.stl","family":"Shoulder_Pad","status":"passing","smoke":false,"note":"Promoted to passing per Dustin 2026-12-29 (v5 groove-edge fillets bc66785: exit 0; vol +0.05% vs mesh 27217.4 mm3, dev 0.3172 mm < 0.4456 limit; ~23s)"},
     {"path":"fixtures/stl/Stock.stl","family":"Stock","status":"stabilizing","smoke":false,"note":"Fidelity rejection in fixture audit"},
+    {"path":"fixtures/stl/Stock_Extremely_Simple.stl","family":"Stock","status":"stabilizing","smoke":false,"note":"DECLINED exit 2 at e6e173e (0 solids reconstructed: 153 plane patches, 137 non-axis-aligned; no output) -- new part, Dustin 2026-12-30"},
     {"path":"fixtures/Stock_A3_Simple.step","family":"Stock","status":"stabilizing","smoke":false,"note":"Tracked STEP input; fidelity rejection"},
     {"path":"fixtures/Stock_A3_Very_Simple.step","family":"Stock","status":"stabilizing","smoke":false,"note":"Tracked STEP input; declined"},
     {"path":"fixtures/Stock_with_A3_v2.step","family":"Stock","status":"stabilizing","smoke":false,"note":"Tracked STEP input; fidelity rejection; slow"}

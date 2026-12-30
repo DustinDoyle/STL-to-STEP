@@ -167,6 +167,30 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > smoke check so the hover text can't silently drift again (it
 > already did once). Smoke **153/153**; AST GUI tests **33
 > passed**.
+>
+> **Follow-up 4 (2026-12-30, Dustin: "push fixtures/stl/stock
+> extremely simple.stl" → "will likely fail for now, but add it
+> where appropriate"):** Pushed the fixture as `e6e173e` (on-disk
+> name `Stock_Extremely_Simple.stl`; the `:Zone.Identifier` sidecar
+> is gitignored). Pre-push mesh check: watertight, genus 0 (Euler
+> 2), single body, 1128 tris, 25.00 × 6.50 × 58.91 mm, 6738.57
+> mm³ — matches Dustin's stats (Steel, 52.898 g @ 0.008 g/mm³).
+> First E2E (default flags, `e6e173e`): **DECLINED exit 2** — 0
+> solids reconstructed (153 plane patches, 137 non-axis-aligned,
+> box grouping fails, `vol_ratio=nan`), no output; worse than a
+> fidelity reject. Registered in both registries:
+> `local_test_tiers.json` (family Stock, **stabilizing**, smoke
+> false — exit 2 ∈ XFAIL set) + `fixtures/manifest.json` (new
+> `Stock_Extremely_Simple` family, Dustin's GT `volume_dustin =
+> 6738.577` + decline record, Shoulder_Pad pattern). Verified:
+> single-part harness run → **XFAIL "declined" → LOCAL TESTS
+> PASSED**; full tier now 24 real (18 passing + 6 stabilizing).
+> Tracker/golden deliberately untouched: `gen_golden.py` sources
+> from the latest `runs.csv` run and the opt-in completeness test
+> compares ledger ↔ latest run (runs.csv unchanged → still 63
+> names); the next `track_runs.py --set all` + `gen_golden.py`
+> picks the fixture up automatically (declined parts pin as
+> exit-2/no-output entries, like `Stock_A3_*.step`).
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on
