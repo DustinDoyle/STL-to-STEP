@@ -5,6 +5,12 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (--recovery=mix and --recovery=best implemented):_
+- mix and best are no longer stubs. On exit 4 with one localized failing region (same detection as simple), `recovery.fit_freeform_region` restores the axis-aligned planar opening (+/-X, +/-Y or +/-Z, from the retained solid's planar faces), interpolates a 21x21 B-spline height grid from the input mesh, splits the opening face along the patch boundary (`BRepFeat_SplitShape`) and sews the patch in place of the inner piece.
+- mix tries only that freeform candidate and keeps it only if its score is <= 0.5 x the retained score (`MIX_MAX_SCORE_RATIO`), and it is valid, manifold, same solid count, topology no worse. best keeps the lowest score among retained, simple's localized candidate and the freeform candidate. A winning fallback exits 5 with `RESULT: APPROXIMATED ... recovery=mix|best kind=localized|freeform`. On a decline (exit 2) mix and best reuse simple's prism fallback (exit 5, kind=prism).
+- Synthetic pocket: parametric exit 4, simple exit 5 (localized), mix and best exit 5 (freeform). Synthetic bump: parametric and simple exit 4, mix and best exit 5 (freeform). Parametric path unchanged (policy not entered).
+- GUI untouched.
+
 _2026-12-30 (golden-reference refresh + tier promotion pass at `d3bb549`):_
 - Golden check (`CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py`, with the
   three ignored `inbox/` ledger inputs copied from `fixtures/stl/`):

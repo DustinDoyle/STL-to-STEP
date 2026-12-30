@@ -23,8 +23,25 @@ fallbacks) has declined (exit 2) or failed the fidelity gate (exit 4):
   one with the smallest volume error.  An axis-aligned bounding box is the
   last resort.
 
-mix / best are reserved for a freeform (B-spline) fallback and currently
-behave like parametric.
+mix runs only after exit 4 or exit 2.  On exit 4 with one localized
+failing region (same detection as simple) it tries only the freeform fit
+(fit_freeform_region) and keeps it only if it is substantially better:
+score <= MIX_MAX_SCORE_RATIO (0.5) x the retained score, valid, manifold,
+same solid count, topology no worse.  Then exit 5, kind=freeform.
+Otherwise the retained output and exit 4 stay.  mix never uses the simple
+analytic region edit.
+
+best, on exit 4 with one localized region, scores the retained output,
+the simple analytic candidate and the freeform candidate with the same
+score and keeps the lowest.  A fallback must score strictly better than
+the retained output; ties keep the retained output, then simple.  Exit 5
+(kind=localized or freeform) if a fallback wins, else exit 4.
+
+mix and best on a decline (exit 2, STL/3MF) reuse simple's whole-body
+prism fallback and exit 5 with kind=prism.
+
+Score = volume_error / 0.02 + deviation / limit + 3 if topology mismatches
++ 3 if not manifold.
 """
 import os
 import tempfile
@@ -541,7 +558,338 @@ def repair_local(in_path, out_path, out_scale=1.0):
     return cand, msg
 
 
-def _report_approximation(in_path, out_path, solids, vol, kind, passed):
+
+
+# --- mix / best: freeform (B-spline) fit of one failing region -------------
+#
+# fit_freeform_region is the replaceable fitter.  Minimal version:
+#   1. find the axis-aligned planar opening of the failing region among the
+#      retained solid's planar faces (any of +/-X, +/-Y, +/-Z);
+#   2. restore that opening plane: fill the region's column through the body
+#      (pocket) or cut away the retained approximation outside the plane
+#      (bump);
+#   3. sample a 21x21 height grid over the region (expanded 15%) from the
+#      input mesh, flat on the opening plane outside the feature;
+#   4. interpolate a B-spline surface through the grid
+#      (GeomAPI_PointsToBSplineSurface.Interpolate);
+#   5. split the restored opening face along the patch boundary
+#      (BRepFeat_SplitShape) and sew the B-spline face in place of the inner
+#      piece.
+# Any missing opening or failed OCC step yields no candidate.
+FF_GRID = 21
+FF_MARGIN = 0.15
+
+
+def _ff_mesh_classifier(body):
+    from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeFace,
+                                    BRepBuilderAPI_Sewing, BRepBuilderAPI_MakeSolid)
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopAbs import TopAbs_SHELL, TopAbs_IN
+    from OCP.TopoDS import TopoDS
+    from OCP.ShapeFix import ShapeFix_Solid
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.gp import gp_Pnt
+    sew = BRepBuilderAPI_Sewing(1e-6)
+    v = body["v"]
+    for tri in body["f"]:
+        p = BRepBuilderAPI_MakePolygon()
+        for k in tri:
+            p.Add(gp_Pnt(*map(float, v[k])))
+        p.Close()
+        if p.IsDone():
+            mf = BRepBuilderAPI_MakeFace(p.Wire(), True)
+            if mf.IsDone():
+                sew.Add(mf.Face())
+    sew.Perform()
+    ex = TopExp_Explorer(sew.SewedShape(), TopAbs_SHELL)
+    ms = BRepBuilderAPI_MakeSolid()
+    while ex.More():
+        ms.Add(TopoDS.Shell_s(ex.Current()))
+        ex.Next()
+    fx = ShapeFix_Solid(ms.Solid())
+    fx.Perform()
+    cls = BRepClass3d_SolidClassifier(fx.Solid())
+
+    def inside(pts):
+        out = []
+        for p in pts:
+            cls.Perform(gp_Pnt(*map(float, p)), 1e-7)
+            out.append(cls.State() == TopAbs_IN)
+        return np.array(out, bool)
+    return inside
+
+
+def _ff_openings(solids, body, lo, hi):
+    """Axis-aligned planar faces of the retained solid that could be the
+    opening plane of the failing region, nearest first."""
+    out = []
+    lat_axes = lambda ax: [k for k in range(3) if k != ax]
+    for s in solids:
+        for f in s.Faces():
+            if f.geomType() != "PLANE":
+                continue
+            n = np.array(f.normalAt().toTuple(), float)
+            ax = int(np.argmax(np.abs(n)))
+            if abs(n[ax]) < 0.999:
+                continue
+            sign = 1.0 if n[ax] > 0 else -1.0
+            level = float(f.Center().toTuple()[ax])
+            bb = f.BoundingBox()
+            flo = [bb.xmin, bb.ymin, bb.zmin]
+            fhi = [bb.xmax, bb.ymax, bb.zmax]
+            la = lat_axes(ax)
+            # lateral overlap with the region
+            if any(fhi[k] < lo[k] or flo[k] > hi[k] for k in la):
+                continue
+            # the face must extend beyond the region laterally (surrounding support)
+            extends = any(flo[k] < lo[k] - 1e-6 or fhi[k] > hi[k] + 1e-6 for k in la)
+            if not extends:
+                continue
+            gap = 0.0
+            if level < lo[ax]:
+                gap = lo[ax] - level
+            elif level > hi[ax]:
+                gap = level - hi[ax]
+            span = max(hi[ax] - lo[ax], 1e-9)
+            if gap > span + 0.02 * body["diag"]:
+                continue
+            out.append(dict(ax=ax, sign=sign, level=level, gap=gap, area=f.Area(), face=f))
+    out.sort(key=lambda d: (round(d["gap"], 6), -d["area"]))
+    return out
+
+
+def _ff_grid(body, inside, lo, hi, ax, sign, level, kind):
+    from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
+    la = [k for k in range(3) if k != ax]
+    span = [hi[k] - lo[k] for k in la]
+    glo = [lo[la[i]] - FF_MARGIN * span[i] for i in range(2)]
+    ghi = [hi[la[i]] + FF_MARGIN * span[i] for i in range(2)]
+    n = FF_GRID
+    us = np.linspace(glo[0], ghi[0], n)
+    vs = np.linspace(glo[1], ghi[1], n)
+    U, V = np.meshgrid(us, vs, indexing="ij")
+    pts = np.zeros((n * n, 3))
+    pts[:, la[0]] = U.ravel()
+    pts[:, la[1]] = V.ravel()
+    pts[:, ax] = level
+    eps = max(0.02, 0.002 * body["diag"])
+    probe = pts.copy()
+    if kind == "bump":
+        probe[:, ax] = level + sign * eps
+        mask = inside(probe)
+    else:
+        probe[:, ax] = level - sign * eps
+        mask = ~inside(probe)
+    # the patch boundary must lie on the opening plane
+    m2 = mask.reshape(n, n)
+    if m2[0, :].any() or m2[-1, :].any() or m2[:, 0].any() or m2[:, -1].any():
+        return None, (glo, ghi), "feature reaches the patch boundary"
+    v = body["v"]
+    lat = np.ones(len(v), bool)
+    for i, k in enumerate(la):
+        lat &= (v[:, k] >= glo[i] - 1) & (v[:, k] <= ghi[i] + 1)
+    side = (v[:, ax] - level) * sign
+    sel = lat & ((side > 1e-3) if kind == "bump" else (side < -1e-3))
+    if sel.sum() < 4:
+        return None, (glo, ghi), "too few input vertices on the feature"
+    q = v[sel]
+    lin = LinearNDInterpolator(q[:, la], q[:, ax])
+    near = NearestNDInterpolator(q[:, la], q[:, ax])
+    H = np.full(n * n, level)
+    for idx in np.where(mask)[0]:
+        h = lin(pts[idx, la[0]], pts[idx, la[1]])
+        if np.isnan(h):
+            h = near(pts[idx, la[0]], pts[idx, la[1]])
+        h = float(h)
+        # keep the height on the feature side
+        if (h - level) * sign * (1 if kind == "bump" else -1) < 0:
+            h = level
+        H[idx] = h
+    grid = pts.copy()
+    grid[:, ax] = H
+    return grid.reshape(n, n, 3), (glo, ghi), None
+
+
+def _ff_fit_face(grid):
+    import cadquery as cq
+    from OCP.GeomAPI import GeomAPI_PointsToBSplineSurface
+    from OCP.TColgp import TColgp_Array2OfPnt
+    from OCP.gp import gp_Pnt
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    nu, nv = grid.shape[:2]
+    arr = TColgp_Array2OfPnt(1, nu, 1, nv)
+    for i in range(nu):
+        for j in range(nv):
+            arr.SetValue(i + 1, j + 1, gp_Pnt(*map(float, grid[i, j])))
+    g = GeomAPI_PointsToBSplineSurface()
+    g.Interpolate(arr)
+    if not g.IsDone():
+        return None
+    mf = BRepBuilderAPI_MakeFace(g.Surface(), 1e-6)
+    if not mf.IsDone():
+        return None
+    return cq.Face(mf.Face())
+
+
+def _ff_restore(base, body, ax, sign, level, glo, ghi, kind):
+    blo, bhi = np.asarray(body["lo"], float), np.asarray(body["hi"], float)
+    la = [k for k in range(3) if k != ax]
+    blo_box, bhi_box = blo.copy(), bhi.copy()
+    for i, k in enumerate(la):
+        blo_box[k] = max(glo[i], blo[k])
+        bhi_box[k] = min(ghi[i], bhi[k])
+    if kind == "pocket":
+        # fill the column from the opening plane through the body
+        if sign > 0:
+            blo_box[ax] = blo[ax]
+            bhi_box[ax] = level
+        else:
+            blo_box[ax] = level
+            bhi_box[ax] = bhi[ax]
+        shape = base.fuse(_box(blo_box, bhi_box)).clean()
+    else:
+        # remove the retained approximation outside the opening plane
+        if sign > 0:
+            blo_box[ax] = level
+            bhi_box[ax] = max(bhi[ax], level) + 1.0
+        else:
+            blo_box[ax] = min(blo[ax], level) - 1.0
+            bhi_box[ax] = level
+        shape = base.cut(_box(blo_box, bhi_box)).clean()
+    sols = shape.Solids()
+    if len(sols) != 1:
+        return None
+    return sols[0]
+
+
+def _ff_replace_patch(prepared, face, ax, level, centre_lat):
+    import cadquery as cq
+    from OCP.BRepFeat import BRepFeat_SplitShape
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Sewing, BRepBuilderAPI_MakeSolid
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopAbs import TopAbs_SHELL
+    from OCP.TopoDS import TopoDS
+    from OCP.ShapeFix import ShapeFix_Solid
+    tops = []
+    for f in prepared.Faces():
+        if f.geomType() != "PLANE":
+            continue
+        n = np.array(f.normalAt().toTuple(), float)
+        if abs(n[ax]) < 0.999:
+            continue
+        if abs(f.Center().toTuple()[ax] - level) > 1e-4:
+            continue
+        tops.append(f)
+    if not tops:
+        return None, "no planar opening face after restoring it"
+    top = max(tops, key=lambda f: f.Area())
+    sp = BRepFeat_SplitShape(prepared.wrapped)
+    for e in face.outerWire().Edges():
+        sp.Add(e.wrapped, top.wrapped)
+    sp.Build()
+    if not sp.IsDone():
+        return None, "split failed"
+    sh = cq.Shape.cast(sp.Shape())
+    la = [k for k in range(3) if k != ax]
+    # inner piece: the coplanar face whose centre is nearest the region centre
+    best = None
+    for f in sh.Faces():
+        if f.geomType() != "PLANE":
+            continue
+        n = np.array(f.normalAt().toTuple(), float)
+        if abs(n[ax]) < 0.999 or abs(f.Center().toTuple()[ax] - level) > 1e-4:
+            continue
+        c = f.Center().toTuple()
+        d = np.hypot(c[la[0]] - centre_lat[0], c[la[1]] - centre_lat[1])
+        if best is None or d < best[0]:
+            best = (d, f)
+    best = None if best is None else best[1]
+    if best is None:
+        return None, "split did not isolate the patch"
+    inner = best
+    results = []
+    for rev in (False, True):
+        sew = BRepBuilderAPI_Sewing(1e-5)
+        for f in sh.Faces():
+            if f.wrapped.IsSame(inner.wrapped):
+                continue
+            sew.Add(f.wrapped)
+        sew.Add(face.wrapped.Reversed() if rev else face.wrapped)
+        sew.Perform()
+        if sew.NbFreeEdges():
+            continue
+        ex = TopExp_Explorer(sew.SewedShape(), TopAbs_SHELL)
+        ms = BRepBuilderAPI_MakeSolid()
+        ns = 0
+        while ex.More():
+            ms.Add(TopoDS.Shell_s(ex.Current()))
+            ex.Next()
+            ns += 1
+        if ns != 1:
+            continue
+        fx = ShapeFix_Solid(ms.Solid())
+        fx.Perform()
+        s = cq.Solid(fx.Solid())
+        if s.Volume() < 0:
+            s = cq.Solid(s.wrapped.Reversed())
+        results.append(s)
+    return results, "ok"
+
+
+def fit_freeform_region(body, solids, lo, hi):
+    """Fit one B-spline patch to the input mesh in the failing region.
+
+    -> (candidates, notes) where candidates is [(label, solid)].
+    """
+    try:
+        return _fit_freeform_region(body, solids, lo, hi)
+    except Exception as exc:
+        return [], [f"freeform fit failed: {exc}"]
+
+
+def _fit_freeform_region(body, solids, lo, hi):
+    notes = []
+    if len(solids) != 1:
+        return [], ["freeform fit needs one retained solid"]
+    base = solids[0]
+    openings = _ff_openings(solids, body, lo, hi)
+    if not openings:
+        return [], ["no axis-aligned planar opening near the failing region"]
+    inside = None
+    cands = []
+    for op in openings[:2]:
+        ax, sign, level = op["ax"], op["sign"], op["level"]
+        centre = (np.asarray(lo, float) + np.asarray(hi, float)) / 2
+        kind = "bump" if (centre[ax] - level) * sign > 0 else "pocket"
+        if inside is None:
+            inside = _ff_mesh_classifier(body)
+        grid, (glo, ghi), why = _ff_grid(body, inside, lo, hi, ax, sign, level, kind)
+        if grid is None:
+            notes.append(f"{'XYZ'[ax]}{'+' if sign > 0 else '-'} {kind}: {why}")
+            continue
+        face = _ff_fit_face(grid)
+        if face is None:
+            notes.append("B-spline interpolation failed")
+            continue
+        prepared = _ff_restore(base, body, ax, sign, level, glo, ghi, kind)
+        if prepared is None:
+            notes.append("restoring the opening plane did not give one solid")
+            continue
+        la = [k for k in range(3) if k != ax]
+        res, why = _ff_replace_patch(prepared, face, ax, level, (centre[la[0]], centre[la[1]]))
+        if not res:
+            notes.append(f"patch replacement failed: {why}")
+            continue
+        label = (f"B-spline patch on the {'XYZ'[ax]}{'+' if sign > 0 else '-'} "
+                 f"opening ({kind})")
+        for s in res:
+            cands.append((label, s))
+        break
+    return cands, notes
+
+
+def _report_approximation(in_path, out_path, solids, vol, kind, passed,
+                          mode="simple"):
     """Report a written non-parametric approximation. -> exit 5."""
     if passed is None:
         gate = "the fidelity gate result is unavailable (check disabled or skipped)."
@@ -549,13 +897,16 @@ def _report_approximation(in_path, out_path, solids, vol, kind, passed):
         gate = "the fidelity check of the approximation passed."
     else:
         gate = "the fidelity gate was NOT passed."
-    what = "localized region edit" if kind == "localized" else "whole-body prisms"
-    print(f"main: NOTE: exit 5 — an approximation was applied (--recovery=simple, "
-          f"{what}); {gate} The output may contain filled pockets or prismatic "
-          "stand-ins; compare the logged metrics and inspect the STEP before use.")
+    what = {"localized": "localized region edit",
+            "freeform": "freeform B-spline patch"}.get(kind, "whole-body prisms")
+    print(f"main: NOTE: exit 5 — an approximation was applied (--recovery={mode}, "
+          f"{what}); {gate} The output may contain filled pockets"
+          + (", freeform patches" if mode != "simple" else "")
+          + " or prismatic stand-ins; compare the logged metrics and "
+          "inspect the STEP before use.")
     print(f"RESULT: APPROXIMATED exit={EXIT_APPROXIMATED} in={os.path.abspath(in_path)} "
           f"out={os.path.abspath(out_path)} solids={len(solids)} "
-          f"volume={vol:.4f} recovery=simple kind={kind}")
+          f"volume={vol:.4f} recovery={mode} kind={kind}")
     return EXIT_APPROXIMATED
 
 
@@ -619,12 +970,195 @@ def apply_simple(in_path, out_path, code, fidelity_check=True, out_scale=1.0):
                                  "prism", passed)
 
 
+# mix keeps a freeform candidate only if it is substantially better:
+# its score is at most MIX_MAX_SCORE_RATIO times the retained score.
+MIX_MAX_SCORE_RATIO = 0.5
+
+
+def _load_retained(in_path, out_path):
+    import cadquery as cq
+    f = fidelity_mod()
+    inputs = f._load_input(in_path)
+    if os.path.splitext(in_path)[1].lower() not in (".step", ".stp"):
+        inputs = f._group_cavities(inputs)
+    solids = cq.importers.importStep(out_path).solids().vals()
+    return inputs, solids
+
+
+def _acceptable(inputs, cand, n_solids, before):
+    """Valid manifold, same solid count, topology no worse. -> metrics or None."""
+    if len(cand) != n_solids or not _manifold_ok(cand):
+        return None
+    try:
+        m = _metrics(inputs, cand)
+    except Exception:
+        return None
+    if m["topology"] < before["topology"]:
+        return None
+    return m
+
+
+def _freeform_candidate(inputs, solids, lo, hi, mode):
+    """Best acceptable freeform candidate. -> (metrics, label, solids) or None."""
+    before = _metrics(inputs, solids)
+    try:
+        cands, notes = fit_freeform_region(inputs[0], solids, lo, hi)
+    except Exception as exc:
+        cands, notes = [], [f"freeform fit failed: {exc}"]
+    best = None
+    for label, shape in cands:
+        try:
+            cand = shape.Solids()
+        except Exception:
+            continue
+        m = _acceptable(inputs, cand, len(solids), before)
+        if m is None:
+            continue
+        if best is None or m["score"] < best[0]["score"]:
+            best = (m, label, cand)
+    if best is None:
+        why = "; ".join(notes) if notes else "no valid freeform candidate"
+        print(f"recovery: {mode} freeform fit produced no usable candidate ({why})")
+    return best
+
+
+def _simple_candidate(in_path, out_path, inputs, solids):
+    """simple's localized analytic candidate, without writing it."""
+    try:
+        cand, msg = repair_local(os.path.abspath(in_path), out_path)
+    except Exception as exc:
+        return None, f"localized approximation failed: {exc}"
+    if not cand:
+        return None, msg
+    before = _metrics(inputs, solids)
+    m = _acceptable(inputs, cand, len(solids), before)
+    if m is None:
+        return None, "simple candidate is not valid"
+    return (m, msg, cand), None
+
+
+def _finish_approximation(in_path, out_path, solids, kind, mode,
+                          fidelity_check, out_scale):
+    passed = None
+    if fidelity_check:
+        try:
+            print(f"recovery: {mode} fidelity of the {kind} approximation")
+            passed = fidelity_mod().check(os.path.abspath(in_path), solids)
+        except Exception as exc:
+            print(f"recovery: {mode} fidelity check skipped: {exc}")
+    vol = _export(solids, out_path, out_scale)
+    if out_scale != 1.0:
+        print(f"main: output geometry scaled x{out_scale:g} "
+              "(--out-units; file numbers are in the requested unit)")
+    return _report_approximation(in_path, out_path, solids, vol, kind, passed,
+                                 mode=mode)
+
+
+def _decline_prisms(mode, in_path, out_path, code, fidelity_check, out_scale):
+    """mix/best on a decline: reuse simple's whole-body prism fallback."""
+    ext = os.path.splitext(in_path)[1].lower()
+    if ext not in (".stl", ".3mf"):
+        print(f"recovery: {mode} has no approximation for this declined "
+              f"{ext or 'input'}; keeping exit {code}")
+        return code
+    try:
+        solids, notes = approximate_mesh(os.path.abspath(in_path))
+    except Exception as exc:
+        solids, notes = None, f"approximation failed: {exc}"
+    if not solids:
+        print(f"recovery: {mode} could not approximate the input ({notes}); "
+              f"keeping exit {code}")
+        return code
+    for n in notes:
+        print(n.replace("recovery: simple", f"recovery: {mode}", 1))
+    return _finish_approximation(in_path, out_path, solids, "prism", mode,
+                                 fidelity_check, out_scale)
+
+
+def apply_mix_best(mode, in_path, out_path, code, fidelity_check=True,
+                   out_scale=1.0):
+    """mix / best policy after the parametric run. -> exit code."""
+    if code == EXIT_DECLINED:
+        return _decline_prisms(mode, in_path, out_path, code, fidelity_check,
+                               out_scale)
+    if code != EXIT_FIDELITY or not os.path.isfile(out_path):
+        return code
+    try:
+        inputs, solids = _load_retained(os.path.abspath(in_path), out_path)
+    except Exception as exc:
+        print(f"recovery: {mode} could not read the retained output ({exc}); "
+              f"keeping exit {code}")
+        return code
+    if not solids or not inputs:
+        return code
+    found, why = _failing_region(inputs, solids)
+    if found is None:
+        print(f"recovery: {mode} found no localized failing region ({why}); "
+              f"keeping the retained output and exit {code}")
+        return code
+    lo, hi, n_region, n_fail = found
+    print(f"recovery: {mode} localized the fidelity failure to one region: "
+          f"bbox {[round(float(x), 3) for x in lo]} .. "
+          f"{[round(float(x), 3) for x in hi]} "
+          f"({n_region}/{n_fail} disagreeing samples)")
+    before = _metrics(inputs, solids)
+    ff = _freeform_candidate(inputs, solids, lo, hi, mode)
+    if ff is not None:
+        print(f"recovery: {mode} freeform candidate: {ff[1]}; {_fmt(ff[0])}; "
+              f"score {ff[0]['score']:.3f}; faces "
+              f"{sum(len(s.Faces()) for s in ff[2])}")
+
+    if mode == "mix":
+        limit = MIX_MAX_SCORE_RATIO * before["score"]
+        if ff is None or ff[0]["score"] > limit:
+            got = "none" if ff is None else f"{ff[0]['score']:.3f}"
+            print(f"recovery: mix freeform candidate is not substantially better "
+                  f"(score {got}, needs <= {MIX_MAX_SCORE_RATIO:g} x retained "
+                  f"score {before['score']:.3f} = {limit:.3f}); keeping the "
+                  f"retained output and exit {code}")
+            return code
+        print(f"recovery: mix kept the freeform candidate: substantially better "
+              f"(score {ff[0]['score']:.3f} <= {MIX_MAX_SCORE_RATIO:g} x "
+              f"{before['score']:.3f}); before: {_fmt(before)}; "
+              f"after: {_fmt(ff[0])}")
+        return _finish_approximation(in_path, out_path, ff[2], "freeform", mode,
+                                     fidelity_check, out_scale)
+
+    # best: retained vs simple analytic candidate vs freeform candidate
+    simple, why = _simple_candidate(in_path, out_path, inputs, solids)
+    if simple is None:
+        print(f"recovery: best simple candidate: none ({why})")
+    else:
+        print(f"recovery: best simple candidate: {_fmt(simple[0])}; "
+              f"score {simple[0]['score']:.3f}")
+    choices = [("retained", before, solids)]
+    if simple is not None and simple[0]["score"] < before["score"] - 1e-6:
+        choices.append(("localized", simple[0], simple[2]))
+    if ff is not None and ff[0]["score"] < before["score"] - 1e-6:
+        choices.append(("freeform", ff[0], ff[2]))
+    # lowest score wins; ties keep the earlier entry (retained, then simple)
+    pick = min(choices, key=lambda c: c[1]["score"])
+    summary = ", ".join(f"{name} {m['score']:.3f}" for name, m, _ in
+                        [("retained", before, None)]
+                        + ([("simple", simple[0], None)] if simple else [])
+                        + ([("freeform", ff[0], None)] if ff else []))
+    print(f"recovery: best scores: {summary}; picked {pick[0]}")
+    if pick[0] == "retained":
+        print(f"recovery: best kept the retained parametric output and exit {code}")
+        return code
+    return _finish_approximation(in_path, out_path, pick[2], pick[0], mode,
+                                 fidelity_check, out_scale)
+
+
 def apply(mode, in_path, out_path, code, fidelity_check=True, out_scale=1.0):
-    """Dispatch the recovery policy. mix/best are stubs for now."""
+    """Dispatch the recovery policy."""
     if mode == "simple":
         if code in (EXIT_DECLINED, EXIT_FIDELITY):
             return apply_simple(in_path, out_path, code, fidelity_check, out_scale)
         return code
     if mode in ("mix", "best"):
-        print(f"recovery: {mode} is not yet implemented; using parametric")
+        if code in (EXIT_DECLINED, EXIT_FIDELITY):
+            return apply_mix_best(mode, in_path, out_path, code, fidelity_check,
+                                  out_scale)
+        return code
     return code

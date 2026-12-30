@@ -88,7 +88,18 @@ Requires Python 3.12 and: `cadquery==2.8.0`, `OCP==7.9.3.1`, `trimesh`,
 # recovered features stay. Kept only if valid and better; otherwise the
 # retained output and exit 4 stay. If the run declines (exit 2) with no
 # output, each body becomes an extruded section prism (last resort).
-# mix and best are not yet implemented and behave like parametric.
+# mix: parametric first. On a fidelity failure (exit 4) with one localized
+# failing region, a B-spline patch is fitted to the input mesh in that region
+# (21x21 interpolated grid, split the restored opening face and sew the patch
+# in). It replaces the region only if it is substantially better: its fidelity
+# score is at most 0.5x the retained score, and the solid is valid, manifold,
+# with the same solid count and topology no worse (exit 5). Otherwise exit 4.
+# best: on exit 4 with one localized region, scores the retained output, the
+# simple analytic candidate and the freeform candidate, and keeps the lowest
+# score (exit 5 if a fallback wins, exit 4 if the retained output wins).
+# mix and best on a decline (exit 2) reuse simple's prism fallback (exit 5).
+# Score = volume_error/0.02 + deviation/limit + 3 if topology mismatches
+# + 3 if not manifold.
 # An applied approximation exits 5 (APPROXIMATED): inspect the STEP before
 # use. If the parametric run itself succeeds, every mode still exits 0.
 # Exit codes: 0 OK (pure parametric), 1 error, 2 declined (no output),

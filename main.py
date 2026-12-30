@@ -279,8 +279,12 @@ def parse_args(argv):
                         "by a simple analytic edit, kept only if valid and "
                         "better (exit 5), else exit 4 stays. On a decline "
                         "(exit 2) with no output, extruded section prisms (exit 5) are "
-                        "the last resort. mix and best are not yet implemented and "
-                        "behave like parametric")
+                        "the last resort. mix tries a freeform B-spline patch on one "
+                        "localized failing region and keeps it only if its score is at "
+                        "most 0.5x the retained score (exit 5), else exit 4. best keeps "
+                        "the lowest-scoring of the retained output, the simple candidate "
+                        "and the freeform candidate. mix and best reuse the prism "
+                        "fallback on a decline")
     p.add_argument("--units", default="", metavar="U",
                    help="unit of STL input coordinates (mm|cm|inch|ft|m|"
                         "micron; default mm). 3MF/STEP carry their own "

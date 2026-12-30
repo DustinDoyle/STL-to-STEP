@@ -191,12 +191,130 @@ def test_simple_keeps_exit_4_when_region_cannot_be_improved(tmp_path, capsys):
     assert _geometry(failed) == _geometry(out)
 
 
+def _write_bump_case(path):
+    """Box with a through hole and a spherical bump on top.
+
+    The parametric run approximates the bump with stacked cylinders (exit 4);
+    simple finds no analytic edit that improves it and keeps exit 4.
+    """
+    box = cq.Workplane("XY").box(40, 30, 10, centered=(False, False, False))
+    box = box.cut(cq.Workplane("XY").center(8, 8).circle(3).extrude(10))
+    part = box.union(cq.Workplane("XY").sphere(6).translate((28, 20, 10)))
+    part = part.cut(cq.Workplane("XY").box(80, 80, 20, centered=(False, False, False))
+                    .translate((-20, -20, -20)))
+    cq.exporters.export(part, str(path), tolerance=0.02, angularTolerance=0.1)
+
+
+def _last_result(stdout):
+    return [l for l in stdout.splitlines() if l.startswith("RESULT:")][-1]
+
+
+def _bsplines(solids):
+    return sum(f.geomType() == "BSPLINE" for s in solids for f in s.Faces())
+
+
 @pytest.mark.parametrize("mode", ["mix", "best"])
-def test_mix_best_stub_behaves_like_parametric(tmp_path, mode, capsys):
-    out = tmp_path / "stub.step"
+def test_mix_best_keep_exit_4_without_localized_region(tmp_path, mode, capsys):
+    failed = tmp_path / "failed.step"
+    assert main.run(FIDELITY_FAILED, str(failed)) == 4
+    out = tmp_path / "out.step"
     proc = _cli(FIDELITY_FAILED, out, f"--recovery={mode}", capsys=capsys)
     assert proc.returncode == 4, proc.stdout + proc.stderr
-    assert f"recovery: {mode} is not yet implemented; using parametric" in proc.stdout
+    assert f"recovery: {mode} found no localized failing region" in proc.stdout
+    assert _geometry(failed) == _geometry(out)
+
+
+@pytest.mark.parametrize("mode", ["mix", "best"])
+def test_mix_best_freeform_pocket(tmp_path, mode, capsys):
+    src = tmp_path / "pocket.stl"
+    _write_pocket_case(src)
+    out = tmp_path / "out.step"
+    proc = _cli(src, out, f"--recovery={mode}", capsys=capsys)
+    assert proc.returncode == 5, proc.stdout + proc.stderr
+    assert f"recovery: {mode} freeform candidate: B-spline patch on the Z+" in proc.stdout
+    last = _last_result(proc.stdout)
+    assert last.startswith("RESULT: APPROXIMATED exit=5 ")
+    assert last.endswith(f"recovery={mode} kind=freeform")
+    assert "the fidelity gate was NOT passed" in proc.stdout
+    solids = _solids(out)
+    assert len(solids) == 1 and solids[0].isValid() and check_manifold(solids[0]) == 0
+    assert _bsplines(solids) == 1
+    # the real through hole at (8, 8) survives; the wrong hole is gone
+    assert sum(f.geomType() == "CYLINDER" for f in solids[0].Faces()) == 1
+
+
+@pytest.mark.parametrize("mode", ["mix", "best"])
+def test_mix_best_freeform_bump_where_simple_keeps_exit_4(tmp_path, mode, capsys):
+    src = tmp_path / "bump.stl"
+    _write_bump_case(src)
+    simple = tmp_path / "simple.step"
+    proc = _cli(src, simple, "--recovery=simple", capsys=capsys)
+    assert proc.returncode == 4, proc.stdout + proc.stderr
+    out = tmp_path / "out.step"
+    proc = _cli(src, out, f"--recovery={mode}", capsys=capsys)
+    assert proc.returncode == 5, proc.stdout + proc.stderr
+    assert "(bump)" in proc.stdout
+    if mode == "best":
+        assert "recovery: best scores:" in proc.stdout and "picked freeform" in proc.stdout
+    assert _last_result(proc.stdout).endswith(f"recovery={mode} kind=freeform")
+    solids = _solids(out)
+    assert len(solids) == 1 and check_manifold(solids[0]) == 0
+    assert _bsplines(solids) == 1
+
+
+def test_mix_freeform_on_side_opening(tmp_path, capsys):
+    src = tmp_path / "pocket.stl"
+    _write_pocket_case(src)
+    side = tmp_path / "pocket_x.stl"
+    box = cq.Workplane("XY").box(40, 30, 10, centered=(False, False, False))
+    box = box.cut(cq.Workplane("XY").center(8, 8).circle(3).extrude(10))
+    part = box.cut(cq.Workplane("XY").sphere(6).translate((28, 20, 10)))
+    # rotate about Y so the pocket opens on the X- side
+    part = part.rotate((0, 0, 0), (0, 1, 0), -90)
+    cq.exporters.export(part, str(side), tolerance=0.1, angularTolerance=0.3)
+    out = tmp_path / "out.step"
+    proc = _cli(side, out, "--recovery=mix", capsys=capsys)
+    assert proc.returncode == 5, proc.stdout + proc.stderr
+    assert "B-spline patch on the X- opening (pocket)" in proc.stdout
+    assert _last_result(proc.stdout).endswith("recovery=mix kind=freeform")
+    assert _bsplines(_solids(out)) == 1
+
+
+def test_mix_rejects_freeform_that_is_not_substantially_better(tmp_path, capsys,
+                                                             monkeypatch):
+    src = tmp_path / "pocket.stl"
+    _write_pocket_case(src)
+    failed = tmp_path / "failed.step"
+    assert main.run(str(src), str(failed)) == 4
+    # a threshold no candidate can meet: the retained output must stay
+    monkeypatch.setattr(recovery, "MIX_MAX_SCORE_RATIO", 0.0)
+    out = tmp_path / "out.step"
+    proc = _cli(src, out, "--recovery=mix", capsys=capsys)
+    assert proc.returncode == 4, proc.stdout + proc.stderr
+    assert "not substantially better" in proc.stdout
+    assert _geometry(failed) == _geometry(out)
+
+
+def test_best_picks_simple_when_freeform_unavailable(tmp_path, capsys, monkeypatch):
+    src = tmp_path / "pocket.stl"
+    _write_pocket_case(src)
+    monkeypatch.setattr(recovery, "fit_freeform_region",
+                        lambda *a, **k: ([], ["disabled in test"]))
+    out = tmp_path / "out.step"
+    proc = _cli(src, out, "--recovery=best", capsys=capsys)
+    assert proc.returncode == 5, proc.stdout + proc.stderr
+    assert "picked localized" in proc.stdout
+    assert _last_result(proc.stdout).endswith("recovery=best kind=localized")
+
+
+@pytest.mark.parametrize("mode", ["mix", "best"])
+def test_mix_best_decline_uses_prism_fallback(tmp_path, mode, capsys):
+    out = tmp_path / "out.step"
+    proc = _cli(DECLINED, out, f"--recovery={mode}", capsys=capsys)
+    assert proc.returncode == 5, proc.stdout + proc.stderr
+    assert _last_result(proc.stdout).endswith(f"recovery={mode} kind=prism")
+    solids = _solids(out)
+    assert len(solids) == 1 and solids[0].isValid()
 
 
 def test_simple_with_skip_flags(tmp_path, capsys):
