@@ -132,24 +132,24 @@
       "sha256": "f28e4c00c26bb3d04219d38cbab7070999bc874b2829997e1d2f588aa4464d68"
     },
     "fixtures/stl/Chair Tray.stl": {
-      "bytes": 493615,
+      "bytes": 625879,
       "exit": 0,
       "fingerprint": {
-        "area": 201257.039914,
-        "faces": 131,
+        "area": 200235.520804,
+        "faces": 160,
         "manifold": true,
         "solids": 1,
         "types": {
           "CONE": 5,
-          "CYLINDER": 31,
-          "PLANE": 85,
-          "TORUS": 10
+          "CYLINDER": 51,
+          "PLANE": 86,
+          "TORUS": 18
         },
-        "volume": 759819.980701
+        "volume": 759162.708195
       },
-      "geometry_hash": "853fe547c9772c50ceff8b86046255974f2095d4ace7ffff16883c6e2af1fc6a",
-      "secs": 72.0,
-      "sha256": "068d58a2154620b492f5fb6821104fdfd6cb2430eaceaa81b3f1f0d316a70c6c"
+      "geometry_hash": "7398fcf072aee43052755ef5518229e306bc64979709c2cd0c6c343e9730adee",
+      "secs": 107.2,
+      "sha256": "04862ccfd420a230ef4c13c6c50a4e07ade6e5dd1e6a90899a0b014734313f80"
     },
     "fixtures/stl/Filament_Feeder_Meshbody.stl": {
       "bytes": 3383221,
@@ -225,22 +225,22 @@
       "sha256": "d91716bdd81114440199ea0c75ffd881d42985d6a7aed11d47103c2f98ec6fc8"
     },
     "fixtures/stl/Part_Holder.stl": {
-      "bytes": 8113953,
+      "bytes": 8316833,
       "exit": 0,
       "fingerprint": {
-        "area": 97052.927198,
-        "faces": 1836,
+        "area": 96887.454744,
+        "faces": 1873,
         "manifold": true,
         "solids": 1,
         "types": {
-          "CYLINDER": 30,
-          "PLANE": 1806
+          "CYLINDER": 54,
+          "PLANE": 1819
         },
-        "volume": 295491.527473
+        "volume": 295415.65948
       },
-      "geometry_hash": "bd45dd31e707f2a3952eb86cc24494aa8445cbe4ab56a22e8ddd708f271588ce",
-      "secs": 314.7,
-      "sha256": "a00cfac2e2487bff1be812815e1b4c2dbbfb57c27a279a462f7ac63b5f615407"
+      "geometry_hash": "da540a587a97094324d4fca86d21d39e8d7e3cf402501fcc4f15c98c75913f8e",
+      "secs": 498.5,
+      "sha256": "20ad6322a1c8f5d84fbf787a64c3916ede99910d4d287dd4d6014545121d9e95"
     },
     "fixtures/stl/Tent_Frame_2-375_Cuts.stl": {
       "bytes": 5050656,
@@ -1123,8 +1123,8 @@
       "sha256": "d1b2426c2982bc0b47d8f8a5c7454ce54967f20f598273484987a47c5c2a3142"
     }
   },
-  "generated_at": "2026-12-29T17:56:15",
+  "generated_at": "2026-12-30T17:41:32",
   "n_fixtures": 63,
   "source_run": "20261229@a4627c9",
-  "tree": "4cf9714"
+  "tree": "1612d98"
 }
