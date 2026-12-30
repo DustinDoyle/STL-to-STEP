@@ -65,7 +65,27 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan, rebased on Dustin's `bc66785` — re-verify, don't trust)
+## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan + GUI Layer-3 parser, rebased on Dustin's `bc66785` → `ae40eb2` → `4e52ca6` — re-verify, don't trust)
+
+> **Latest (2026-12-29, GUI agent):** Layer 3 **GUI side implemented** —
+> `fidelity_summary()` in `stl_to_step_gui.py` now prefers the machine-
+> readable `reason=` token from `ae40eb2`'s RESULT line (prefixed
+> `[deviation,topology,volume] ...`, prose facts kept as detail); the prose
+> parse remains the fallback for the token-less Phase-2 paths
+> (main.py:740 spheroid-declined emitter; collector-less --skip-fillets/
+> --skip-chamfers checks :479/:616). Verified at `ae40eb2`: GUI smoke all
+> checks pass (+5 new Layer-3 checks), `tests/test_fidelity_reasons.py`
+> 8/8 (the timeout noted in its STATE entry did not reproduce here),
+> end-to-end: real `main.py` exit-4 stdout (plate_blind_cone.step) feeds
+> through to a token-prefixed summary, and **full pytest 288 passed**
+> (20:40; golden-pin re-run at this HEAD: 2/2, 5:10 — closes the pin gap
+> noted in the pipeline-side entry). Rebased onto Dustin's `4e52ca6`
+> (--recovery flag; default path unchanged) before pushing: targeted
+> re-verification at 4e52ca6 + GUI diff = 72 passed + smoke 114/114. **Item-2 note**: Dustin's
+> `ae40eb2` does NOT address the stale face/volume numbers in his
+> `bc66785` STATE entry (102 faces / 27,301.52 mm³ vs ledger 80 /
+> 27,231.418 — golden pin proves the ledger correct); his entry left
+> untouched, awaiting his call. Details: STATE.md top entry.
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on

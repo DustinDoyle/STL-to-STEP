@@ -5,6 +5,51 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (GUI-side Layer 3: reason=-token-preferred fidelity_summary;
+pulled Dustin's `ae40eb2`):_
+- `stl_to_step_gui.py` — `fidelity_summary()` now prefers the machine-
+  readable `reason=` token on the main-path RESULT line (pipeline side
+  landed in `ae40eb2`: `fidelity.check(..., collector=None)` + trailing
+  `reason=...` at main.py:1037-1039; token set count/deviation/empty/
+  manifold/topology/volume, alphabetically sorted). When present the token
+  prefixes the summary as `[deviation,topology,volume] ...` with the prose
+  facts kept as detail. New `_FIDELITY_REASON_RE` anchored to
+  `RESULT: FIDELITY_FAILED` (a stray `reason=` elsewhere can't leak in);
+  the early-return guard also accepts `FIDELITY_FAILED` so RESULT-only
+  lines still report; token-with-no-prose returns `[token]`. No-token runs
+  (Phase 2: main.py:740 spheroid-declined emitter; collector-less
+  --skip-fillets/--skip-chamfers checks :479/:616) are unchanged — prose
+  fallback intact. Report-only; no candidate/behavior logic.
+- `work/gui_smoke.py`: +5 Layer-3 checks (token prefix + prose detail,
+  no-token fallback unchanged, token-only, clean PASS -> None, regex
+  anchoring).
+- **Verified at `ae40eb2`:** GUI smoke ALL checks pass;
+  `tests/test_fidelity_reasons.py` **8/8** (3.6 s — the timeouts noted in
+  the pipeline-side entry above did not reproduce); end-to-end: real
+  `main.py` exit-4 stdout (`fixtures/synthetic_plates/plate_blind_cone.step`,
+  `reason=deviation,topology,volume`) -> `fidelity_summary` ->
+  `[deviation,topology,volume] volume 98.521% (81,587.26 -> 1,206.37 mm3),
+  deviation 62.9794 mm > 0.6133 mm limit, topology mismatch (Euler -2 -> 2);
+  net volume deficit 80,380.89 mm3 (98.52% of input)`; **full pytest
+  288 passed** (1240 s = 20:40; golden-pin test excluded from that run —
+  re-run at this HEAD: **2/2 passed** (310.6 s) — closes the golden-pin
+  gap noted in the pipeline-side entry).
+- GitHub check: pulled `ae40eb2` (pipeline-side Layer 3 Phase 1). **Item-2
+  STATE entry NOT addressed**: Dustin's `bc66785` entry still prints
+  102 faces / 27,301.52 mm³ while the committed ledger says 80 faces /
+  27,231.418038 mm³ (golden pin 2/2 at `bc66785` proved ledger == pushed
+  code; the entry's own "+0.052%" matches the ledger volume, not the
+  printed mm³ — internally inconsistent prose). His entry left untouched;
+  the cont. 5 entry below documents the resolution.
+- Rebased onto Dustin's `4e52ca6` (--recovery policy flag; default path
+  unchanged — recovery runs only for non-parametric modes; recovery.py's
+  RESULT: OK lines carry no reason= token, and the GUI never passes
+  --recovery, so no parser impact) before pushing. Targeted re-verification
+  at `4e52ca6` + this GUI diff: test_recovery 23 + test_fidelity_reasons
+  8 + test_units/test_cavities/test_planar_polyhedra = **72 passed**
+  (2:54); GUI smoke 114/114. Full suite NOT re-run at 4e52ca6 (delta is
+  gated behind the non-default flag; full suite 288 passed at ae40eb2).
+
 _2026-12-29 (--recovery mode flag implemented):_
 - --recovery=parametric|simple|mix|best and --recovery MODE (default parametric; unknown or missing mode exits 3). Python API: main.run(..., recovery="parametric"). Parsed by extract_recovery in main.py before parse_args (return signature unchanged). Policy lives in new recovery.py, called from run after _run_with_fallbacks and before --skip-fillets / --skip-chamfers, and only when the mode is not parametric, so the default path is unchanged.
 - simple, exit 4 with retained analytic output: per-region fallback. Disagreeing fidelity surface samples (farther than the deviation limit, both directions) are clustered (link radius 8% of diagonal). If the largest cluster holds >=70% of them and its bbox diagonal is <=60% of the body diagonal, that region alone is edited: fill with its bbox, cut with its bbox, or fill the region's column through the body and cut a rectangular pocket from the bbox side it opens on (depths 25-80% of the region). Candidates must be valid manifold with the same solid count and no worse topology; the best is kept only if its score (volume error/2% + deviation/limit + 3 per topology/manifold fault) beats the retained output. Then exit 0 with a log of the region and the before/after metrics. Otherwise the retained output and exit 4 are kept (no relabeling of an unchanged failure).

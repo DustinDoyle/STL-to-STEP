@@ -226,6 +226,19 @@ _FIDELITY_UNMATCHED_RE = re.compile(r"fidelity body \d+: no matching output soli
 _FIDELITY_EXTRA_RE = re.compile(r"fidelity solid \d+: extra output solid")
 _FIDELITY_UNFILLED_RE = re.compile(
     r"WARNING: unfilled volume \([^)]*\): ([\d.]+) mm3 \(([\d.]+)% of input\)")
+# Layer 3 (work/PLAN_exit4_useful.md): machine-readable exit-4 reasons.
+# Implemented pipeline-side in ae40eb2: fidelity.check(..., collector=None)
+# records reason tokens and the main-path RESULT line (main.py:1037-1039)
+# ends with " reason=token[,token...]" (e.g. reason=volume,deviation;
+# token set: count/deviation/empty/manifold/topology/volume, see
+# tests/test_fidelity_reasons.py).  The GUI prefers this token for the
+# Note/CSV summary and keeps the prose parse as fallback for the Phase-2
+# paths that carry no token yet (main.py:740 spheroid-declined emitter;
+# the collector-less --skip-fillets/--skip-chamfers checks at :479/:616)
+# and for format drift.  Anchored to the RESULT line so a stray
+# "reason=" elsewhere can't leak in.
+_FIDELITY_REASON_RE = re.compile(
+    r"RESULT: FIDELITY_FAILED\b.*\breason=([a-z0-9_]+(?:,[a-z0-9_]+)*)")
 
 
 def _fidelity_fnum(text):
@@ -244,20 +257,33 @@ def fidelity_summary(stdout_text):
     """One-line summary of a fidelity gate failure parsed from main.py stdout,
     or None when there is nothing notable / nothing parseable.
 
-    Examples (exit 4):
-      "volume 1.566% (763200.00 -> 751234.50 mm3), deviation 3.4210 mm
-       > 0.2500 mm limit, topology mismatch (Euler -2 -> 0)"
-      "2/3 bodies failed; worst (body 1): volume ..."
-      "body count mismatch (input 3 -> output 2), ..."
+    Priority:
+      0. Layer-3 "reason=" token on the RESULT line (machine-readable, e.g.
+         reason=volume,deviation — pipeline-side in ae40eb2, main.py
+         :1037-1039) — when present it is prefixed to the summary as
+         "[volume,deviation] ..." so the Note/CSV leads with the pipeline's
+         own diagnosis.  Prose facts below are still parsed and kept as
+         detail (and remain the sole source on Phase-2 paths whose emitter
+         carries no token yet: main.py :740, :479, :616).
+      1. exit-4 marker line (main.py: "RESULT: FIDELITY_FAILED ...
+         volume=...") + the per-body fidelity lines above it — this is the
+         failure Dustin wants explained in the batch Note / CSV.
+      2. fidelity PASS/FAIL block (fidelity.py lines) even on success —
+         the CSV keeps the actual deviation/volume numbers for QA.
     Returns None for clean passes and unparseable output; the caller then
     keeps its generic exit-code message (Note) or an empty CSV cell.
     """
-    if not stdout_text or "fidelity" not in stdout_text:
+    if not stdout_text:
+        return None
+    # "FIDELITY_FAILED" also counts as fidelity-shaped: a RESULT-only line
+    # (no fidelity block) still carries a Layer-3 reason= token worth
+    # reporting instead of dropping to the generic message.
+    if "fidelity" not in stdout_text and "FIDELITY_FAILED" not in stdout_text:
         return None
     try:
         bodies, header = [], None
         unmatched = extra = 0
-        unfilled, skip_ctx = None, False
+        unfilled, skip_ctx, reason = None, False, None
         for line in stdout_text.splitlines():
             m = _FIDELITY_BODY_RE.search(line)
             if m:
@@ -291,8 +317,13 @@ def fidelity_summary(stdout_text):
             # is intentional", on both exit-0 and exit-4 runs.
             if "deviation at omitted" in line:
                 skip_ctx = True
+            # Layer-3 machine-readable reason token (trailing " reason=..."
+            # on the RESULT line); prose facts above remain the detail.
+            rm = _FIDELITY_REASON_RE.search(line)
+            if rm:
+                reason = rm.group(1)
         if not bodies and header is None and unfilled is None \
-                and not unmatched and not extra:
+                and not unmatched and not extra and not reason:
             return None
         parts = []
         if header and header[0] != header[1]:
@@ -327,10 +358,14 @@ def fidelity_summary(stdout_text):
             parts.append(f"net volume deficit {unfilled[0]:,.2f} mm3 "
                          f"({unfilled[1]:.2f}% of input)")
         if not parts:
-            return None  # every parsed body passed -> clean run, nothing notable
+            # every parsed body passed -> clean run, nothing notable; a
+            # Layer-3 token with no prose facts still gets reported
+            return f"[{reason}]" if reason else None
         summary = "; ".join(parts)
         if skip_ctx and failed:
             summary = "intentional simplification deviation: " + summary
+        if reason:
+            summary = f"[{reason}] " + summary
         return summary
     except Exception:
         return None

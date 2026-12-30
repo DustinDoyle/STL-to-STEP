@@ -4,8 +4,9 @@ folder memory + exit-4 fidelity diagnostics). Builds the real window on
 DISPLAY=:0, asserts the new controls exist, exercises _build_command
 flag-append logic, folder memory (dialogs reopen in the last folder;
 working dir + destination folder persist), the exit-4 fidelity parser /
-note / csv-only report (work/PLAN_exit4_useful.md Layers 1-2), then
-destroys without saving settings."""
+note / csv-only report + Layer-3 reason=-token parsing
+(work/PLAN_exit4_useful.md Layers 1-3), then destroys without saving
+settings."""
 import csv
 import json
 import os
@@ -573,6 +574,38 @@ check("summary: inf/nan numeric fields parse (no crash)",
           "(error inf%) Euler=2 -> 2 genus=0 -> 0 topology=match "
           "deviation max=inf mm (in->out inf, out->in inf, limit 0.2500)")
       is not None)
+
+# --- Layer 3: machine-readable reason= tokens (PLAN_exit4_useful.md) ---
+# Token-preferred parsing: "[tokens] " prefix on the RESULT line, prose
+# facts kept as detail; prose remains the sole source when no token exists
+# (Phase-2 paths: main.py :740 spheroid-declined emitter, and the
+# collector-less --skip-fillets/--skip-chamfers checks at :479/:616).
+# Pipeline-side format: ae40eb2 (fidelity.check collector + main.py
+# :1037-1039; tests/test_fidelity_reasons.py).
+TOKEN_FAIL = ONE_BODY_FAIL.replace(
+    "RESULT: FIDELITY_FAILED exit=4",
+    "RESULT: FIDELITY_FAILED reason=volume,deviation exit=4")
+_s = gui.fidelity_summary(TOKEN_FAIL)
+check("summary: reason= token prefixed, prose kept as detail",
+      _s == f"[volume,deviation] {EXPECTED_ONE}", (_s or "")[:100])
+_s = gui.fidelity_summary(ONE_BODY_FAIL)
+check("summary: no token -> prose unchanged (fallback intact)",
+      _s == EXPECTED_ONE and not _s.startswith("["), (_s or "")[:80])
+_s = gui.fidelity_summary("RESULT: FIDELITY_FAILED reason=manifold exit=4\n")
+check("summary: token-only RESULT line (no fidelity block) -> [token]",
+      _s == "[manifold]", str(_s))
+_s = gui.fidelity_summary(
+    "fidelity: input bodies=1 output solids=1\n"
+    "fidelity: body 0 -> solid 0: PASS volume=100.0000 -> 100.0000 mm3 "
+    "(error 0.000%) Euler=2 -> 2 genus=0 -> 0 topology=match "
+    "deviation max=0.0100 mm (in->out 0.0100, out->in 0.0100, limit 0.2500)\n"
+    "fidelity: PASS (0.500 s)\n"
+    "RESULT: OK exit=0 in=/x/in.stl out=/x/out.step\n")
+check("summary: clean pass with fidelity block -> None", _s is None, str(_s))
+_s = gui.fidelity_summary(ONE_BODY_FAIL.replace(
+    "RESULT: FIDELITY_FAILED", "RESULT: OK"))
+check("summary: reason= regex anchored to the FIDELITY_FAILED RESULT line",
+      _s == EXPECTED_ONE, (_s or "")[:80])
 
 _fl = gui.fidelity_lines(ONE_BODY_FAIL)
 check("lines: fidelity + RESULT lines kept, ' | '-joined",

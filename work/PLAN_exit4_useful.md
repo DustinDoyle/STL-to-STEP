@@ -13,8 +13,17 @@ would be cleaner"; grep-verified nothing in the repo reads them) — the
 "keeps exit 0" line — that one only prints on exit-0 runs
 (main.py:483-491) and so can never accompany FIDELITY_FAILED;
 **(c)** numeric regex fields are `\S+` + inf/nan-tolerant parsing.
-**Layer 3 NOT implemented** — pending Dustin's sign-off (touches
-main.py/fidelity.py + run_local_tests.py RESULT_RE + skip tests).
+**Layer 3 status (2026-12-29, later):** pipeline side IMPLEMENTED by
+Dustin/Grok in `ae40eb2` (`fidelity.check(..., collector=None)` +
+trailing `reason=...` on the main-path RESULT line, main.py:1037-1039;
+`tests/test_fidelity_reasons.py` 8/8). **GUI side IMPLEMENTED same day**
+(Change 3 below, as approved by Dustin): `fidelity_summary()` prefers the
+`reason=` token (`[deviation,volume] ...` prefix + prose detail), prose
+parse kept as fallback for the token-less Phase-2 paths (main.py:740
+spheroid-declined emitter; collector-less --skip-fillets/--skip-chamfers
+checks :479/:616). Verified: GUI smoke all pass (+5 Layer-3 checks),
+real exit-4 stdout end-to-end. Phase 2 (token coverage of the remaining
+emitters) still deferred.
 
 _Drafted 2026-12-29 at Dustin's request: "make exit code 4 in the gui more
 useful to the end user — what info is reasonably available (volume
