@@ -33,9 +33,9 @@ CSV_PATH = os.path.join(HERE, "runs.csv")
 MAIN = os.path.join(ROOT, "main.py")
 
 EXIT_VERDICT = {0: "OK", 1: "ERROR", 2: "DECLINED", 3: "USAGE",
-                4: "FIDELITY-REJECT"}
+                4: "FIDELITY-REJECT", 5: "APPROXIMATED"}
 
-VOL_RE = re.compile(r"RESULT: (?:OK|FIDELITY_FAILED) exit=(\d+) .*?"
+VOL_RE = re.compile(r"RESULT: (?:OK|FIDELITY_FAILED|APPROXIMATED) exit=(\d+) .*?"
                      r"volume=([\d.eE+-]+)")
 DEV_RE = re.compile(r"deviation max=([\d.eE+-]+)")
 

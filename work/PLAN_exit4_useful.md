@@ -284,6 +284,14 @@ skip-fillets/chamfers/spheroid exits is wanted. **Awaiting Dustin's go.**
 
 ## 8. Design note: exit code for the recovery paths (Dustin's question, 2026-12-29)
 
+**RESOLVED (2026-12-29):** Dustin implemented option B as `aa88284`
+(exit 5 = APPROXIMATED, keyed on the outcome; `RESULT: APPROXIMATED
+exit=5 ... recovery=simple kind=localized|prism` + one-shot NOTE;
+`--skip-fillets/--skip-chamfers` preserve exit 5). The GUI side landed
+the same day (status/note/CSV/help entries, smoke 147/147), and
+`run_local_tests.py` + `work/track_runs.py` learned the new RESULT
+line. This section remains the design record.
+
 _Asked after `4e52ca6` landed: "should we, or should not we, have more exit
 codes for when the simple or mix or best paths are picked in the recovery
 logic. For example, should they be exit code 5? Also what should the output

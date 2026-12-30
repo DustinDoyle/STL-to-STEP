@@ -55,13 +55,16 @@ CHAMFER_LEVEL_FLAGS = {"Low": "low", "Medium": "med", "High": "high"}
 # Help dialog content (Dustin 2026-12-28: "useful info, or even
 # placeholders for future info").  Keep sections short; the dialog is
 # read-only + scrollable.  Future-info sections are marked explicitly.
-# Recovery policy (Dustin's 4e52ca6 --recovery, 2026-12-29): what the
-# pipeline does when the parametric reconstruction fails the gate.
+# Recovery policy (Dustin's 4e52ca6 --recovery + aa88284 exit 5,
+# 2026-12-29): what the pipeline does when the parametric
+# reconstruction fails the gate.
 # "parametric" (default) is the standard behavior: retain the
 # best-effort output and exit 4.  "simple" applies analytic fallbacks
 # (localized per-region edit on exit 4; whole-body section prisms on an
-# exit-2 decline) and can turn the run into exit 0 -- an approximation
-# was applied, NOT a fidelity pass (the RESULT line names the kind).
+# exit-2 decline); an applied approximation exits 5 (APPROXIMATED) --
+# inspect before use (the RESULT line names the kind; the fidelity
+# check of the approximation itself may still pass).  If the
+# parametric run succeeds, every mode still exits 0.
 # "mix"/"best" are stubs: they log and fall back to parametric.
 # Persisted via gui_settings.json key "recovery_mode".
 RECOVERY_MODES = ("parametric", "simple", "mix", "best")
@@ -88,8 +91,12 @@ EXIT CODES (per file, column "exit")
   4  FIDELITY_FAILED  output produced but failed the fidelity gate;
                       retained for inspection in the destination folder
                       (with --recovery=simple a failed/declined run may
-                      instead exit 0 with an approximation -- see
+                      instead exit 5 with an approximation -- see
                       RECOVERY POLICY below)
+  5  APPROXIMATED     --recovery applied a non-parametric approximation
+                      (region fill / pocket cut / whole-body prism);
+                      the output STEP was written but is not a fidelity
+                      pass -- inspect it before use (aa88284)
 
 UNITS (Input units / Output units drop-downs)
   STL files carry NO unit metadata — the format is unitless by
@@ -131,9 +138,11 @@ RECOVERY POLICY
   samples are localized to one region and edited analytically (region
   fill / pocket cut), and on an exit-2 decline a closed STL/3MF body
   is approximated with whole-body section prisms.  When one of those
-  applies, the run exits 0 -- but that means an approximation was
-  applied, NOT that fidelity passed; the RESULT line names the kind
-  and the before/after metrics are logged, so inspect before use.
+  applies, the run exits 5 (APPROXIMATED): the approximation is what
+  was written, NOT a fidelity pass -- the RESULT line names the kind,
+  the before/after metrics are logged, and the fidelity check of the
+  approximation itself may still pass, so inspect the STEP before use.
+  If the parametric run succeeds, every mode still exits 0.
   mix/best are stubs: they log and run parametric.  The choice is
   remembered between sessions (gui_settings.json).
 
@@ -191,6 +200,9 @@ _MAIN_PY_EXIT_HELP = {
     3: "usage error — bad arguments (input path/extension or command template)",
     4: ("fidelity gate failure — the reconstructed STEP did not match the "
         "input within tolerance (volume/topology/deviation)"),
+    5: ("approximation applied (--recovery fallback: region fill, pocket "
+        "cut or whole-body prism) — the output STEP was written but is not "
+        "a fidelity pass; inspect it before use"),
 }
 _CONVERT_3MF_EXIT_HELP = {
     1: "conversion failed (generic error)",
@@ -406,7 +418,7 @@ def fidelity_summary(stdout_text):
 # Fidelity-related stdout lines kept verbatim in the batch report CSV
 # (per-body numbers, warnings, the RESULT line, and --skip context lines).
 _FIDELITY_LINE_PREFIXES = ("fidelity:", "WARNING: fidelity", "RESULT:",
-                           "main: --skip")
+                           "main: --skip", "main: NOTE:")
 
 
 def fidelity_lines(stdout_text, cap=2000):
@@ -415,7 +427,9 @@ def fidelity_lines(stdout_text, cap=2000):
 
     Raw context complementing fidelity_summary(): per-body PASS lines on
     clean runs (useful QA volume data), WARNING lines, main.py's RESULT
-    line, and --skip-fillets/--skip-chamfers context lines.
+    line, --skip-fillets/--skip-chamfers context lines, and the exit-5
+    NOTE line (aa88284: "main: NOTE: exit 5 — ..." with the gate verdict
+    on the applied approximation).
     """
     if not stdout_text:
         return ""
@@ -424,6 +438,32 @@ def fidelity_lines(stdout_text, cap=2000):
     if not picked:
         return ""
     return " | ".join(picked)[:cap]
+
+
+_APPROX_RESULT_RE = re.compile(r"^RESULT: APPROXIMATED exit=5\b(.*)$", re.M)
+
+
+def approx_summary(stdout_text):
+    """Machine-readable fields of the last RESULT: APPROXIMATED line
+    (Dustin's aa88284, --recovery exit 5), e.g. "recovery=simple,
+    kind=localized" / "... kind=prism"; "" when the line is absent or
+    carries no fields (the --skip-fillets/--skip-chamfers emitters omit
+    recovery=/kind=), so the caller falls back to the exit-help table.
+    The CSV's fidelity_lines keeps the full raw line either way.
+    """
+    if not stdout_text:
+        return ""
+    last = None
+    for m in _APPROX_RESULT_RE.finditer(stdout_text):
+        last = m
+    if not last:
+        return ""
+    parts = []
+    for key in ("recovery", "kind"):
+        m = re.search(rf"\b{key}=(\S+)", last.group(1))
+        if m:
+            parts.append(f"{key}={m.group(1)}")
+    return ", ".join(parts)
 
 
 def _clip_middle(text, limit=140):
@@ -1495,14 +1535,22 @@ class STLToSTEPGui:
             # Fidelity diagnostics (work/PLAN_exit4_useful.md Layer 2):
             # parsed one-liner + raw stdout lines, recorded for every run
             # (PASS numbers are QA data; mostly empty) but only surfaced in
-            # the Note column for the fidelity-gate failure (exit 4).
+            # the Note column for the fidelity-gate failure (exit 4) and
+            # the approximation fields (exit 5, aa88284).
             fsum = fidelity_summary(stdout_text)
             fid_lines = fidelity_lines(stdout_text)
+            afields = approx_summary(stdout_text)
 
             if self.stop_event.is_set():
                 status = "CANCELLED"
             elif exit_code == 0:
                 status = "OK"
+            elif exit_code == 5:
+                # aa88284: --recovery applied a non-parametric
+                # approximation -- distinct from OK (fidelity pass) and
+                # ERROR (nothing usable): a STEP was written, but it is
+                # an approximation that must be inspected before use.
+                status = "APPROXIMATED"
             else:
                 status = "ERROR"
 
@@ -1526,11 +1574,15 @@ class STLToSTEPGui:
                 # column itself (Dustin 2026-12-28), followed by the raw
                 # stderr snippet when there is one.  For the fidelity-gate
                 # failure (exit 4) the captured stdout's per-body numbers
-                # lead the note when they parse (Dustin 2026-12-29); the
-                # note stays ~140 chars (mid-clipped), the CSV keeps the
-                # full summary + raw lines.
+                # lead the note when they parse (Dustin 2026-12-29); for
+                # the applied approximation (exit 5, aa88284) the RESULT
+                # line's recovery=/kind= fields do; the note stays ~140
+                # chars (mid-clipped), the CSV keeps the full summary +
+                # raw lines.
                 if exit_code == 4 and fsum:
                     expl = _clip_middle(f"Exit 4: fidelity gate failed — {fsum}")
+                elif exit_code == 5 and afields:
+                    expl = _clip_middle(f"Exit 5: approximation applied — {afields}")
                 else:
                     expl = explain_exit_code(exit_code, self.cmd_var.get(),
                                              stdout_text)
@@ -1556,10 +1608,14 @@ class STLToSTEPGui:
             self.cancel_btn.config(state="disabled")
             ok_count = sum(1 for r in results if r["status"] == "OK")
             err_count = sum(1 for r in results if r["status"] == "ERROR")
+            approx_count = sum(1 for r in results if r["status"] == "APPROXIMATED")
             reports_note = (f"Reports saved to {dest}" if report_paths
                             else "batch log files disabled (Options menu)")
+            counts = f"OK: {ok_count}, Error: {err_count}"
+            if approx_count:
+                counts += f", Approximated: {approx_count}"
             self.status_var.set(
-                f"Done in {total_elapsed:.2f}s — OK: {ok_count}, Error: {err_count}. {reports_note}"
+                f"Done in {total_elapsed:.2f}s — {counts}. {reports_note}"
             )
             saved_lines = ("\n".join(str(p.name) for p in report_paths)
                            or "(disabled via Options > Write batch log files)")

@@ -5,6 +5,43 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (GUI-side exit 5 APPROXIMATED; rebased on Dustin's
+`aa88284`; closes the GUI item in his entry below):_
+- Rebased onto `aa88284` (fast-forward — it sits directly on
+  `9fe79f0`). GUI side of exit 5 implemented: exit 5 → row status
+  "APPROXIMATED" (distinct from OK/ERROR/CANCELLED); note leads with
+  the new `approx_summary()` fields (`Exit 5: approximation applied —
+  recovery=simple, kind=localized`), mirroring the exit-4 pattern;
+  fieldless `--skip-fillets`/`--skip-chamfers` emitters fall back to
+  the new `_MAIN_PY_EXIT_HELP[5]` entry; batch summary line gains
+  `Approximated: K` (only when nonzero); `_FIDELITY_LINE_PREFIXES`
+  gains "main: NOTE:" so the CSV `fidelity_lines` captures Dustin's
+  gate-verdict NOTE (only recovery.py prints that prefix — safe);
+  HELP_TEXT: exit-5 row + RECOVERY POLICY rewritten (the 4e52ca6-era
+  "exits 0" wording corrected to exit 5).
+- `work/gui_smoke.py`: +17 checks (approx_summary parser incl.
+  last-wins / fieldless / non-APPROXIMATED lines; explain_exit_code
+  table + convert_3mf generic fallback; HELP_TEXT rows; e2e
+  fake-Popen worker runs: APPROXIMATED status + field note + CSV
+  capture + fieldless fallback). **147/147 pass**; real
+  gui_settings.json untouched (asserted).
+- Dustin's ask: `run_local_tests.py` + `work/track_runs.py` did not
+  recognize the new RESULT line — **yes, minimal fix applied**:
+  `APPROXIMATED` added to both regexes (run_local_tests.RESULT_RE,
+  track_runs.VOL_RE) + the verdict maps (run_local_tests case-failure
+  `5: "approximation applied (--recovery)"` and append_tracking
+  `5: "APPROXIMATED"`, track_runs.EXIT_VERDICT `5:`). Zero behavior
+  change today (neither script passes --recovery; regexes sanity-
+  checked against Dustin's exact emitter output + the old formats).
+  Open policy question if recovery tiers are added later: should rc 5
+  count as XFAIL for "stabilizing" jobs like 2/4
+  (run_local_tests.py:660)? — left untouched for Dustin.
+- Verification at `aa88284` + this diff: smoke **147/147**;
+  `test_recovery` + `test_fidelity_reasons` **32 passed** (35 s —
+  Dustin's updated recovery tests pass at this HEAD); `test_units` +
+  `test_planar_polyhedra` **33 passed** (1:48). Full suite NOT re-run
+  (GUI + harness-parser delta only; pipeline untouched by this diff).
+
 _2026-12-29 (exit code 5 for non-parametric recovery fallbacks):_
 - Added EXIT_APPROXIMATED = 5. Both simple approximations (localized region edit on exit 4, whole-body prisms on exit 2) now exit 5 instead of 0, with RESULT: APPROXIMATED exit=5 ... recovery=simple kind=localized|prism and a one-time note to inspect the STEP before use. Exit 0 now means success with pure parametric recovery; parts recovered cleanly, and the mix/best stubs, still exit 0. If no approximation is applied, exit 2/4 is kept. --skip-fillets and --skip-chamfers run after an approximation and preserve exit 5. Fidelity decisions are unchanged. GUI, tier runner and other parsers are untouched; the GUI still needs to display exit 5 (work/PLAN_exit4_useful.md section 8).
 

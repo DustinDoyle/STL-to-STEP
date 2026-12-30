@@ -1,13 +1,14 @@
 """On-screen smoke test for stl_to_step_gui (Dustin 2026-12-28 directive:
 GUI help/Options menu + unit-of-measure handling; Dustin 2026-12-29:
 folder memory + exit-4 fidelity diagnostics + --recovery policy flag,
-Dustin's 4e52ca6). Builds the real window on
+Dustin's 4e52ca6, then exit-5 APPROXIMATED status/note, Dustin's
+aa88284). Builds the real window on
 DISPLAY=:0, asserts the new controls exist, exercises _build_command
 flag-append logic, folder memory (dialogs reopen in the last folder;
 working dir + destination folder persist), the exit-4 fidelity parser /
 note / csv-only report + Layer-3 reason=-token parsing
-(work/PLAN_exit4_useful.md Layers 1-3), then destroys without saving
-settings."""
+(work/PLAN_exit4_useful.md Layers 1-3) + the exit-5 APPROXIMATED row /
+note / csv capture, then destroys without saving settings."""
 import csv
 import json
 import os
@@ -667,6 +668,58 @@ _s = gui.fidelity_summary(ONE_BODY_FAIL.replace(
 check("summary: reason= regex anchored to the FIDELITY_FAILED RESULT line",
       _s == EXPECTED_ONE, (_s or "")[:80])
 
+# --- Exit 5 (Dustin's aa88284): APPROXIMATED status + note ---
+# recovery.py's _report_approximation emits the NOTE + RESULT lines below;
+# approx_summary() feeds the Note column's field prefix, the exit-help
+# table is the fallback (fieldless --skip-fillets/--skip-chamfers emitters),
+# and fidelity_lines captures both lines for the CSV.
+APPROX_NOTE = (
+    "main: NOTE: exit 5 — an approximation was applied (--recovery=simple, "
+    "localized region edit); the fidelity check of the approximation passed. "
+    "The output may contain filled pockets or prismatic stand-ins; compare "
+    "the logged metrics and inspect the STEP before use.\n"
+)
+APPROX_RESULT = (
+    "RESULT: APPROXIMATED exit=5 in=/x/fake_part.stl out=/x/fake_part.step "
+    "solids=1 volume=1234.5678 recovery=simple kind=localized\n"
+)
+APPROX_STDOUT = APPROX_NOTE + APPROX_RESULT
+check("approx: localized fields parsed",
+      gui.approx_summary(APPROX_STDOUT) == "recovery=simple, kind=localized",
+      repr(gui.approx_summary(APPROX_STDOUT)))
+check("approx: prism kind parsed",
+      gui.approx_summary(APPROX_STDOUT.replace("kind=localized",
+                                               "kind=prism"))
+      == "recovery=simple, kind=prism")
+check("approx: last RESULT line wins",
+      gui.approx_summary(APPROX_RESULT.replace("kind=localized",
+                                               "kind=prism") + APPROX_RESULT)
+      == "recovery=simple, kind=localized")
+check("approx: fieldless emitters (--skip-fillets) -> ''",
+      gui.approx_summary("RESULT: APPROXIMATED exit=5 in=/x in=/x/out.step "
+                         "solids=1 volume=1.0000 (--skip-fillets)\n") == "")
+check("approx: OK / FIDELITY_FAILED RESULT lines ignored",
+      gui.approx_summary("RESULT: OK exit=0 solids=1 volume=1.0\n"
+                         "RESULT: FIDELITY_FAILED exit=4 volume=1.0\n") == "")
+check("approx: empty/None stdout -> ''",
+      gui.approx_summary("") == "" and gui.approx_summary(None) == "")
+_ex = gui.explain_exit_code(5, "python main.py {input} {output}")
+check("exit-5 help: main.py table entry",
+      _ex == ("Exit 5: approximation applied (--recovery fallback: region "
+              "fill, pocket cut or whole-body prism) — the output STEP was "
+              "written but is not a fidelity pass; inspect it before use"),
+      repr(_ex))
+check("exit-5 help: convert_3mf table lacks 5 -> generic fallback",
+      gui.explain_exit_code(5, "python convert_3mf.py {input} {output}")
+      == "Exit 5: conversion command failed (exit code 5)")
+_fl = gui.fidelity_lines(APPROX_STDOUT)
+check("lines: exit-5 NOTE + RESULT lines captured for the csv",
+      "main: NOTE: exit 5" in _fl and "RESULT: APPROXIMATED" in _fl, _fl[:80])
+check("help: EXIT CODES table has the exit-5 row",
+      "5  APPROXIMATED" in gui.HELP_TEXT)
+check("help: RECOVERY POLICY section documents exit 5",
+      "exits 5 (APPROXIMATED)" in gui.HELP_TEXT)
+
 _fl = gui.fidelity_lines(ONE_BODY_FAIL)
 check("lines: fidelity + RESULT lines kept, ' | '-joined",
       _fl.startswith("fidelity: input bodies=1")
@@ -720,6 +773,31 @@ try:
 
         def communicate(self):
             return "total garbage\n", ""
+
+    class _FakePopenApprox:
+        # Dustin's aa88284: --recovery=simple applied a localized
+        # approximation -> exit 5 with the NOTE + RESULT lines
+        returncode = 5
+
+        def __init__(self, args, **kwargs):
+            pass
+
+        def communicate(self):
+            return APPROX_STDOUT, ""
+
+    class _FakePopenApproxSkip:
+        # exit 5 via the fieldless --skip-fillets/--skip-chamfers emitters
+        # (main.py:545/683 omit recovery=/kind=) -> help-table fallback
+        returncode = 5
+
+        def __init__(self, args, **kwargs):
+            pass
+
+        def communicate(self):
+            return APPROX_NOTE + (
+                "RESULT: APPROXIMATED exit=5 in=/x/fake_part.stl "
+                "out=/x/fake_part.step solids=1 volume=1234.5678 "
+                "(--skip-fillets)\n"), ""
 
     try:
         app.files = [in_file]
@@ -778,6 +856,52 @@ try:
             check("report: empty fidelity cells when nothing parses",
                   bool(rows2) and rows2[0]["fidelity_summary"] == ""
                   and rows2[0]["fidelity_lines"] == "")
+
+        # exit 5 (aa88284): APPROXIMATED status + field-prefixed note;
+        # the CSV keeps Dustin's exact NOTE + RESULT lines
+        notes3 = []
+        dest4 = work_dir / "dest4"
+        dest4.mkdir()
+        app._update_row = lambda iid, status, t, ok, ex, note: notes3.append(
+            (iid, status, ex, note))
+        gui.subprocess.Popen = _FakePopenApprox
+        app._run_worker(dest4)
+        check("worker: exit-5 note leads with recovery=/kind= fields",
+              bool(notes3) and notes3[-1][3].startswith(
+                  "Exit 5: approximation applied — recovery=simple, "
+                  "kind=localized"),
+              repr(notes3[-1][3]) if notes3 else "no rows")
+        check("worker: row records APPROXIMATED + exit 5",
+              bool(notes3) and notes3[-1][1] == "APPROXIMATED"
+              and notes3[-1][2] == "5",
+              repr(notes3[-1][:3]) if notes3 else "no rows")
+        csvs4 = sorted(dest4.glob("conversion_report_*.csv"))
+        check("report: exit-5 exactly one csv written",
+              len(csvs4) == 1, str(len(csvs4)))
+        if csvs4:
+            with csvs4[0].open(newline="", encoding="utf-8") as f:
+                rows4 = list(csv.DictReader(f))
+            check("report: exit-5 NOTE + RESULT lines captured in csv",
+                  bool(rows4) and "main: NOTE: exit 5"
+                  in rows4[0]["fidelity_lines"]
+                  and "RESULT: APPROXIMATED" in rows4[0]["fidelity_lines"])
+            check("report: exit-5 status + exit code recorded in csv",
+                  bool(rows4) and rows4[0]["status"] == "APPROXIMATED"
+                  and rows4[0]["exit_code"] == "5")
+
+        # fieldless exit-5 (the --skip-fillets/--skip-chamfers emitters)
+        # -> note falls back to the exit-help table entry
+        notes4 = []
+        dest5 = work_dir / "dest5"
+        dest5.mkdir()
+        app._update_row = lambda iid, status, t, ok, ex, note: notes4.append(
+            (iid, status, ex, note))
+        gui.subprocess.Popen = _FakePopenApproxSkip
+        app._run_worker(dest5)
+        check("worker: fieldless exit-5 falls back to the help-table note",
+              bool(notes4) and notes4[-1][3].startswith(
+                  "Exit 5: approximation applied (--recovery fallback:"),
+              repr(notes4[-1][3]) if notes4 else "no rows")
 
         # _write_reports direct: schema uniformity + unknown-key robustness
         dest3 = work_dir / "dest3"

@@ -65,7 +65,7 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan + GUI Layer-3 parser + --recovery drop-down, rebased on Dustin's `bc66785` → `ae40eb2` → `4e52ca6` — re-verify, don't trust)
+## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan + GUI Layer-3 parser + --recovery drop-down + GUI exit-5 APPROXIMATED, rebased on Dustin's `bc66785` → `ae40eb2` → `4e52ca6` → `aa88284` — re-verify, don't trust)
 
 > **Latest (2026-12-29, GUI agent):** Layer 3 **GUI side implemented** —
 > `fidelity_summary()` in `stl_to_step_gui.py` now prefers the machine-
@@ -103,6 +103,26 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > lands; fallback if exit 0 must stay: distinguishable RESULT line
 > only. **Dustin's call — not implemented** (pipeline side is his/
 > Grok's territory).
+>
+> **Resolution (same day):** Dustin implemented option B as
+> `aa88284` ("Exit 5 when --recovery applies a non-parametric
+> approximation"): `EXIT_APPROXIMATED = 5`, recovery.py's
+> `_report_approximation` emits `RESULT: APPROXIMATED exit=5 ...
+> recovery=simple kind=localized|prism` + a one-shot `main: NOTE:`
+> line, `--skip-fillets/--skip-chamfers` preserve exit 5, tests
+> updated. **GUI side implemented too** (rebased onto `aa88284`):
+> exit 5 → row status "APPROXIMATED" (distinct from OK/ERROR), note
+> `Exit 5: approximation applied — recovery=..., kind=...` (new
+> `approx_summary()` parser; fieldless --skip-fillets emitters fall
+> back to the `_MAIN_PY_EXIT_HELP[5]` table entry), batch summary
+> gains `Approximated: K`, CSV `fidelity_lines` now also captures the
+> `main: NOTE:` line. Smoke **147/147** (+17); `test_recovery` +
+> `test_fidelity_reasons` **32 passed** (Dustin's updated tests);
+> `test_units` + `test_planar_polyhedra` **33 passed**. Per Dustin's
+> ask, `run_local_tests.py` + `work/track_runs.py` also learned the
+> new RESULT line (regex alternation + verdict-map `5:` entries —
+> zero behavior change today; neither passes --recovery yet). §8
+> remains the design record.
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on

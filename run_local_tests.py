@@ -35,7 +35,8 @@ EXCLUDED = {"fixtures/3mf/tetris_T__fine.3mf"}
 FAIL_STATES = {"FAIL", "TIMEOUT", "ERROR"}
 NUM = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 RESULT_RE = re.compile(
-    r"^RESULT: (?:OK|FIDELITY_FAILED) exit=(\d+) .*?solids=(\d+) volume=(" +
+    r"^RESULT: (?:OK|FIDELITY_FAILED|APPROXIMATED) exit=(\d+) .*?solids=(" +
+    r"\d+) volume=(" +
     NUM + r")", re.M)
 DEV_RE = re.compile(r"deviation max=(" + NUM + r")")
 CORE_RE = re.compile(
@@ -654,7 +655,8 @@ def execute_job(job, args, run_dir, env, processes):
     else:
         problems.append({
             1: "pipeline error", 2: "declined", 3: "usage error",
-            4: "fidelity gate rejected"}.get(rc, "exit %d" % rc))
+            4: "fidelity gate rejected",
+            5: "approximation applied (--recovery)"}.get(rc, "exit %d" % rc))
 
     if not problems:
         status = "PASS" if job["status"] == "passing" else "XPASS"
@@ -697,7 +699,7 @@ def append_tracking(results, tier):
         return "" if value is None else "%.4f" % value
 
     verdicts = {0: "OK", 1: "ERROR", 2: "DECLINED", 3: "USAGE",
-                4: "FIDELITY-REJECT", -1: "TIMEOUT"}
+                4: "FIDELITY-REJECT", 5: "APPROXIMATED", -1: "TIMEOUT"}
     for r in sorted(results, key=lambda x: x.get("input", "")):
         if "input" not in r:
             continue
