@@ -27,7 +27,9 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopAbs import TopAbs_ShapeEnum
 from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Dir, gp_Pln, gp_Ax3
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeWire
+from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakePolygon,
+                                BRepBuilderAPI_MakeWire,
+                                BRepBuilderAPI_MakeSolid)
 
 import cadquery as cq
 from cadquery import exporters
@@ -48,18 +50,18 @@ def subdivided_box(L, W, H, n):
         return idx[key]
 
     def quad_face(p00, p10, p11, p01):
-        # corners given CCW as seen from outside
+        # corners around the face; p00->p10 and p00->p01 are the two edge
+        # directions (s and t). Proper bilinear (s,t) grid: every quad
+        # shares EXACT edge vertices with its neighbours, so the mesh is
+        # watertight (the old lerp chain ran the top corners backwards,
+        # mirroring each face's strip parameterization -> cracked mesh).
+        def B(s, t):
+            return ((1 - s) * (1 - t) * p00 + s * (1 - t) * p10
+                    + (1 - s) * t * p01 + s * t * p11)
         for i in range(n):
             for j in range(n):
-                def lerp(a, b, t):
-                    return a + (b - a) * t
-                a = lerp(p00, p10, i / n)
-                b = lerp(p00, p10, (i + 1) / n)
-                c = lerp(p01, p11, (i + 1) / n)
-                d = lerp(p01, p11, i / n)
-                # subdivide the quad itself into one quad (already a quad)
-                q = [lerp(a, b, j / n), lerp(a, b, (j + 1) / n),
-                     lerp(c, d, (j + 1) / n), lerp(c, d, j / n)]
+                q = [B(i / n, j / n), B((i + 1) / n, j / n),
+                     B((i + 1) / n, (j + 1) / n), B(i / n, (j + 1) / n)]
                 i00, i10, i11, i01 = [vid(p) for p in q]
                 tris.append((i00, i10, i11))
                 tris.append((i00, i11, i01))
@@ -82,7 +84,9 @@ def subdivided_box(L, W, H, n):
     # x=L right (outward +x)
     quad_face(np.array([L, 0, 0]), np.array([L, 0, H]),
               np.array([L, W, H]), np.array([L, W, 0]))
-    return np.array(verts), np.array(tris)
+    # With the corner orderings above the bilinear grid winds every face
+    # inward; flip to this function's CCW-outward contract.
+    return np.array(verts), np.array(tris)[:, ::-1]
 
 
 # ------------------------------------------------- patch grouping (toy)
@@ -139,10 +143,9 @@ def boundary_loops(verts, tris, tol=1e-6):
     d = float(n @ verts[f0[0]])
 
     cnt = {}
-    for fi in tris:
-        f = tris[fi]
+    for f in tris:
         for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
-            k = (a, b) if a < b else (b, a)
+            k = (int(a), int(b)) if a < b else (int(b), int(a))
             cnt[k] = cnt.get(k, 0) + 1
     bnd = [k for k, c in cnt.items() if c == 1]
 
@@ -199,7 +202,7 @@ def build_solid_from_patches(verts, tris, patches, tol=1e-6):
     n_faces = 0
     n_patch_faces = 0
     for p in patches:
-        n_, d_, loops = boundary_loops(verts, np.array(tris)[p] if isinstance(tris, list) else tris[p], tol)
+        n_, d_, loops = boundary_loops(verts, np.asarray(tris)[p], tol)
         if not loops:
             continue
         pln = gp_Pln(gp_Ax3(gp_Pnt(*(n_ * d_)), gp_Dir(*n_)))
@@ -236,11 +239,12 @@ def build_solid_from_patches(verts, tris, patches, tol=1e-6):
     for f in faces:
         sew.Add(f)
     sew.Perform()
-    shell = sew.SewedShape()
-    solid = TopoDS.Solid_s(shell)  # may need BRepBuilderAPI_MakeSolid
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
-    if not solid.IsNull():
-        pass
+    sewn = sew.SewedShape()
+    if sewn.ShapeType() != TopAbs_ShapeEnum.TopAbs_SHELL:
+        raise RuntimeError(
+            f"sewing produced {sewn.ShapeType()}, expected a shell "
+            f"(free edges: {sew.NbFreeEdges()}, boundaries: {sew.NbBoundaries()})")
+    shell = TopoDS.Shell_s(sewn)
     mk_solid = BRepBuilderAPI_MakeSolid(shell)
     if not mk_solid.IsDone():
         raise RuntimeError("MakeSolid failed")
