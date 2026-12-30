@@ -5,6 +5,27 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (golden-reference refresh + tier promotion pass at `d3bb549`):_
+- Golden check (`CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py`, with the
+  three ignored `inbox/` ledger inputs copied from `fixtures/stl/`):
+  **63/63 match** (737 s). No entry needed refreshing. `inbox/Shoulder_Pad.stl`
+  still matches its `bc66785` pin (exit 0, 80 faces: 47 cylinders, 25 planes,
+  8 tori; 27231.418038 mm3). Chair Tray, Part_Holder and Tent_Frame match at
+  exit 0. The 5-10_arc_with_flats fixtures (sector-union fill `176ba03`) are
+  not pinned in the ledger; all three exit 0 through the runner (volumes
+  2463.4954 / 2463.4953 / 2463.4953 mm3, max dev 0.0157 / 0.0107 / 0.0027 mm).
+- Stabilizing parts (`run_local_tests.py --only-real --real-set stabilizing`),
+  none exits 0, so **no promotions**: Filament_Feeder exit 4 (vol +0.056%,
+  dev 2.81 mm, 110 s); Stock.stl exit 2 declined (14 s);
+  Stock_Extremely_Simple exit 2 declined (13 s); Stock_Simple exit 4
+  (vol +0.83%, dev 1.52 mm, 25 s); Stock_Very_Simple exit 4 (dev 3.64 mm,
+  15 s); Stock_A3_Simple exit 4 (dev 25.88 mm, 44 s); Stock_A3_Very_Simple
+  exit 2 declined (8 s); Stock_with_A3_v2 exit 4 (dev 46.70 mm, 181 s).
+- Shoulder_Pad is already registered passing; re-run PASS (exit 0, dev
+  0.3172 mm, 35 s). Golden and tiers files unchanged.
+- README tier table corrected to the registry: medium 18 passing real parts;
+  full 26 registered real parts (18 passing, 8 stabilizing).
+
 _2026-12-30 (Stock.stl swap investigated; Dustin's call: KEEP --
 same nominal part as Stock_Very_Simple.stl but different pipeline
 behavior):_
