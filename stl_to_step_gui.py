@@ -55,6 +55,17 @@ CHAMFER_LEVEL_FLAGS = {"Low": "low", "Medium": "med", "High": "high"}
 # Help dialog content (Dustin 2026-12-28: "useful info, or even
 # placeholders for future info").  Keep sections short; the dialog is
 # read-only + scrollable.  Future-info sections are marked explicitly.
+# Recovery policy (Dustin's 4e52ca6 --recovery, 2026-12-29): what the
+# pipeline does when the parametric reconstruction fails the gate.
+# "parametric" (default) is the standard behavior: retain the
+# best-effort output and exit 4.  "simple" applies analytic fallbacks
+# (localized per-region edit on exit 4; whole-body section prisms on an
+# exit-2 decline) and can turn the run into exit 0 -- an approximation
+# was applied, NOT a fidelity pass (the RESULT line names the kind).
+# "mix"/"best" are stubs: they log and fall back to parametric.
+# Persisted via gui_settings.json key "recovery_mode".
+RECOVERY_MODES = ("parametric", "simple", "mix", "best")
+
 HELP_TEXT = """\
 CADREV STL-to-STEP BATCH HARNESS — QUICK REFERENCE
 
@@ -76,6 +87,9 @@ EXIT CODES (per file, column "exit")
                       empty or unsupported extension)
   4  FIDELITY_FAILED  output produced but failed the fidelity gate;
                       retained for inspection in the destination folder
+                      (with --recovery=simple a failed/declined run may
+                      instead exit 0 with an approximation -- see
+                      RECOVERY POLICY below)
 
 UNITS (Input units / Output units drop-downs)
   STL files carry NO unit metadata — the format is unitless by
@@ -107,6 +121,21 @@ FILLET / CHAMFER SIMPLIFICATION
   concave chamfers, cones, tapers, wedges and fillets are kept by
   both.  All choices are remembered between sessions
   (gui_settings.json).
+
+RECOVERY POLICY
+  The "Recovery policy" drop-down sets main.py --recovery
+  (Dustin's 4e52ca6): what the pipeline does when the parametric
+  reconstruction fails.  parametric (default) is the standard run --
+  a fidelity-gate failure retains the best-effort output and exits 4.
+  simple adds analytic fallbacks: on exit 4 the disagreeing fidelity
+  samples are localized to one region and edited analytically (region
+  fill / pocket cut), and on an exit-2 decline a closed STL/3MF body
+  is approximated with whole-body section prisms.  When one of those
+  applies, the run exits 0 -- but that means an approximation was
+  applied, NOT that fidelity passed; the RESULT line names the kind
+  and the before/after metrics are logged, so inspect before use.
+  mix/best are stubs: they log and run parametric.  The choice is
+  remembered between sessions (gui_settings.json).
 
 FILE NAMES & PATHS
   Names with spaces, unicode, shell metacharacters, apostrophes or
@@ -228,14 +257,15 @@ _FIDELITY_UNFILLED_RE = re.compile(
     r"WARNING: unfilled volume \([^)]*\): ([\d.]+) mm3 \(([\d.]+)% of input\)")
 # Layer 3 (work/PLAN_exit4_useful.md): machine-readable exit-4 reasons.
 # Implemented pipeline-side in ae40eb2: fidelity.check(..., collector=None)
-# records reason tokens and the main-path RESULT line (main.py:1037-1039)
-# ends with " reason=token[,token...]" (e.g. reason=volume,deviation;
+# records reason tokens and the main-path RESULT line (Dustin's ae40eb2
+# emitter — main.py's final RESULT block) ends with
+# " reason=token[,token...]" (e.g. reason=volume,deviation;
 # token set: count/deviation/empty/manifold/topology/volume, see
 # tests/test_fidelity_reasons.py).  The GUI prefers this token for the
 # Note/CSV summary and keeps the prose parse as fallback for the Phase-2
-# paths that carry no token yet (main.py:740 spheroid-declined emitter;
-# the collector-less --skip-fillets/--skip-chamfers checks at :479/:616)
-# and for format drift.  Anchored to the RESULT line so a stray
+# paths that carry no token yet (the spheroid-declined emitter and the
+# collector-less --skip-fillets/--skip-chamfers checks) and for format
+# drift.  Anchored to the RESULT line so a stray
 # "reason=" elsewhere can't leak in.
 _FIDELITY_REASON_RE = re.compile(
     r"RESULT: FIDELITY_FAILED\b.*\breason=([a-z0-9_]+(?:,[a-z0-9_]+)*)")
@@ -259,12 +289,13 @@ def fidelity_summary(stdout_text):
 
     Priority:
       0. Layer-3 "reason=" token on the RESULT line (machine-readable, e.g.
-         reason=volume,deviation — pipeline-side in ae40eb2, main.py
-         :1037-1039) — when present it is prefixed to the summary as
+         reason=volume,deviation — pipeline-side in ae40eb2, the main-path
+         RESULT emitter) — when present it is prefixed to the summary as
          "[volume,deviation] ..." so the Note/CSV leads with the pipeline's
          own diagnosis.  Prose facts below are still parsed and kept as
          detail (and remain the sole source on Phase-2 paths whose emitter
-         carries no token yet: main.py :740, :479, :616).
+         carries no token yet: the spheroid-declined emitter and the
+         collector-less skip-checks).
       1. exit-4 marker line (main.py: "RESULT: FIDELITY_FAILED ...
          volume=...") + the per-body fidelity lines above it — this is the
          failure Dustin wants explained in the batch Note / CSV.
@@ -312,7 +343,8 @@ def fidelity_summary(stdout_text):
                 continue
             # --skip-fillets/--skip-chamfers context: main.py prints
             # "...deviation at omitted fillets/chamfers is intentional"
-            # (main.py:477, 605) whenever the fidelity check runs on a
+            # (main.py's _apply_skip_fillets/_apply_skip_chamfers) whenever
+            # the fidelity check runs on a
             # skipped-simplification build — the marker for "this deviation
             # is intentional", on both exit-0 and exit-4 runs.
             if "deviation at omitted" in line:
@@ -537,11 +569,13 @@ class STLToSTEPGui:
         ToolTip(self.cmd_entry,
                 "Command run once per queued file, from the Working dir.\n"
                 "Placeholders: {input} {output} {units} {tolerance} "
-                "{schema} {extra} {out_units}\n"
+                "{schema} {extra} {out_units} {recovery}\n"
                 "{units} fills main.py --units; the Input units / Output units\n"
                 "drop-downs also append --units/--out-units automatically\n"
-                "when the template has no such placeholder.  {tolerance}/"
-                "{schema} are still reserved (main.py accepts, ignores).")
+                "when the template has no such placeholder.  The Recovery\n"
+                "policy drop-down likewise appends --recovery when the mode is\n"
+                "not the pipeline default (parametric).  {tolerance}/{schema}\n"
+                "are still reserved (main.py accepts, ignores).")
 
         ttk.Label(cfg_frame, text="Working dir (main.py folder):").grid(row=1, column=0, sticky="w", padx=6, pady=4)
         # Default to the folder this script lives in (= repo root, where
@@ -613,6 +647,29 @@ class STLToSTEPGui:
                 "(default mm = file numbers unchanged).  The solid is scaled\n"
                 "after the fidelity gate, so pass/fail verdicts are unaffected;\n"
                 "the file's numbers are simply expressed in the chosen unit.")
+
+        # Recovery policy (Dustin's 4e52ca6 --recovery, 2026-12-29):
+        # what the pipeline does when the parametric reconstruction
+        # fails.  Only appended to the command when the mode differs
+        # from the pipeline default ("parametric"); remembered between
+        # sessions via gui_settings.json key "recovery_mode".
+        ttk.Label(cfg_frame, text="Recovery policy:").grid(row=5, column=0, sticky="w", padx=6, pady=4)
+        saved_recovery = self._load_settings().get("recovery_mode", "parametric")
+        if saved_recovery not in RECOVERY_MODES:
+            saved_recovery = "parametric"
+        self.recovery_var = tk.StringVar(value=saved_recovery)
+        self.recovery_box = ttk.Combobox(cfg_frame, textvariable=self.recovery_var,
+                                         values=list(RECOVERY_MODES),
+                                         state="readonly", width=10)
+        self.recovery_box.grid(row=5, column=1, sticky="w", padx=6, pady=4)
+        ToolTip(self.recovery_box,
+                "--recovery: what to do when the parametric run fails\n"
+                "(default parametric = standard behavior, exit 4 on\n"
+                "fidelity failure).\n"
+                "simple: analytic fallback -- localized region edit on\n"
+                "fidelity failure, whole-body prism on decline; exit 0\n"
+                "then means an approximation was applied, NOT a fidelity\n"
+                "pass.  mix/best: stubs -- log and use parametric.")
 
         cfg_frame.columnconfigure(1, weight=1)
         cfg_frame.columnconfigure(3, weight=1)
@@ -891,6 +948,8 @@ class STLToSTEPGui:
             settings["fillet_level"] = self.fillet_level_var.get()
             settings["chamfer_simplify"] = bool(self.chamfer_simplify_var.get())
             settings["chamfer_level"] = self.chamfer_level_var.get()
+            # Recovery policy (Dustin's 4e52ca6 --recovery).
+            settings["recovery_mode"] = self.recovery_var.get()
             # Folder memory (Dustin 2026-12-29): working dir,
             # destination folder and the folder the file/folder dialogs
             # were last pointed at (dialogs reopen there next session).
@@ -1301,6 +1360,7 @@ class STLToSTEPGui:
             tolerance=self.tol_var.get().strip(),
             schema=self.schema_var.get().strip(),
             out_units=self.out_units_var.get().strip(),
+            recovery=self.recovery_var.get().strip(),
             extra=self.extra_var.get().strip(),
         )
         # If placeholders weren't used in the template, append extra args cleanly
@@ -1331,6 +1391,15 @@ class STLToSTEPGui:
             if "--skip-chamfers" not in cmd:
                 level = CHAMFER_LEVEL_FLAGS.get(self.chamfer_level_var.get(), "low")
                 cmd = f"{cmd} --skip-chamfers {level}"
+        # Recovery policy (Dustin's 4e52ca6 --recovery, 2026-12-29):
+        # appended only when the mode differs from the pipeline default
+        # ("parametric" is main.py's default, so the standard command
+        # line stays clean); skipped when the template already carries
+        # the flag (same guard as --skip-fillets/--skip-chamfers).
+        recovery = self.recovery_var.get().strip()
+        if recovery and recovery != "parametric" and "{recovery}" not in tmpl:
+            if "--recovery" not in cmd:
+                cmd = f"{cmd} --recovery {recovery}"
         return cmd
 
     def _run_worker(self, dest: Path):

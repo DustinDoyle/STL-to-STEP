@@ -1,6 +1,7 @@
 """On-screen smoke test for stl_to_step_gui (Dustin 2026-12-28 directive:
 GUI help/Options menu + unit-of-measure handling; Dustin 2026-12-29:
-folder memory + exit-4 fidelity diagnostics). Builds the real window on
+folder memory + exit-4 fidelity diagnostics + --recovery policy flag,
+Dustin's 4e52ca6). Builds the real window on
 DISPLAY=:0, asserts the new controls exist, exercises _build_command
 flag-append logic, folder memory (dialogs reopen in the last folder;
 working dir + destination folder persist), the exit-4 fidelity parser /
@@ -54,6 +55,14 @@ try:
     # persisted value from Dustin's gui_settings.json must be a valid choice
     check("persisted units value is valid", app.units_var.get() in gui.UNIT_CHOICES,
           repr(app.units_var.get()))
+    # Recovery policy drop-down (Dustin's 4e52ca6 --recovery)
+    check("recovery combobox exists",
+          hasattr(app, "recovery_box") and app.recovery_box.winfo_exists())
+    check("recovery choices match RECOVERY_MODES",
+          tuple(app.recovery_box.cget("values")) == tuple(gui.RECOVERY_MODES))
+    check("persisted recovery value is valid",
+          app.recovery_var.get() in gui.RECOVERY_MODES,
+          repr(app.recovery_var.get()))
 
     # Help button near the top (row 0 of the config area per layout)
     help_btns = [w for w in root.winfo_children()]
@@ -258,12 +267,41 @@ try:
     cmd = app._build_command(dummy_in, dummy_out)
     check("no double --skip-chamfers when template has it",
           cmd.count("--skip-chamfers") == 1, cmd)
+
+    # --- Recovery policy flag (Dustin's 4e52ca6 --recovery) ---
+    # default parametric -> no flag (pipeline default; command stays clean)
+    from main import extract_recovery  # noqa: E402
+    app.cmd_var.set("python main.py {input} {output}")
+    app.recovery_var.set("parametric")
+    cmd = app._build_command(dummy_in, dummy_out)
+    check("recovery parametric emits no flag", "--recovery" not in cmd, cmd)
+    # non-default modes append --recovery <mode>, and the word round-trips
+    # through main.extract_recovery (the CLI's own validator)
+    for mode in ("simple", "mix", "best"):
+        app.recovery_var.set(mode)
+        cmd = app._build_command(dummy_in, dummy_out)
+        check(f"recovery {mode} appends --recovery {mode}",
+              f"--recovery {mode}" in cmd, cmd)
+        check(f"recovery {mode} word accepted by main.extract_recovery",
+              extract_recovery(["--recovery", mode])[1] == mode)
+    # placeholder template: {recovery} fills, no double-append
+    app.cmd_var.set("python main.py --recovery {recovery} {input} {output}")
+    app.recovery_var.set("simple")
+    cmd = app._build_command(dummy_in, dummy_out)
+    check("recovery placeholder does not double-append",
+          cmd.count("--recovery") == 1 and "--recovery simple" in cmd, cmd)
+    # template already carrying the flag -> no append even for non-default
+    app.cmd_var.set("python main.py --recovery mix {input} {output}")
+    cmd = app._build_command(dummy_in, dummy_out)
+    check("no double --recovery when template has it",
+          cmd.count("--recovery") == 1 and "mix" in cmd, cmd)
     # reset to inert state before destroy (settings are not saved on direct
     # destroy, but keep widget state clean for the next run)
     app.fillet_simplify_var.set(False)
     app.fillet_level_var.set("Off")
     app.chamfer_simplify_var.set(False)
     app.chamfer_level_var.set("Off")
+    app.recovery_var.set("parametric")
 
     # settings persistence keys are read at init (in_units/out_units validated)
     check("settings path is repo-local", gui.SETTINGS_PATH == REPO / "gui_settings.json")
@@ -397,6 +435,7 @@ try:
         app.cwd_var.set(str(fake_dir))
         app.dest_var.set(str(tmp_root))
         app._last_dialog_dir = str(REPO)
+        app.recovery_var.set("simple")  # recovery policy (4e52ca6)
         app._save_settings()
         saved = json.loads(gui.SETTINGS_PATH.read_text(encoding="utf-8"))
         check("_save_settings writes cwd", saved.get("cwd") == str(fake_dir),
@@ -405,6 +444,8 @@ try:
               repr(saved.get("dest")))
         check("_save_settings writes last_folder", saved.get("last_folder") == str(REPO),
               repr(saved.get("last_folder")))
+        check("_save_settings writes recovery_mode",
+              saved.get("recovery_mode") == "simple", repr(saved.get("recovery_mode")))
     finally:
         gui.SETTINGS_PATH = orig_settings_path
         app.cwd_var.set(orig_cwd)
@@ -429,7 +470,8 @@ try:
     try:
         gui.SETTINGS_PATH = tmp_root / "restore.json"
         gui.SETTINGS_PATH.write_text(json.dumps(
-            {"cwd": str(dir_a), "dest": str(dir_b), "last_folder": str(dir_c)}),
+            {"cwd": str(dir_a), "dest": str(dir_b), "last_folder": str(dir_c),
+             "recovery_mode": "simple"}),
             encoding="utf-8")
         app2 = gui.STLToSTEPGui(root2)
         root2.update_idletasks()
@@ -439,6 +481,8 @@ try:
               app2.dest_var.get())
         check("restored last_folder from settings", app2._last_dialog_dir == str(dir_c),
               repr(app2._last_dialog_dir))
+        check("restored recovery_mode from settings",
+              app2.recovery_var.get() == "simple", app2.recovery_var.get())
     finally:
         root2.destroy()
 
@@ -454,6 +498,22 @@ try:
               app3.dest_var.get() == str(REPO / "output_step"), app3.dest_var.get())
         check("default last_folder without settings", app3._last_dialog_dir == "",
               repr(app3._last_dialog_dir))
+        check("default recovery without settings",
+              app3.recovery_var.get() == "parametric", app3.recovery_var.get())
+    finally:
+        root2.destroy()
+
+    root2 = tk.Tk()
+    try:
+        # invalid persisted recovery mode falls back to the default
+        # (same validation pattern as the unit drop-downs)
+        gui.SETTINGS_PATH = tmp_root / "bogus_recovery.json"
+        gui.SETTINGS_PATH.write_text(json.dumps({"recovery_mode": "bogus"}),
+                                     encoding="utf-8")
+        app4 = gui.STLToSTEPGui(root2)
+        root2.update_idletasks()
+        check("invalid recovery_mode falls back to parametric",
+              app4.recovery_var.get() == "parametric", app4.recovery_var.get())
     finally:
         root2.destroy()
 finally:
@@ -578,10 +638,10 @@ check("summary: inf/nan numeric fields parse (no crash)",
 # --- Layer 3: machine-readable reason= tokens (PLAN_exit4_useful.md) ---
 # Token-preferred parsing: "[tokens] " prefix on the RESULT line, prose
 # facts kept as detail; prose remains the sole source when no token exists
-# (Phase-2 paths: main.py :740 spheroid-declined emitter, and the
-# collector-less --skip-fillets/--skip-chamfers checks at :479/:616).
-# Pipeline-side format: ae40eb2 (fidelity.check collector + main.py
-# :1037-1039; tests/test_fidelity_reasons.py).
+# (Phase-2 paths: the spheroid-declined emitter, and the collector-less
+# --skip-fillets/--skip-chamfers checks).
+# Pipeline-side format: ae40eb2 (fidelity.check collector + main.py's
+# main-path RESULT emitter; tests/test_fidelity_reasons.py).
 TOKEN_FAIL = ONE_BODY_FAIL.replace(
     "RESULT: FIDELITY_FAILED exit=4",
     "RESULT: FIDELITY_FAILED reason=volume,deviation exit=4")

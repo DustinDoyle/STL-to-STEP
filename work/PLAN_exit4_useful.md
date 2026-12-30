@@ -281,3 +281,102 @@ skip-fillets/chamfers/spheroid exits is wanted. **Awaiting Dustin's go.**
   smoke checks.
 - Layer 2: ~30 lines (worker record + report fields) + ~15 smoke checks.
 - Total: one session, GUI-only, no pipeline verification burden.
+
+## 8. Design note: exit code for the recovery paths (Dustin's question, 2026-12-29)
+
+_Asked after `4e52ca6` landed: "should we, or should not we, have more exit
+codes for when the simple or mix or best paths are picked in the recovery
+logic. For example, should they be exit code 5? Also what should the output
+say to help the user understand what happened, similar situation to now with
+exit code 4."_
+
+### The problem with the status quo
+
+`4e52ca6`'s simple policy turns exit 4 (retained output) and exit 2 (decline,
+no output) into **exit 0** when an approximation applies — and Dustin's own
+STATE entry flags the catch: "exit 0 means an approximation was applied, not
+that fidelity passed."  But exit 0 currently carries a stronger invariant
+everywhere else in the repo: **"the output passed the fidelity gate."**  The
+GUI batch table shows it as OK, the summary line counts it in `OK: N`, and
+`if rc == 0` consumers accept it as a good part.  An approximation is by
+construction NOT expected to pass the gate (recovery.py prints exactly that:
+"an approximation is not expected to pass"), so recovery's exit 0 silently
+breaks the one invariant the gate exists to protect.
+
+### Options considered
+
+**A. Status quo (exit 0, annotate the output only).**  No API change; only
+stdout/log readers can tell an approximation from a faithful pass.  Weakest —
+the conflation is exactly what the exit-code system exists to prevent.
+
+**B. ONE new code — `5 = APPROXIMATED` (recommended).**  "An approximation
+was applied and the fidelity gate did NOT pass on the final output."  The
+taxonomy becomes a clean 4-state description of the FINAL OUTPUT (not of the
+path taken):
+
+| code | meaning | user action |
+|------|---------|-------------|
+| 0 | OK — faithful, passed the gate | use it |
+| 2 | DECLINED — no output | fix the input / different tool |
+| 4 | FIDELITY_FAILED — best-effort analytic output, gate failed, no approximation | inspect; may be usable |
+| 5 | APPROXIMATED — approximation applied (recovery mode), gate not passed | REVIEW before use |
+
+Both simple paths (localized region edit, whole-body prism) map to 5: one
+code = one user action (review).  5 is free (main.py constants stop at 4;
+convert_3mf uses 1-2).  Stable as mix/best land: any mode that applies an
+approximation and doesn't pass the gate -> 5; a future mode that somehow
+passes the gate -> 0; can't approximate -> keeps 2/4 (no relabeling, same
+principle recovery.py already follows).
+
+**C. Per-mode / per-path codes (5=localized, 6=prism, 7+=...).**  Not
+recommended: codes should be actionable categories, not a log.  The kind
+(localized vs prism) never changes the user's action — it belongs on the
+RESULT line, where it already is (`--recovery=simple localized
+approximation`).  Every extra code is another table entry and another
+adoption burden.
+
+**D. Keep exit 0, make the RESULT line machine-distinguishable** (e.g.
+`RESULT: APPROXIMATED exit=0 ... recovery=simple`).  The minimal-change
+middle ground if the `rc == 0` API must stay stable: GUI and log parsers can
+distinguish, but rc-only consumers still conflate.  If Dustin wants to avoid
+touching recovery's exit contract at all, this is the fallback — but it only
+half-solves the problem.
+
+### What the output should say (the exit-4 parallel)
+
+Exit 4's lesson (Layers 1-3 above): the code alone is not enough — the
+output must carry the numbers and a plain-English line.  Same for 5:
+
+1. **RESULT line** (recovery.py's two `RESULT: OK` emitters -> `APPROXIMATED`;
+   minimal diff keeps Dustin's suffix style, plus Layer-3-style machine
+   fields at end of line):
+   `RESULT: APPROXIMATED exit=5 in=... out=... solids=12 volume=11239.1832 recovery=simple kind=localized`
+   (or prose-suffix variant: `(--recovery=simple localized approximation;
+   fidelity gate NOT passed — review before use)`).
+2. **Console note** (printed once, parallel to the exit-4 messaging):
+   `main: NOTE: exit 5 — an approximation was applied (--recovery=simple,
+   localized region edit); the fidelity gate was NOT passed.  The output may
+   contain filled pockets or prismatic stand-ins; compare the logged
+   before/after metrics and inspect the STEP before use.`
+3. **Retention paths unchanged**: approximation declined/not-improving keeps
+   exit 4/2 exactly as now.
+
+GUI side (small, mine — only once the code lands): `_MAIN_PY_EXIT_HELP[5]`
+entry ("APPROXIMATED — ... inspect before use"), note column
+`Exit 5: approximation applied — <kind>`, status column "Approximated"
+(distinct from OK/Error), CSV keeps the full RESULT line, summary line gains
+`Approximated: K`.  Until then an unknown 5 degrades safely to the generic
+"conversion command failed (exit code 5)" (explain_exit_code fallback).
+
+### Adoption checklist + risk (Dustin's call — his code)
+
+- main.py: `EXIT_APPROXIMATED = 5`; recovery.py returns it on the two success
+  paths instead of `EXIT_OK`; two RESULT emitters updated.
+- tests/test_recovery.py: the 23 exit-0 assertions need updating (~54 s run).
+- GUI: help-table + note + status + summary (~30 lines + smoke checks).
+- README exit-code section (Dustin's 4e52ca6 added --recovery there).
+- **Risk:** any downstream `if rc == 0` that (implicitly) accepts
+  approximations will now reject them.  That is arguably the point — but it
+  is a behavior change to code Dustin just landed and deliberately chose
+  exit 0 for, so: recommendation is B, fallback is D, and the decision is
+  his.  Do NOT add per-mode codes (C) either way.

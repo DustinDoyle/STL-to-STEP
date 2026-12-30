@@ -65,7 +65,7 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan + GUI Layer-3 parser, rebased on Dustin's `bc66785` → `ae40eb2` → `4e52ca6` — re-verify, don't trust)
+## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan + GUI Layer-3 parser + --recovery drop-down, rebased on Dustin's `bc66785` → `ae40eb2` → `4e52ca6` — re-verify, don't trust)
 
 > **Latest (2026-12-29, GUI agent):** Layer 3 **GUI side implemented** —
 > `fidelity_summary()` in `stl_to_step_gui.py` now prefers the machine-
@@ -86,6 +86,23 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > `bc66785` STATE entry (102 faces / 27,301.52 mm³ vs ledger 80 /
 > 27,231.418 — golden pin proves the ledger correct); his entry left
 > untouched, awaiting his call. Details: STATE.md top entry.
+>
+> **Follow-up (same session):** GUI side of `4e52ca6`'s `--recovery`
+> flag implemented — "Recovery policy" drop-down (parametric/simple/
+> mix/best) in the CLI config frame, persisted (`recovery_mode`,
+> invalid → parametric), `{recovery}` placeholder, appended as
+> `--recovery <mode>` ONLY when non-default and the template lacks it;
+> HELP_TEXT gained a RECOVERY POLICY section. Smoke **130/130**
+> (+16 checks); `test_units` + `test_planar_polyhedra` **33 passed**.
+> Stale main.py line numbers in GUI/smoke comments switched to commit
+> references (`4e52ca6` shifted them). Dustin's exit-code question for
+> the recovery paths answered in `work/PLAN_exit4_useful.md` §8:
+> recommends ONE new outcome-based code **`5 = APPROXIMATED`** (not
+> per-mode) + `RESULT: APPROXIMATED exit=5 ... recovery=simple
+> kind=localized` + console NOTE + GUI table/note entries once it
+> lands; fallback if exit 0 must stay: distinguishable RESULT line
+> only. **Dustin's call — not implemented** (pipeline side is his/
+> Grok's territory).
 
 > **Latest (2026-12-29):** Exit-4 Layer 3 Phase 1 is implemented for the main
 > path: `fidelity.check(..., collector=None)` and a trailing `reason=...` on

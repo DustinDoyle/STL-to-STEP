@@ -5,6 +5,45 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-29 (GUI-side --recovery drop-down + exit-code design note for
+the recovery paths; follow-up to the Layer-3 entry below):_
+- `stl_to_step_gui.py` — GUI side of Dustin's `4e52ca6` --recovery flag:
+  new "Recovery policy" drop-down (`RECOVERY_MODES` = parametric/simple/
+  mix/best) in the CLI config frame; persisted via gui_settings.json key
+  "recovery_mode" (invalid saved value falls back to parametric);
+  `{recovery}` template placeholder added; `_build_command` appends
+  `--recovery <mode>` ONLY when the mode differs from the pipeline
+  default (parametric) and the template carries neither the placeholder
+  nor the flag (same guard as --skip-fillets/--skip-chamfers).
+  HELP_TEXT: new RECOVERY POLICY section + exit-code-4 cross-reference.
+  Stale main.py line numbers in GUI/smoke comments switched to commit
+  references (`4e52ca6` shifted them — tokenized emitter now
+  main.py:1097-1099).
+- `work/gui_smoke.py`: +16 checks (widget/choices/valid persisted value;
+  flag append for simple/mix/best + round-trip through main's
+  `extract_recovery`; placeholder and no-double-append guards;
+  save/restore/default/bogus-fallback persistence). **130/130 pass**;
+  Dustin's real gui_settings.json untouched (asserted by the script).
+- Verification at `8fac1c9` + this diff: GUI smoke 130/130;
+  `test_units` + `test_planar_polyhedra` **33 passed** (1:45 — the tests
+  that AST-read the GUI source). Full suite NOT re-run (delta is
+  GUI-only + report docs; full suite 288 passed at `ae40eb2`, 72
+  targeted at `4e52ca6`).
+- `work/PLAN_exit4_useful.md` **§8 (new)** — Dustin's question: should
+  the recovery paths (simple/mix/best) get their own exit codes, e.g.
+  exit 5, and what should the output say? **Recommendation: ONE new
+  outcome-based code `5 = APPROXIMATED`** — keyed on the FINAL OUTPUT
+  state, not the path/mode: 0 = faithful pass / 2 = no output /
+  4 = failed, no approximation / 5 = approximation applied, gate NOT
+  passed → review before use. NOT per-mode codes (kind belongs on the
+  RESULT line). Proposed output: `RESULT: APPROXIMATED exit=5 ...
+  recovery=simple kind=localized` + one console NOTE + GUI
+  help-table/note/status entries (unknown 5 currently degrades safely
+  to the generic message). Fallback if exit 0 must stay stable:
+  distinguishable RESULT line only. **Dustin's call — NOT implemented**
+  (pipeline side is his/Grok's territory); adoption checklist + risk
+  (breaks `rc == 0` consumers; test_recovery.py exit assertions) in §8.
+
 _2026-12-29 (GUI-side Layer 3: reason=-token-preferred fidelity_summary;
 pulled Dustin's `ae40eb2`):_
 - `stl_to_step_gui.py` — `fidelity_summary()` now prefers the machine-
