@@ -5,6 +5,52 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (Analytic rim-fillet bridging — `_bridge_cap_rim_gaps` on `gr28-rim-bridge`):_
+- **Behavior (`tilted_features._bridge_cap_rim_gaps`, called at the end of `recover_cap_rim_fillets`):**
+  - Runs strictly AFTER all `BRepFilletAPI_MakeFillet` calls and `deferred_line_cuts` (preserving the ordering rule that prevents OCCT crashes on Boolean-cut solids).
+  - Walks each ordered cap wire (`BRepTools_WireExplorer`), finds contiguous sharp gaps bounded on both sides by recovered analytic fillets (`CYLINDER` / `TORUS`) whose radii agree, confirms a rounded fillet of matching radius in the source mesh (coverage, normal spread, median radius), and attempts:
+    1. **Pure-analytic TORUS bridge** (for curved/ellipse/faceted-arc gaps): fits a cap-normal-axis torus tangent to the cap plane to the source fillet strip, restricts the angular sweep to torus-fit inliers and trims any overshoot past the exact neighbor tangency point, verifies tangent alignment and radial proximity at both ends, and cuts with a revolved analytic torus tool whose lower arc angle matches the wall tilt (`alpha_max + 2 deg`). Works for both concave and convex rims along any `contour_axis`.
+    2. **Pure-analytic tilted-cylinder bridge** (for straight `LINE`+`PLANE` gaps on vertical or tilted walls): verifies tangent alignment with both neighbors and cuts with an exact general-tilt rolling-ball cylinder tool.
+  - Every candidate is gated on single valid watertight manifold solid, zero B-spline/Bezier surfaces, unchanged Euler characteristic, strictly improved local rim deviation (`_local_rim_deviation`), and non-degraded source-vertex fit (`_rim_source_fit_ok`).
+- **Control:** `CADREV_RIM_BRIDGE` = `off` / `conservative` (default) / `aggressive`. `CADREV_CAP_RIM_FILLETS=0` and `--skip-fillets` still disable the entire rim pass including bridging.
+- **Chair Tray before/after (`bf4f4da` -> `gr28-rim-bridge`, identical in `conservative` and `aggressive` modes):**
+  - Exit 0, Euler `-6 -> -6`, zero B-splines; faces `160` (`PLN:86 CYL:51 TOR:18 CON:5`) -> `180` (`PLN:100 CYL:51 TOR:24 CON:5`); top analytic fillet faces `31 -> 33`.
+  - Volume error: `+0.047%` (759162.71 mm³) -> `+0.040%` (759113.89 mm³ vs mesh 758809.69 mm³).
+  - Global max deviation: `in->out 1.0000 -> 1.0000 mm` (p99 `0.4170 -> 0.3051`), `out->in 1.2360 -> 1.2360 mm` (p99 `0.4631 -> 0.4180`).
+  - Top-rim recovered length: `2053.73 / 2128.21 mm (96.5%)` -> `2125.21 / 2128.21 mm (99.9%)`. All 3 inner loops remain 100.0%; outer perimeter `92.8% -> 99.7%` (`965.41 -> 1036.89 / 1039.89 mm`).
+  - Outer-rim out->in deviation: median `0.0100 -> 0.0097 mm`, p95 `0.3928 -> 0.0487 mm`, max `1.0995 -> 0.4212 mm` (both tilted clamp-channel curved ends now bridged analytically with tori, cutting channel-end max deviation from 1.10 mm to ~0.23 mm).
+- **Remaining limits:**
+  - `3.00 mm (0.1%)` of Chair Tray outer rim remains unrecovered: the 2.91 mm vertical front step at `x=79.5, y=-97.91..-95.00` plus its adjacent 1.57 mm faceted 1 mm quarter-circle corner, where the bounding fillets meet at a 90° turn (refused by the tangent-alignment gate in both conservative and aggressive modes; max local out->in `0.4212 mm`).
+- **Regression checks:**
+  - `Part_Holder`: unchanged (`exit 0, 1873 faces, vol 295415.66 mm³ (-0.274%), Euler -22, in->out mean 0.0873 / max 0.5259 mm, out->in mean 0.1852 / max 0.9556 mm`).
+  - Golden suite: 58/58 other fixtures present on disk identical (3 gitignored `inbox/` entries absent); `work/golden_outputs.json` updated only for `Chair Tray.stl`.
+  - Tests: `test_cap_rim_fillets.py` (9/9, including 3 new synthetic bridge & refusal tests), `test_chair_tray_fixes.py` (11/11), `test_skip_fillets.py` (23/23) all pass.
+
+_2026-12-30 (Chair Tray top-rim fillet recovery — `recover_cap_rim_fillets` on `gr27-top-rim`):_
+- **Root cause (confirmed by direct instrumentation on Chair Tray):**
+  - *Outer straight R=1.0 runs (e.g. y=65, y=-99):* The X-axis band merges ~7,100 triangles (including large planar walls), and the 90° R=1.0 fillet has only 10 unique 2D `(y,z)` profile points (strictly below `hinge.split_circle_clusters`'s `min_count=12`). In `hinge.recover_tangent_fillets`, `CLUSTER_RESID_SAFETY=100` sets `gate=1e-6`, while binary STL float32 quantization at ~65 mm gives `res/R = 1.493e-6 > 1e-6` (and seed refits at 4 tris stall growth).
+  - *Curved top-rim sections (cup holder, pockets, outer R=81 arcs):* On gentle toroidal bends, `primitives.py`'s local normal-covariance eigenvalue gate `wN[1] < 0.05 * wN[2]` classifies them as cylindrical and skips them (e.g. 1/51 samples pass on outer R=81/r=1).
+  - *Two detected straight y=-67 R=2.0 pocket fillets (`cyl[11]`, `cyl[13]`):* Both were detected and in `remaining_fillets`, but their `build_fillet_tool` cutters sit coplanar with the y=-65 pocket wall and z=50 cap plane, causing silent OCCT fuzzy-boolean no-ops in baseline (`chair_tray_baseline.step` still had 100% of their cutter volumes — 30.06 and 172.23 mm³ — uncut).
+- **New behavior (`tilted_features.recover_cap_rim_fillets`, env switch `CADREV_CAP_RIM_FILLETS=1`, set `0` to disable):**
+  - Walks every wire (inner pockets/holes first, outer perimeter last) on planar top/bottom cap faces of outer-contour solids (`contour_axis is not None`, skipped when `--skip-fillets` is active).
+  - Samples the source mesh's curved transition band along sharp cap edges (`dot(n_cap, n_adj) <= 0.85`), confirms true circular fillets vs sharp/chamfered edges via normal spread (`p85 - p15 >= 0.25`) and circular-arc residual (`arc_err <= 0.18`), fits radius from vertex depth `R = p98(dz) / (1 - adj_ndot)`, and applies native OCCT `BRepFilletAPI_MakeFillet` with full-wire -> contiguous analytic `LINE`/`CIRCLE` chain -> per-edge -> pure-analytic `LINE`+`PLANE` quarter-cylinder Boolean cutter fallback.
+  - Every candidate is gated on single valid manifold solid, zero B-spline/Bezier surfaces, unchanged Euler characteristic, and strictly improved local rim deviation (`fidelity._distances`).
+  - **Per-edge radius:** when a nearby larger fillet owns the depth percentile, the median `dz / (1 - n_dot)` decides that edge's radius, and long edges that differ from the wire radius get their own plan. **Source-side gate** (`_rim_source_fit_ok`): mean source-vertex distance near the edge may not get worse. Both were added after two 80 mm R=0.5 edges on Part_Holder were first given R=1.0 because the output-side gate saw too few vertices there.
+  - The `LINE`+`PLANE` Boolean fallback must stay AFTER all `MakeFillet` calls: interleaving them made OCCT segfault on Part_Holder (exit -11).
+- **Part_Holder also changes (intended):** exit 0, 1836 -> 1873 faces, volume 295491.53 -> 295415.66 mm³ (-0.248% -> -0.274%), 24 new analytic edge cylinders (18 R=1.0, 6 R=0.5), each closer to the source mesh on average. Mean deviation in->out 0.0907 -> 0.0872 mm, out->in 0.2058 -> 0.1849 mm; max unchanged (0.526 / 0.956 mm).
+  - `assemble.py` defers cap-plane straight fillets from `remaining_fillets` until after the rim pass (skipped if already rounded) and gates deferred cuts on single-solid, validity, manifoldness, and tessellation. With `CADREV_CAP_RIM_FILLETS=0`, Chair Tray output is bit-for-bit identical to `f292ef6` (759819.9807 mm³, +0.133%).
+- **Chair Tray before/after (`f292ef6` -> `gr27-top-rim`):**
+  - Exit 0, Euler -6 -> -6, zero B-splines; faces 131 (`PLN:85 CYL:31 TOR:10 CON:5`) -> 160 (`PLN:86 CYL:51 TOR:18 CON:5`); top analytic fillet faces 3 -> 31.
+  - Volume error: `+0.133%` (759819.98 mm³) -> `+0.047%` (759162.71 mm³ vs mesh 758809.69 mm³).
+  - Global max deviation: `in->out 1.0000 -> 1.0000 mm` (p99 `0.4802 -> 0.4170`), `out->in 1.2360 -> 1.2223 mm` (fidelity; audit p99 `0.8584 -> 0.4631`).
+  - Top-rim recovered length: `288.61 / 2128.21 mm (13.6%)` -> `2053.73 / 2128.21 mm (96.5%)`. All 3 inner loops 100.0% (`out->in max` 0.73–0.87 -> 0.018–0.057 mm); outer perimeter `0.0% -> 92.8%` (`965.41 / 1039.89 mm`).
+- **Known limits:**
+  - Evidence comes from triangle centers, so a long straight fillet meshed as full-length strips can fall below the 50% coverage gate; those still depend on the cylinder detectors in `hinge.py`.
+  - Runs only on solids built from a recovered outer contour.
+  - ~74.5 mm (3.5%) of Chair Tray's outer rim remains unrecovered: the two mirrored curved clamp-bay ends (segments 6 & 8, ~71.5 mm) are `GeomAbs_Ellipse` intersections of tilted cylindrical bay walls with the Z=50 cap plane (`dot_na = -0.48..-0.58`), whose rolling-ball fillet is a non-analytic canal surface (`GeomAbs_BSplineSurface`, intentionally rejected by the pure-analytic gate); plus one 3 mm step at x=78.5..79.5.
+- **Torus-cap overlap note (read-only check of `/workspace/STL-to-STEP/assemble.py`):**
+  - `_prepare_torus_cap_fillets` / `_apply_torus_cap_fillets` edits the same `remaining_fillets` region in `assemble.py` (minor merge point), but is functionally complementary: it targets rectangular plates with 4 detected quarter-tori (extending axial corner fillets and filleting the cap `OuterWire`), whereas `recover_cap_rim_fillets` runs later without requiring detected tori, covers inner and outer wires, and skips already-tangent edges (`dot_na > 0.85`).
+
 _2026-12-30 (late night II; planar-decimation PHASE 2 COMPLETE — STEP
 export committed as `d334062` on feature/planar-decimation and pushed;
 corpus probes found ONE DECISION NEEDED: degenerate-tri pipeline gap):_

@@ -22,11 +22,27 @@ from collections import deque
 import math
 import numpy as np
 import cadquery as cq
-from OCP.BRepAdaptor import BRepAdaptor_Surface
+import os
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+from OCP.BRepGProp import BRepGProp_Face
 from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
-from OCP.GeomAbs import GeomAbs_BSplineSurface
+from OCP.BRepTools import BRepTools_WireExplorer
+from OCP.GeomAbs import (
+    GeomAbs_BezierSurface,
+    GeomAbs_BSplineSurface,
+    GeomAbs_Circle,
+    GeomAbs_Cylinder,
+    GeomAbs_Line,
+    GeomAbs_Plane,
+    GeomAbs_Torus,
+)
+from OCP.ShapeAnalysis import ShapeAnalysis_Surface
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+from OCP.TopExp import TopExp
+from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 from scipy.spatial import cKDTree
@@ -36,7 +52,8 @@ from contour_cleanup import clean_loop, log_rejected_cut, dedupe_rejection_logs
 
 def _has_bspline(shape):
     for f in shape.Faces():
-        if BRepAdaptor_Surface(f.wrapped).GetType() == GeomAbs_BSplineSurface:
+        st = BRepAdaptor_Surface(f.wrapped).GetType()
+        if st in (GeomAbs_BSplineSurface, GeomAbs_BezierSurface):
             return True
     return False
 
@@ -664,10 +681,1221 @@ def recover_pocket_floor_fillets(base, T, N, bbox, contour_axis,
     return cur, n_applied
 
 
+def _solid_euler(shape):
+    import fidelity
+    try:
+        return int(fidelity._solid_body(shape)["euler"])
+    except Exception:
+        return None
+
+
+def _local_rim_deviation(shape, wire_pts, T_mesh, band_r):
+    """Return (median, p95, max) out->in distance on solid vertices near wire_pts."""
+    import fidelity
+    try:
+        body = fidelity._solid_body(shape)
+    except Exception:
+        return None
+    sv = body["v"]
+    if len(sv) == 0 or len(wire_pts) == 0:
+        return None
+    wtree = cKDTree(wire_pts)
+    d_w, _ = wtree.query(sv)
+    near_sv = sv[d_w <= band_r]
+    if len(near_sv) == 0:
+        return None
+    # Build local triangle subset around wire_pts for fast exact distance
+    tc = T_mesh.mean(axis=1)
+    dt, _ = wtree.query(tc)
+    local_T = T_mesh[dt <= band_r + 4.0]
+    if len(local_T) == 0:
+        return None
+    v_flat = local_T.reshape(-1, 3)
+    f_idx = np.arange(len(v_flat), dtype=np.int64).reshape(-1, 3)
+    local_body = fidelity._body(v_flat, f_idx)
+    dists = fidelity._distances(near_sv, local_body)
+    return float(np.median(dists)), float(np.percentile(dists, 95)), float(np.max(dists))
+
+
+def _rim_source_fit_ok(before, after, wire_pts, T_mesh, band_r):
+    """True unless source vertices near the edge end up farther from the solid.
+
+    `_local_rim_deviation` samples only output vertices, which are sparse on
+    long straight fillets. This is the source->output direction, and rejects a
+    fillet whose radius does not match the mesh.
+    """
+    import fidelity
+    pts = np.unique(np.round(T_mesh.reshape(-1, 3), 6), axis=0)
+    d_w, _ = cKDTree(wire_pts).query(pts)
+    pts = pts[d_w <= band_r]
+    if len(pts) == 0:
+        return True
+    d_before = fidelity._distances(pts, fidelity._solid_body(before))
+    d_after = fidelity._distances(pts, fidelity._solid_body(after))
+    return float(np.mean(d_after)) <= float(np.mean(d_before)) + 1e-3
+
+
+def _edge_outward_normal_on_face(edge_wrapped, face_wrapped, mid_pt):
+    """Return outward unit normal of face_wrapped at mid_pt (respecting orientation)."""
+    try:
+        surf = BRepAdaptor_Surface(face_wrapped)
+        sas = ShapeAnalysis_Surface(surf.Surface().Surface())
+        uv = sas.ValueOfUV(gp_Pnt(float(mid_pt[0]), float(mid_pt[1]), float(mid_pt[2])), 1e-4)
+        gp_face = BRepGProp_Face(face_wrapped)
+        p_out = gp_Pnt()
+        v_out = gp_Vec()
+        gp_face.Normal(uv.X(), uv.Y(), p_out, v_out)
+        n = np.array([v_out.X(), v_out.Y(), v_out.Z()], dtype=float)
+        ln = float(np.linalg.norm(n))
+        if ln > 1e-12:
+            return n / ln
+    except Exception:
+        pass
+    return None
+
+
+def _find_cap_face(solid, ax, z_target, area_min=25.0):
+    best = None
+    best_area = 0.0
+    for f in solid.Faces():
+        if f.geomType() != "PLANE":
+            continue
+        ar = float(f.Area())
+        if ar < area_min:
+            continue
+        fn = f.normalAt()
+        if abs((fn.x, fn.y, fn.z)[ax]) < 0.99:
+            continue
+        fbb = f.BoundingBox()
+        z_f = 0.5 * ((fbb.xmin, fbb.ymin, fbb.zmin)[ax] + (fbb.xmax, fbb.ymax, fbb.zmax)[ax])
+        if abs(z_f - z_target) < 0.15 and ar > best_area:
+            best = f
+            best_area = ar
+    return best
+
+
+def _match_edges_on_cap(cap_face, target_specs, tol=0.5):
+    """Re-find edges on cap_face matching (midpoint, length) specs."""
+    all_edges = []
+    for w in cap_face.Wires():
+        all_edges.extend(w.Edges())
+    matched = []
+    used = set()
+    for mid, elen in target_specs:
+        best_i = None
+        best_d = tol
+        for i, e in enumerate(all_edges):
+            if i in used:
+                continue
+            ec = e.Center()
+            d = math.sqrt((ec.x - mid[0]) ** 2 + (ec.y - mid[1]) ** 2 + (ec.z - mid[2]) ** 2)
+            if d < best_d and abs(float(e.Length()) - elen) <= max(tol, 0.25 * elen):
+                best_d = d
+                best_i = i
+        if best_i is not None:
+            used.add(best_i)
+            matched.append(all_edges[best_i])
+    return matched
+
+
+def _partition_analytic_chains(edges, r_wire):
+    """Group LINE/CIRCLE edges of length >= max(0.5, 0.5*r_wire) into contiguous chains."""
+    min_len = max(0.5, 0.5 * r_wire)
+    keep = []
+    for idx, e in enumerate(edges):
+        ct = BRepAdaptor_Curve(e.wrapped).GetType()
+        if ct in (GeomAbs_Line, GeomAbs_Circle) and float(e.Length()) >= min_len:
+            p0 = e.startPoint()
+            p1 = e.endPoint()
+            keep.append((idx, e, np.array([p0.x, p0.y, p0.z]), np.array([p1.x, p1.y, p1.z])))
+    if not keep:
+        return []
+    n = len(keep)
+    adj = [[] for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            dmin = min(
+                float(np.linalg.norm(keep[i][2] - keep[j][2])),
+                float(np.linalg.norm(keep[i][2] - keep[j][3])),
+                float(np.linalg.norm(keep[i][3] - keep[j][2])),
+                float(np.linalg.norm(keep[i][3] - keep[j][3])),
+            )
+            if dmin < 0.05:
+                adj[i].append(j)
+                adj[j].append(i)
+    seen = set()
+    chains = []
+    for i in range(n):
+        if i in seen:
+            continue
+        comp = []
+        q = deque([i])
+        seen.add(i)
+        while q:
+            u = q.popleft()
+            comp.append(keep[u][1])
+            for v in adj[u]:
+                if v not in seen:
+                    seen.add(v)
+                    q.append(v)
+        chains.append(comp)
+    chains.sort(key=lambda ch: sum(float(e.Length()) for e in ch), reverse=True)
+    return chains
+
+
+def recover_cap_rim_fillets(base, T, N, bbox, contour_axis,
+                            check_manifold, solid_tessellates):
+    """Detect and apply pure-analytic rolling-ball fillets along outer/inner cap wires.
+
+    Walks every wire on planar cap faces (top and bottom along contour_axis),
+    checks the source mesh's curved transition band along sharp edges to confirm
+    a true circular fillet (rejecting sharp edges and flat chamfers) and fit its
+    radius R = dz / (1 - n_dot), then applies OCCT BRepFilletAPI_MakeFillet with
+    full-wire -> contiguous analytic chain -> individual edge fallback.
+    Every accepted fillet is gated on single valid manifold solid, zero B-spline/
+    Bezier surfaces, unchanged Euler characteristic, and improved local rim deviation.
+    """
+    if contour_axis is None or len(T) == 0:
+        return base, 0
+    if os.environ.get("CADREV_CAP_RIM_FILLETS", "1") == "0":
+        return base, 0
+
+    ax = int(contour_axis)
+    lo = np.asarray(bbox[:3], dtype=float)
+    hi = np.asarray(bbox[3:], dtype=float)
+    dims = hi - lo
+    if dims[ax] <= 3.0:
+        return base, 0
+
+    u_ax, v_ax = [j for j in range(3) if j != ax]
+    cents = T.mean(axis=1)
+    max_search_r = min(10.0, 0.35 * float(dims[ax]))
+
+    # Find planar cap faces sitting on the outer bbox ends along contour_axis
+    cap_targets = []
+    for f in base.Faces():
+        if f.geomType() != "PLANE" or float(f.Area()) < 25.0:
+            continue
+        fn = f.normalAt()
+        n_vec = (fn.x, fn.y, fn.z)
+        if abs(n_vec[ax]) < 0.99:
+            continue
+        fbb = f.BoundingBox()
+        z_f = 0.5 * ((fbb.xmin, fbb.ymin, fbb.zmin)[ax] + (fbb.xmax, fbb.ymax, fbb.zmax)[ax])
+        if abs(z_f - hi[ax]) < 0.5 and n_vec[ax] > 0.0:
+            cap_targets.append((z_f, 1.0))
+        elif abs(z_f - lo[ax]) < 0.5 and n_vec[ax] < 0.0:
+            cap_targets.append((z_f, -1.0))
+
+    if not cap_targets:
+        return base, 0
+
+    cur = base
+    base_euler = _solid_euler(cur)
+    n_applied = 0
+    deferred_line_cuts = []
+
+    for z_f, n_cap_sign in cap_targets:
+        cap_face = _find_cap_face(cur, ax, z_f)
+        if cap_face is None:
+            continue
+
+        # Pre-filter curved transition triangles tilting toward this cap
+        n_dot_all = N[:, ax] * n_cap_sign
+        dz_all = (z_f - cents[:, ax]) * n_cap_sign
+        curv_mask = (n_dot_all > 0.02) & (n_dot_all < 0.96) & (dz_all > 0.02) & (dz_all < max_search_r)
+        if int(np.count_nonzero(curv_mask)) < 12:
+            continue
+        curv_fids = np.flatnonzero(curv_mask)
+        curv_cents = cents[curv_fids]
+        curv_ndot = n_dot_all[curv_fids]
+        curv_dz = dz_all[curv_fids]
+        curv_vmax_dz = ((z_f - T[curv_fids, :, ax]) * n_cap_sign).max(axis=1)
+        curv_tree = cKDTree(curv_cents)
+
+        # Map edges to adjacent faces on current solid
+        ef_map = TopTools_IndexedDataMapOfShapeListOfShape()
+        TopExp.MapShapesAndAncestors_s(cur.wrapped, TopAbs_EDGE, TopAbs_FACE, ef_map)
+        n_cap = np.zeros(3, dtype=float)
+        n_cap[ax] = n_cap_sign
+
+        # Sort wires: inner wires first (smaller perimeter), outer wire last
+        wires = list(cap_face.Wires())
+        wires.sort(key=lambda w: sum(float(e.Length()) for e in w.Edges()))
+
+        wire_plans = []
+        other_plans = []
+        for w in wires:
+            edges = list(w.Edges())
+            if not edges:
+                continue
+            sharp_edges = []
+            for e in edges:
+                if not ef_map.Contains(e.wrapped):
+                    continue
+                flist = ef_map.FindFromKey(e.wrapped)
+                adj_face = None
+                for ff_shape in flist:
+                    ff = TopoDS.Face_s(ff_shape)
+                    if not ff.IsSame(cap_face.wrapped):
+                        adj_face = ff
+                        break
+                if adj_face is None:
+                    continue
+                ec = e.Center()
+                n_adj = _edge_outward_normal_on_face(e.wrapped, adj_face, (ec.x, ec.y, ec.z))
+                if n_adj is None:
+                    continue
+                dot_na = float(np.dot(n_cap, n_adj))
+                # Skip already-tangent (filleted) edges (dot > 0.85 -> < 32 deg)
+                if dot_na > 0.85 or dot_na < -0.5:
+                    continue
+                sharp_edges.append((e, max(0.0, dot_na)))
+
+            if not sharp_edges:
+                continue
+
+            # Measure fillet evidence per sharp edge
+            search_r = min(4.5, 0.25 * float(dims[ax]))
+            edge_r = {}
+            edge_pts_map = {}
+            short_supported = set()
+            for ei, (e, adj_ndot) in enumerate(sharp_edges):
+                elen = max(float(e.Length()), 1e-3)
+                n_s = max(3, min(30, int(elen / 3.0) + 1))
+                spts = []
+                for k in range(n_s):
+                    p = e.positionAt((k + 0.5) / n_s)
+                    spts.append([p.x, p.y, p.z])
+                spts = np.asarray(spts, dtype=float)
+                edge_pts_map[ei] = spts
+
+                hits = 0
+                nd_vals = []
+                dz_vals = []
+                vdz_vals = []
+                for pt in spts:
+                    nbs = curv_tree.query_ball_point(pt, search_r)
+                    if not nbs:
+                        continue
+                    nb_idx = np.asarray(nbs, dtype=np.int64)
+                    d_xy = np.hypot(curv_cents[nb_idx, u_ax] - pt[u_ax],
+                                    curv_cents[nb_idx, v_ax] - pt[v_ax])
+                    nd_nb = curv_ndot[nb_idx]
+                    dz_nb = curv_dz[nb_idx]
+                    r_nb = dz_nb / np.maximum(1.0 - nd_nb, 1e-4)
+                    ok_nb = (r_nb >= 0.20) & (r_nb <= max_search_r) & (d_xy <= 1.35 * r_nb + 0.5)
+                    if np.any(ok_nb):
+                        hits += 1
+                        nd_vals.extend(nd_nb[ok_nb].tolist())
+                        dz_vals.extend(dz_nb[ok_nb].tolist())
+                        vdz_vals.extend(curv_vmax_dz[nb_idx[ok_nb]].tolist())
+
+                cov = hits / float(n_s)
+                if hits > 0 and elen < 3.0:
+                    short_supported.add(ei)
+                if cov < 0.50 or len(nd_vals) < 6:
+                    continue
+                nd_arr = np.asarray(nd_vals, dtype=float)
+                dz_arr = np.asarray(dz_vals, dtype=float)
+                vdz_arr = np.asarray(vdz_vals, dtype=float)
+                # Confirm round fillet (spread of n_dot), rejecting flat chamfers
+                if float(np.percentile(nd_arr, 85) - np.percentile(nd_arr, 15)) < 0.25:
+                    continue
+                # Vertex-depth radius estimate (immune to centroid chordal bias):
+                # exact for vertical walls (adj_ndot=0) and tapered cones (adj_ndot=sin(alpha))
+                r_est = float(np.percentile(vdz_arr, 98)) / max(1.0 - adj_ndot, 0.2)
+                if not (0.25 <= r_est <= min(10.0, 0.30 * float(dims[ax]))):
+                    continue
+                # Circular-arc residual check: dz should match r_est * (1 - n_dot)
+                # A nearby larger fillet can own the depth percentile. When the
+                # typical triangle implies a clearly different radius, use that.
+                r_med = float(np.median(dz_arr / np.maximum(1.0 - nd_arr, 1e-4)))
+                if adj_ndot < 0.05 and abs(r_med - r_est) > 0.25 * r_est:
+                    r_est = round(r_med * 20.0) / 20.0
+                    if not (0.25 <= r_est <= min(10.0, 0.30 * float(dims[ax]))):
+                        continue
+                arc_err = float(np.median(np.abs(dz_arr - r_est * (1.0 - nd_arr)))) / r_est
+                if arc_err > 0.18:
+                    continue
+                edge_r[ei] = r_est
+
+            if not edge_r:
+                continue
+
+            # Length-weighted median radius across supported edges of this wire
+            r_pairs = sorted((r_val, float(sharp_edges[ei][0].Length())) for ei, r_val in edge_r.items())
+            tot_w = sum(w_len for _, w_len in r_pairs)
+            acc_w = 0.0
+            r_wire = r_pairs[0][0]
+            for r_val, w_len in r_pairs:
+                acc_w += w_len
+                if acc_w >= 0.5 * tot_w:
+                    r_wire = r_val
+                    break
+            r_wire = round(r_wire * 20.0) / 20.0
+            if not (0.25 <= r_wire <= min(10.0, 0.30 * float(dims[ax]))):
+                continue
+
+            # Select edges consistent with r_wire (plus short bridged edges with curved support)
+            r_tol = max(0.25, 0.25 * r_wire)
+            sel_edges = []
+            sel_pts = []
+            for ei, (e, _) in enumerate(sharp_edges):
+                if ei in edge_r and abs(edge_r[ei] - r_wire) <= r_tol:
+                    sel_edges.append(e)
+                    sel_pts.append(edge_pts_map[ei])
+                elif ei in short_supported and float(e.Length()) < 3.0 * r_wire:
+                    sel_edges.append(e)
+                    sel_pts.append(edge_pts_map[ei])
+
+            if not sel_edges:
+                continue
+            if sum(float(e.Length()) for e in sel_edges) < max(3.0, 2.0 * r_wire):
+                continue
+            specs = [((e.Center().x, e.Center().y, e.Center().z), float(e.Length())) for e in sel_edges]
+            wire_plans.append((r_wire, specs, np.vstack(sel_pts), 0.5))
+
+            # Long edges on the same wire can carry a different radius
+            for ei, r_val in edge_r.items():
+                if abs(r_val - r_wire) <= r_tol:
+                    continue
+                e = sharp_edges[ei][0]
+                r_own = round(r_val * 20.0) / 20.0
+                if r_own < 0.25 or float(e.Length()) < max(3.0, 2.0 * r_own):
+                    continue
+                other_plans.append((
+                    r_own,
+                    [((e.Center().x, e.Center().y, e.Center().z), float(e.Length()))],
+                    edge_pts_map[ei],
+                    # fillets on neighboring edges trim this one and shift its center
+                    max(0.5, 0.6 * r_wire)))
+
+        # Execute wire plans sequentially, re-matching edges on cur each time
+        for r_wire, specs, wire_pts, match_tol in wire_plans + other_plans:
+            cap_now = _find_cap_face(cur, ax, z_f)
+            if cap_now is None:
+                break
+            matched = _match_edges_on_cap(cap_now, specs, tol=match_tol)
+            if not matched:
+                continue
+
+            band_r = max(2.0, r_wire + 1.5)
+
+            def _try_edge_set(solid_in, edge_list, r_val, pts_check):
+                if not edge_list:
+                    return solid_in, False
+                try:
+                    mk = BRepFilletAPI_MakeFillet(solid_in.wrapped)
+                    for ee in edge_list:
+                        mk.Add(r_val, ee.wrapped)
+                    mk.Build()
+                    if not mk.IsDone():
+                        return solid_in, False
+                    cand = cq.Shape(mk.Shape())
+                    if not _accept_candidate(cand, check_manifold, solid_tessellates):
+                        return solid_in, False
+                    if base_euler is not None:
+                        ce = _solid_euler(cand)
+                        if ce is None or ce != base_euler:
+                            return solid_in, False
+                    db = _local_rim_deviation(solid_in, pts_check, T, band_r)
+                    da = _local_rim_deviation(cand, pts_check, T, band_r)
+                    if db is not None and da is not None:
+                        # Require local rim deviation (median or p95) to strictly improve
+                        if not (da[0] < db[0] - 1e-3 or da[1] < db[1] - 1e-3):
+                            return solid_in, False
+                        if da[2] > db[2] + 0.15:
+                            return solid_in, False
+                    if not _rim_source_fit_ok(solid_in, cand, pts_check, T, band_r):
+                        return solid_in, False
+                    return cand, True
+                except Exception:
+                    return solid_in, False
+
+            # 1. Try full wire in one operation
+            cand, ok = _try_edge_set(cur, matched, r_wire, wire_pts)
+            if ok:
+                cur = cand
+                n_applied += 1
+                continue
+
+            # 2. Fallback: partition into contiguous analytic LINE/CIRCLE chains
+            chains = _partition_analytic_chains(matched, r_wire)
+            wire_applied = 0
+            for ch in chains:
+                ch_specs = [((e.Center().x, e.Center().y, e.Center().z), float(e.Length())) for e in ch]
+                cap_c = _find_cap_face(cur, ax, z_f)
+                if cap_c is None:
+                    break
+                ch_matched = _match_edges_on_cap(cap_c, ch_specs)
+                if not ch_matched:
+                    continue
+                ch_pts = np.asarray(
+                    [[e.positionAt((k + 0.5) / max(3, min(20, int(e.Length() / 3.0) + 1))).x,
+                      e.positionAt((k + 0.5) / max(3, min(20, int(e.Length() / 3.0) + 1))).y,
+                      e.positionAt((k + 0.5) / max(3, min(20, int(e.Length() / 3.0) + 1))).z]
+                     for e in ch_matched
+                     for k in range(max(3, min(20, int(e.Length() / 3.0) + 1)))],
+                    dtype=float,
+                )
+                cand_ch, ok_ch = _try_edge_set(cur, ch_matched, r_wire, ch_pts)
+                if ok_ch:
+                    cur = cand_ch
+                    wire_applied += 1
+                    continue
+                # 3. Per-edge fallback inside a failed chain
+                for sp_one in ch_specs:
+                    cap_e = _find_cap_face(cur, ax, z_f)
+                    if cap_e is None:
+                        break
+                    one_m = _match_edges_on_cap(cap_e, [sp_one])
+                    if not one_m:
+                        continue
+                    e1 = one_m[0]
+                    n_s1 = max(3, min(20, int(e1.Length() / 3.0) + 1))
+                    pts1 = np.asarray(
+                        [[e1.positionAt((k + 0.5) / n_s1).x,
+                          e1.positionAt((k + 0.5) / n_s1).y,
+                          e1.positionAt((k + 0.5) / n_s1).z] for k in range(n_s1)],
+                        dtype=float,
+                    )
+                    ok_e = False
+                    if len(ch_specs) > 1:
+                        cand_e, ok_e = _try_edge_set(cur, one_m, r_wire, pts1)
+                        if ok_e:
+                            cur = cand_e
+                            wire_applied += 1
+                    if not ok_e and float(e1.Length()) >= max(2.0, 2.0 * r_wire):
+                        if BRepAdaptor_Curve(e1.wrapped).GetType() == GeomAbs_Line:
+                            deferred_line_cuts.append((z_f, n_cap.copy(), r_wire, sp_one, band_r))
+            if wire_applied > 0:
+                n_applied += wire_applied
+
+    # 4. Pure-analytic LINE+PLANE quarter-cylinder Boolean fallback for straight
+    # cap edges where BRepFilletAPI_MakeFillet failed (run strictly AFTER all
+    # MakeFillet passes so no MakeFillet ever sees a Boolean-cut cusp).
+    for z_f, n_cap, r_val, sp_one, band_r in deferred_line_cuts:
+        cap_e = _find_cap_face(cur, ax, z_f)
+        if cap_e is None:
+            continue
+        one_m = _match_edges_on_cap(cap_e, [sp_one])
+        if not one_m:
+            continue
+        edge_e = one_m[0]
+        try:
+            if BRepAdaptor_Curve(edge_e.wrapped).GetType() != GeomAbs_Line:
+                continue
+            p0 = np.array([edge_e.startPoint().x, edge_e.startPoint().y, edge_e.startPoint().z], dtype=float)
+            p1 = np.array([edge_e.endPoint().x, edge_e.endPoint().y, edge_e.endPoint().z], dtype=float)
+            d_vec = p1 - p0
+            L = float(np.linalg.norm(d_vec))
+            if L < max(2.0, 2.0 * r_val):
+                continue
+            ax_e = d_vec / L
+            ef_local = TopTools_IndexedDataMapOfShapeListOfShape()
+            TopExp.MapShapesAndAncestors_s(cur.wrapped, TopAbs_EDGE, TopAbs_FACE, ef_local)
+            if not ef_local.Contains(edge_e.wrapped):
+                continue
+            adj_f = None
+            for ff_shape in ef_local.FindFromKey(edge_e.wrapped):
+                ff = TopoDS.Face_s(ff_shape)
+                if not ff.IsSame(cap_e.wrapped):
+                    adj_f = ff
+                    break
+            if adj_f is None or BRepAdaptor_Surface(adj_f).GetType() != GeomAbs_Plane:
+                continue
+            ec_e = edge_e.Center()
+            n_adj = _edge_outward_normal_on_face(edge_e.wrapped, adj_f, (ec_e.x, ec_e.y, ec_e.z))
+            if n_adj is None or abs(float(np.dot(n_cap, n_adj))) > 0.05:
+                continue
+            c0 = p0 - r_val * n_cap - r_val * n_adj
+            x_dir = n_cap if float(np.dot(np.cross(n_adj, n_cap), ax_e)) < 0.0 else n_adj
+            wp = cq.Workplane(cq.Plane(origin=tuple(c0), xDir=tuple(x_dir), normal=tuple(ax_e)))
+            pad = min(0.05, 0.1 * r_val)
+            box_s = (wp.moveTo(0.0, 0.0)
+                     .lineTo(r_val + pad, 0.0)
+                     .lineTo(r_val + pad, r_val + pad)
+                     .lineTo(0.0, r_val + pad)
+                     .close().extrude(L))
+            cyl_s = wp.circle(r_val).extrude(L)
+            tool = box_s.cut(cyl_s).val()
+            expected_v = L * (1.0 - math.pi / 4.0) * r_val * r_val
+            iv = float(cur.intersect(tool).Volume())
+            if not (0.25 * expected_v <= iv <= 1.25 * expected_v + 0.1):
+                continue
+            cand_c = cur.cut(tool)
+            if not _accept_candidate(cand_c, check_manifold, solid_tessellates):
+                continue
+            if base_euler is not None:
+                ce = _solid_euler(cand_c)
+                if ce is None or ce != base_euler:
+                    continue
+            n_s1 = max(3, min(20, int(L / 3.0) + 1))
+            pts1 = np.asarray(
+                [[edge_e.positionAt((k + 0.5) / n_s1).x,
+                  edge_e.positionAt((k + 0.5) / n_s1).y,
+                  edge_e.positionAt((k + 0.5) / n_s1).z] for k in range(n_s1)],
+                dtype=float,
+            )
+            db = _local_rim_deviation(cur, pts1, T, band_r)
+            da = _local_rim_deviation(cand_c, pts1, T, band_r)
+            if db is not None and da is not None:
+                if not (da[0] < db[0] - 1e-3 or da[1] < db[1] - 1e-3):
+                    continue
+                if da[2] > db[2] + 0.15:
+                    continue
+            if not _rim_source_fit_ok(cur, cand_c, pts1, T, band_r):
+                continue
+            cur = cand_c
+            n_applied += 1
+        except Exception:
+            continue
+
+    # 5. Pure-analytic rim-bridging pass for remaining short difficult gaps
+    # bounded on both sides by recovered analytic fillets agreeing in radius
+    # and tangent (run strictly AFTER all MakeFillet and deferred_line_cuts).
+    bridge_mode = os.environ.get("CADREV_RIM_BRIDGE", "conservative").strip().lower()
+    if bridge_mode in ("conservative", "aggressive"):
+        cur, n_br = _bridge_cap_rim_gaps(
+            cur, T, N, bbox, ax, cap_targets, base_euler,
+            check_manifold, solid_tessellates, mode=bridge_mode,
+        )
+        n_applied += n_br
+
+    return cur, n_applied
+
+
+_BRIDGE_MODES = {
+    "conservative": {
+        "max_gap_len_abs": 50.0,
+        "max_gap_len_r": 40.0,
+        "r_agree_abs": 0.15,
+        "r_agree_rel": 0.15,
+        "r_src_abs": 0.25,
+        "r_src_rel": 0.20,
+        "tangent_deg": 15.0,
+        "end_rad_abs": 0.50,
+        "end_rad_rel": 0.50,
+        "end_along_abs": 6.0,
+        "end_along_rel": 5.0,
+        "torus_med_abs": 0.05,
+        "torus_med_rel": 0.05,
+        "torus_p95_abs": 0.20,
+        "torus_p95_rel": 0.20,
+        "min_cov": 0.50,
+        "min_ndot_spread": 0.25,
+    },
+    "aggressive": {
+        "max_gap_len_abs": 120.0,
+        "max_gap_len_r": 80.0,
+        "r_agree_abs": 0.30,
+        "r_agree_rel": 0.25,
+        "r_src_abs": 0.40,
+        "r_src_rel": 0.30,
+        "tangent_deg": 35.0,
+        "end_rad_abs": 1.00,
+        "end_rad_rel": 1.00,
+        "end_along_abs": 12.0,
+        "end_along_rel": 10.0,
+        "torus_med_abs": 0.10,
+        "torus_med_rel": 0.10,
+        "torus_p95_abs": 0.35,
+        "torus_p95_rel": 0.35,
+        "min_cov": 0.35,
+        "min_ndot_spread": 0.20,
+    },
+}
+
+
+def _edge_end_tangent_at(edge, target_pt):
+    """Return unit tangent of edge at whichever endpoint is closer to target_pt."""
+    c = BRepAdaptor_Curve(edge.wrapped)
+    u0, u1 = c.FirstParameter(), c.LastParameter()
+    p0, v0 = gp_Pnt(), gp_Vec()
+    p1, v1 = gp_Pnt(), gp_Vec()
+    c.D1(u0, p0, v0)
+    c.D1(u1, p1, v1)
+    q0 = np.array([p0.X(), p0.Y(), p0.Z()], dtype=float)
+    q1 = np.array([p1.X(), p1.Y(), p1.Z()], dtype=float)
+    if float(np.linalg.norm(q0 - target_pt)) <= float(np.linalg.norm(q1 - target_pt)):
+        v = np.array([v0.X(), v0.Y(), v0.Z()], dtype=float)
+    else:
+        v = np.array([v1.X(), v1.Y(), v1.Z()], dtype=float)
+    ln = float(np.linalg.norm(v))
+    return v / ln if ln > 1e-12 else None
+
+
+def _classify_cap_edge_fillet(edge, cap_face, ef_map, n_cap, max_r):
+    """Return (is_fillet, r_fil, dot_na, adj_face) for an edge on cap_face."""
+    if not ef_map.Contains(edge.wrapped):
+        return False, None, 0.0, None
+    adj_f = None
+    for ff_s in ef_map.FindFromKey(edge.wrapped):
+        ff = TopoDS.Face_s(ff_s)
+        if not ff.IsSame(cap_face.wrapped):
+            adj_f = ff
+            break
+    if adj_f is None:
+        return False, None, 0.0, None
+    ec = edge.Center()
+    n_adj = _edge_outward_normal_on_face(edge.wrapped, adj_f, (ec.x, ec.y, ec.z))
+    dot_na = float(np.dot(n_cap, n_adj)) if n_adj is not None else 0.0
+    surf = BRepAdaptor_Surface(adj_f)
+    st = surf.GetType()
+    if st == GeomAbs_Cylinder:
+        cyl = surf.Cylinder()
+        r_c = float(cyl.Radius())
+        c_ax = cyl.Axis().Direction()
+        c_vec = np.array([c_ax.X(), c_ax.Y(), c_ax.Z()], dtype=float)
+        if 0.20 <= r_c <= max_r and abs(float(np.dot(c_vec, n_cap))) < 0.15 and dot_na > 0.70:
+            return True, r_c, dot_na, adj_f
+    elif st == GeomAbs_Torus:
+        tor = surf.Torus()
+        r_m = float(tor.MinorRadius())
+        t_ax = tor.Axis().Direction()
+        t_vec = np.array([t_ax.X(), t_ax.Y(), t_ax.Z()], dtype=float)
+        if 0.20 <= r_m <= max_r and abs(float(np.dot(t_vec, n_cap))) > 0.95:
+            return True, r_m, dot_na, adj_f
+    return False, None, dot_na, adj_f
+
+
+def _fit_cap_torus_uv(pts_uv, pts_z, z_cap, r_fixed):
+    """Fit a cap-normal-axis torus (cu, cv, R) tangent to z_cap with minor radius r_fixed."""
+    from scipy.optimize import least_squares
+    u, v = pts_uv[:, 0], pts_uv[:, 1]
+    A = np.column_stack([2.0 * u, 2.0 * v, np.ones_like(u)])
+    b = u * u + v * v
+    sol, _, _, _ = np.linalg.lstsq(A, b, rcond=None)
+    cu0, cv0 = float(sol[0]), float(sol[1])
+    R0 = math.sqrt(max(float(sol[2]) + cu0 * cu0 + cv0 * cv0, 1.0))
+    if not (0.3 <= R0 <= 500.0):
+        cu0, cv0 = float(np.mean(u)), float(np.mean(v))
+        R0 = max(1.0, float(np.median(np.hypot(u - cu0, v - cv0))))
+    cz = z_cap - r_fixed
+
+    def _res(p):
+        cu, cv, R = p
+        rho = np.hypot(u - cu, v - cv)
+        return np.hypot(rho - abs(R), pts_z - cz) - r_fixed
+
+    out = least_squares(_res, [cu0, cv0, R0], loss="soft_l1", f_scale=0.05, max_nfev=250)
+    cu, cv, R = float(out.x[0]), float(out.x[1]), abs(float(out.x[2]))
+    errs = np.abs(_res(out.x))
+    return cu, cv, R, float(np.median(errs)), float(np.percentile(errs, 95)), float(np.max(errs))
+
+
+def _build_torus_bridge_cutter(cu, cv, z_cap, R, r_val, a_start_deg, span_deg,
+                               is_concave, alpha_cut_deg, e_u, e_v, n_cap):
+    """Build a pure-analytic revolved torus fillet cutter in frame (e_u, e_v, n_cap)."""
+    a0_rad = math.radians(a_start_deg)
+    r_hat = math.cos(a0_rad) * e_u + math.sin(a0_rad) * e_v
+    pl_norm = np.cross(r_hat, n_cap)
+    origin = cu * e_u + cv * e_v
+    pl = cq.Plane(
+        origin=tuple(origin.tolist()),
+        xDir=tuple(r_hat.tolist()),
+        normal=tuple(pl_norm.tolist()),
+    )
+    pad = min(0.05, 0.1 * r_val)
+    margin = max(2.5, 3.0 * r_val)
+    cz = z_cap - r_val
+    if is_concave:
+        rho_in = max(0.05, R - r_val - margin)
+        if rho_in >= R - 0.1 * r_val:
+            return None
+        ang_end = math.radians(180.0 + alpha_cut_deg)
+        p_mid = (R - r_val, cz)
+        p_end = (R + r_val * math.cos(ang_end), cz + r_val * math.sin(ang_end))
+        if p_end[0] <= rho_in + 1e-3:
+            rho_in = max(0.02, p_end[0] - 0.5 * r_val)
+        wp = (cq.Workplane(pl)
+              .moveTo(rho_in, z_cap + pad)
+              .lineTo(R, z_cap + pad)
+              .lineTo(R, z_cap)
+              .threePointArc(p_mid, p_end)
+              .lineTo(rho_in, p_end[1])
+              .close())
+    else:
+        rho_out = R + r_val + margin
+        ang_end = math.radians(-alpha_cut_deg)
+        p_mid = (R + r_val, cz)
+        p_end = (R + r_val * math.cos(ang_end), cz + r_val * math.sin(ang_end))
+        wp = (cq.Workplane(pl)
+              .moveTo(R, z_cap + pad)
+              .lineTo(rho_out, z_cap + pad)
+              .lineTo(rho_out, p_end[1])
+              .lineTo(p_end[0], p_end[1])
+              .threePointArc(p_mid, (R, z_cap))
+              .close())
+    tool = wp.revolve(span_deg, (0, 0, 0), (0, 1, 0)).val()
+    return tool if tool.isValid() else None
+
+
+def _build_tilted_line_cutter(p0, ax_e, L, n_cap, n_adj, r_val):
+    """Build a pure-analytic rolling-ball cylinder cutter for a straight edge on any planar tilt."""
+    d = float(np.dot(n_cap, n_adj))
+    if not (-0.75 <= d <= 0.75):
+        return None
+    u_vec = n_adj - d * n_cap
+    s = float(np.linalg.norm(u_vec))
+    if s < 0.25:
+        return None
+    u_out = u_vec / s
+    # Ball center at distance r_val from both planes: c = p0 - r*n_cap - b*u_out
+    b_off = r_val * (1.0 - d) / s
+    c0 = p0 - r_val * n_cap - b_off * u_out
+    # Tangent points on cap plane and wall plane
+    q_cap = c0 + r_val * n_cap
+    q_wall = c0 + r_val * n_adj
+    # Midpoint of fillet arc (bisector of n_cap and n_adj)
+    bis = n_cap + n_adj
+    bis_len = float(np.linalg.norm(bis))
+    if bis_len < 1e-6:
+        return None
+    q_mid = c0 + r_val * (bis / bis_len)
+
+    # Local 2D frame perpendicular to ax_e: xDir = u_out, yDir = n_cap (adjust sign so xDir x yDir == ax_e)
+    pl_n = np.cross(u_out, n_cap)
+    if float(np.dot(pl_n, ax_e)) < 0.0:
+        x_dir = n_cap
+        y_dir = u_out
+        ext_dir = ax_e
+    else:
+        x_dir = u_out
+        y_dir = n_cap
+        ext_dir = ax_e
+    pl = cq.Plane(origin=tuple(c0.tolist()), xDir=tuple(x_dir.tolist()), normal=tuple(ext_dir.tolist()))
+
+    def _to2d(pt):
+        dv = pt - c0
+        return (float(np.dot(dv, x_dir)), float(np.dot(dv, y_dir)))
+
+    pad = min(0.05, 0.1 * r_val)
+    p_corner = p0 + pad * (n_cap + u_out)
+    p_cap_ext = q_cap + pad * n_cap
+    p_wall_ext = q_wall + pad * n_adj
+
+    wp = (cq.Workplane(pl)
+          .moveTo(*_to2d(q_cap))
+          .lineTo(*_to2d(p_cap_ext))
+          .lineTo(*_to2d(p_corner))
+          .lineTo(*_to2d(p_wall_ext))
+          .lineTo(*_to2d(q_wall))
+          .threePointArc(_to2d(q_mid), _to2d(q_cap))
+          .close())
+    tool = wp.extrude(L).val()
+    return tool if tool.isValid() else None
+
+
+def _bridge_cap_rim_gaps(cur, T, N, bbox, ax, cap_targets, base_euler,
+                         check_manifold, solid_tessellates, mode="conservative"):
+    """Bridge remaining short difficult rim gaps between recovered analytic fillets.
+
+    Walks ordered cap wires after all MakeFillet and deferred_line_cuts passes,
+    finds contiguous sharp gaps bounded on both sides by recovered analytic
+    fillets agreeing in radius and tangent, confirms a rounded fillet in the
+    source mesh, and applies a pure-analytic torus or tilted-cylinder Boolean
+    cutter gated on all validity, zero-B-spline, Euler, and deviation checks.
+    """
+    cfg = _BRIDGE_MODES.get(mode)
+    if cfg is None or len(T) == 0:
+        return cur, 0
+
+    lo = np.asarray(bbox[:3], dtype=float)
+    hi = np.asarray(bbox[3:], dtype=float)
+    dims = hi - lo
+    max_search_r = min(10.0, 0.35 * float(dims[ax]))
+    cents = T.mean(axis=1)
+    n_bridged = 0
+
+    for z_f, n_cap_sign in cap_targets:
+        cap_face = _find_cap_face(cur, ax, z_f)
+        if cap_face is None:
+            continue
+
+        # Right-handed frame (e_u, e_v, n_cap) with e_u x e_v = n_cap
+        u_ax, v_ax = [j for j in range(3) if j != ax]
+        e_u = np.zeros(3, dtype=float); e_u[u_ax] = 1.0
+        e_v = np.zeros(3, dtype=float); e_v[v_ax] = 1.0
+        n_cap = np.zeros(3, dtype=float); n_cap[ax] = n_cap_sign
+        if float(np.dot(np.cross(e_u, e_v), n_cap)) < 0.0:
+            u_ax, v_ax = v_ax, u_ax
+            e_u, e_v = e_v, e_u
+        z_cap = z_f * n_cap_sign
+
+        # Curved transition triangles tilting toward this cap
+        n_dot_all = N[:, ax] * n_cap_sign
+        dz_all = (z_f - cents[:, ax]) * n_cap_sign
+        curv_mask = (n_dot_all > 0.02) & (n_dot_all < 0.96) & (dz_all > 0.02) & (dz_all < max_search_r)
+        if int(np.count_nonzero(curv_mask)) < 12:
+            continue
+        curv_fids = np.flatnonzero(curv_mask)
+        curv_cents = cents[curv_fids]
+        curv_ndot = n_dot_all[curv_fids]
+        curv_dz = dz_all[curv_fids]
+        curv_tree = cKDTree(curv_cents)
+
+        # Snapshot gaps on the current cap face (re-walk after each successful cut)
+        max_passes = 24
+        tried_keys = set()
+        for _ in range(max_passes):
+            cap_now = _find_cap_face(cur, ax, z_f)
+            if cap_now is None:
+                break
+            ef_map = TopTools_IndexedDataMapOfShapeListOfShape()
+            TopExp.MapShapesAndAncestors_s(cur.wrapped, TopAbs_EDGE, TopAbs_FACE, ef_map)
+
+            found_new = False
+            for w in cap_now.Wires():
+                wexp = BRepTools_WireExplorer(w.wrapped, cap_now.wrapped)
+                ordered = []
+                while wexp.More():
+                    e = cq.Edge(wexp.Current())
+                    is_fil, r_fil, dot_na, adj_f = _classify_cap_edge_fillet(
+                        e, cap_now, ef_map, n_cap, max_search_r
+                    )
+                    p0 = np.array([e.startPoint().x, e.startPoint().y, e.startPoint().z], dtype=float)
+                    p1 = np.array([e.endPoint().x, e.endPoint().y, e.endPoint().z], dtype=float)
+                    ordered.append({
+                        "e": e, "len": float(e.Length()), "is_fil": is_fil,
+                        "r_fil": r_fil, "dot_na": dot_na, "adj_f": adj_f,
+                        "p0": p0, "p1": p1,
+                    })
+                    wexp.Next()
+
+                n_ord = len(ordered)
+                if n_ord < 3:
+                    continue
+                fil_indices = [i for i, d in enumerate(ordered) if d["is_fil"]]
+                if not fil_indices or len(fil_indices) == n_ord:
+                    continue
+
+                # Rotate so index 0 is a filleted edge
+                rot = fil_indices[0]
+                ordered = ordered[rot:] + ordered[:rot]
+
+                # Extract contiguous sharp gaps bounded by filleted neighbors
+                gaps = []
+                i = 0
+                while i < n_ord:
+                    if ordered[i]["is_fil"]:
+                        i += 1
+                        continue
+                    nb_prev = ordered[(i - 1) % n_ord]
+                    j = i
+                    while j < n_ord and not ordered[j]["is_fil"]:
+                        j += 1
+                    nb_next = ordered[j % n_ord]
+                    gaps.append((nb_prev, ordered[i:j], nb_next))
+                    i = j
+
+                for nb_prev, gap_list, nb_next in gaps:
+                    # Identify gap by rounded midpoint & length so we don't retry failed gaps
+                    gap_len = sum(d["len"] for d in gap_list)
+                    g_mid = np.mean([0.5 * (d["p0"] + d["p1"]) for d in gap_list], axis=0)
+                    g_key = (round(float(g_mid[0]), 1), round(float(g_mid[1]), 1),
+                             round(float(g_mid[2]), 1), round(gap_len, 1))
+                    if g_key in tried_keys:
+                        continue
+                    tried_keys.add(g_key)
+
+                    # 1. Neighbor radius agreement
+                    r_prev = nb_prev["r_fil"]
+                    r_next = nb_next["r_fil"]
+                    if r_prev is None or r_next is None:
+                        continue
+                    r_avg = 0.5 * (r_prev + r_next)
+                    if abs(r_prev - r_next) > max(cfg["r_agree_abs"], cfg["r_agree_rel"] * r_avg):
+                        continue
+                    r_br = round(r_avg * 20.0) / 20.0
+                    if not (0.25 <= r_br <= min(10.0, 0.30 * float(dims[ax]))):
+                        continue
+                    if gap_len > max(cfg["max_gap_len_abs"], cfg["max_gap_len_r"] * r_br):
+                        continue
+
+                    # Find exact junction vertices shared with nb_prev and nb_next
+                    def _shared_pt(da, db):
+                        best_d, best_p = 1e9, da["p1"]
+                        for pa in (da["p0"], da["p1"]):
+                            for pb in (db["p0"], db["p1"]):
+                                dd = float(np.linalg.norm(pa - pb))
+                                if dd < best_d:
+                                    best_d, best_p = dd, 0.5 * (pa + pb)
+                        return best_p
+
+                    p_junc_prev = _shared_pt(nb_prev, gap_list[0])
+                    p_junc_next = _shared_pt(gap_list[-1], nb_next)
+                    t_prev_3d = _edge_end_tangent_at(nb_prev["e"], p_junc_prev)
+                    t_next_3d = _edge_end_tangent_at(nb_next["e"], p_junc_next)
+                    if t_prev_3d is None or t_next_3d is None:
+                        continue
+                    t_prev_uv = np.array([float(np.dot(t_prev_3d, e_u)), float(np.dot(t_prev_3d, e_v))], dtype=float)
+                    t_next_uv = np.array([float(np.dot(t_next_3d, e_u)), float(np.dot(t_next_3d, e_v))], dtype=float)
+                    if np.linalg.norm(t_prev_uv) < 0.5 or np.linalg.norm(t_next_uv) < 0.5:
+                        continue
+                    t_prev_uv /= float(np.linalg.norm(t_prev_uv))
+                    t_next_uv /= float(np.linalg.norm(t_next_uv))
+
+                    # 2. Sample points along gap (and exclude tiny setback stubs at ends for fitting)
+                    core_edges = list(gap_list)
+                    if len(core_edges) > 1 and core_edges[0]["len"] <= 1.25 * r_br:
+                        core_edges = core_edges[1:]
+                    if len(core_edges) > 1 and core_edges[-1]["len"] <= 1.25 * r_br:
+                        core_edges = core_edges[:-1]
+
+                    def _sample_list(dlist):
+                        pts = []
+                        for d in dlist:
+                            ns = max(3, min(30, int(d["len"] / 1.5) + 1))
+                            for k in range(ns):
+                                p = d["e"].positionAt((k + 0.5) / ns)
+                                pts.append([p.x, p.y, p.z])
+                        return np.asarray(pts, dtype=float)
+
+                    gap_pts = _sample_list(gap_list)
+                    core_pts = _sample_list(core_edges)
+                    if len(core_pts) == 0:
+                        continue
+
+                    # Confirm source mesh curved fillet along core_pts
+                    search_r = max(2.5, 2.0 * r_br + 1.0)
+                    hits = 0
+                    nd_vals, dz_vals = [], []
+                    near_fids = set()
+                    for pt in core_pts:
+                        nbs = curv_tree.query_ball_point(pt, search_r)
+                        if not nbs:
+                            continue
+                        nb_idx = np.asarray(nbs, dtype=np.int64)
+                        d_uv = np.hypot(curv_cents[nb_idx, u_ax] - pt[u_ax],
+                                        curv_cents[nb_idx, v_ax] - pt[v_ax])
+                        nd_nb = curv_ndot[nb_idx]
+                        dz_nb = curv_dz[nb_idx]
+                        r_nb = dz_nb / np.maximum(1.0 - nd_nb, 1e-4)
+                        ok_nb = (r_nb >= 0.20) & (r_nb <= max_search_r) & (d_uv <= 1.6 * r_br + 0.8)
+                        if np.any(ok_nb):
+                            hits += 1
+                            sel = nb_idx[ok_nb]
+                            nd_vals.extend(nd_nb[ok_nb].tolist())
+                            dz_vals.extend(dz_nb[ok_nb].tolist())
+                            for fi in curv_fids[sel]:
+                                near_fids.add(int(fi))
+
+                    cov = hits / float(len(core_pts))
+                    if cov < cfg["min_cov"] or len(nd_vals) < 6:
+                        continue
+                    nd_arr = np.asarray(nd_vals, dtype=float)
+                    dz_arr = np.asarray(dz_vals, dtype=float)
+                    if float(np.percentile(nd_arr, 85) - np.percentile(nd_arr, 15)) < cfg["min_ndot_spread"]:
+                        continue
+                    r_src = float(np.median(dz_arr / np.maximum(1.0 - nd_arr, 1e-4)))
+                    if abs(r_src - r_br) > max(cfg["r_src_abs"], cfg["r_src_rel"] * r_br):
+                        continue
+
+                    band_r = max(2.5, r_br + 1.5)
+                    applied_here = False
+
+                    # Strategy A: Pure-analytic TORUS bridge for curved/ellipse/faceted gaps
+                    if len(near_fids) >= 8:
+                        raw_v = np.unique(np.round(T[sorted(near_fids)].reshape(-1, 3), 5), axis=0)
+                        v_dz = (z_f - raw_v[:, ax]) * n_cap_sign
+                        v_mask = (v_dz > 0.02 * r_br) & (v_dz < 2.2 * r_br)
+                        f_verts = raw_v[v_mask]
+                        # Exclude vertices closer to neighbor interiors than to core_pts
+                        if len(f_verts) >= 12:
+                            nb_int_pts = []
+                            for nbd in (nb_prev, nb_next):
+                                ns = max(3, min(20, int(nbd["len"] / 2.0) + 1))
+                                for k in range(ns):
+                                    frac = (k + 0.5) / ns
+                                    p = nbd["e"].positionAt(frac)
+                                    pt3 = np.array([p.x, p.y, p.z], dtype=float)
+                                    if (float(np.linalg.norm(pt3 - p_junc_prev)) > 0.75 * r_br
+                                            and float(np.linalg.norm(pt3 - p_junc_next)) > 0.75 * r_br):
+                                        nb_int_pts.append(pt3)
+                            if nb_int_pts:
+                                d_core, _ = cKDTree(core_pts).query(f_verts)
+                                d_nb, _ = cKDTree(np.asarray(nb_int_pts, dtype=float)).query(f_verts)
+                                keep_v = d_core <= d_nb + 0.15
+                                if int(np.count_nonzero(keep_v)) >= 12:
+                                    f_verts = f_verts[keep_v]
+
+                        if len(f_verts) >= 12:
+                            f_uv = np.column_stack([f_verts[:, u_ax], f_verts[:, v_ax]])
+                            f_z = f_verts[:, ax] * n_cap_sign
+                            cu, cv, R_tor, t_med, t_p95, _ = _fit_cap_torus_uv(f_uv, f_z, z_cap, r_br)
+                            if (0.5 * r_br <= R_tor <= 500.0
+                                    and t_med <= max(cfg["torus_med_abs"], cfg["torus_med_rel"] * r_br)
+                                    and t_p95 <= max(cfg["torus_p95_abs"], cfg["torus_p95_rel"] * r_br)):
+                                rho_v = np.hypot(f_uv[:, 0] - cu, f_uv[:, 1] - cv)
+                                is_concave = float(np.median(rho_v)) < R_tor
+                                tor_errs = np.abs(np.hypot(rho_v - R_tor, f_z - (z_cap - r_br)) - r_br)
+                                inlier_m = tor_errs <= max(0.08, 0.08 * r_br)
+                                f_uv_in = f_uv[inlier_m] if int(np.count_nonzero(inlier_m)) >= 8 else f_uv
+                                angs = np.degrees(np.arctan2(f_uv_in[:, 1] - cv, f_uv_in[:, 0] - cu))
+                                a_mean = math.degrees(math.atan2(
+                                    float(np.mean(np.sin(np.radians(angs)))),
+                                    float(np.mean(np.cos(np.radians(angs)))),
+                                ))
+                                da = ((angs - a_mean + 180.0) % 360.0) - 180.0
+                                a_lo = a_mean + float(da.min())
+                                a_hi = a_mean + float(da.max())
+                                span = a_hi - a_lo
+                                if 3.0 <= span <= 355.0:
+                                    # Check tangent & radial alignment at both ends
+                                    q_lo = np.array([cu + R_tor * math.cos(math.radians(a_lo)),
+                                                     cv + R_tor * math.sin(math.radians(a_lo))])
+                                    q_hi = np.array([cu + R_tor * math.cos(math.radians(a_hi)),
+                                                     cv + R_tor * math.sin(math.radians(a_hi))])
+                                    t_lo = np.array([-math.sin(math.radians(a_lo)), math.cos(math.radians(a_lo))])
+                                    t_hi = np.array([-math.sin(math.radians(a_hi)), math.cos(math.radians(a_hi))])
+                                    p_prev_uv = np.array([p_junc_prev[u_ax], p_junc_prev[v_ax]])
+                                    p_next_uv = np.array([p_junc_next[u_ax], p_junc_next[v_ax]])
+
+                                    # Pair (a_lo, a_hi) with (prev, next) and trim any overshoot past
+                                    # the exact tangency angle where the torus circle meets a straight neighbor
+                                    d_direct = float(np.linalg.norm(q_lo - p_prev_uv) + np.linalg.norm(q_hi - p_next_uv))
+                                    d_swap = float(np.linalg.norm(q_hi - p_prev_uv) + np.linalg.norm(q_lo - p_next_uv))
+                                    end_tol = max(cfg["end_rad_abs"], cfg["end_rad_rel"] * r_br)
+                                    along_tol = max(cfg["end_along_abs"], cfg["end_along_rel"] * r_br)
+
+                                    def _trim_to_tangency(a_end, is_hi, pj_uv, t_nb):
+                                        # Two angles on circle whose tangent is parallel to t_nb
+                                        base_a = math.degrees(math.atan2(t_nb[0], -t_nb[1]))
+                                        for cand_a in (base_a, base_a + 180.0):
+                                            # Unwrap cand_a near a_end
+                                            ca = a_end + (((cand_a - a_end + 180.0) % 360.0) - 180.0)
+                                            # Only trim inward (removing overshoot into the neighbor)
+                                            inward = (a_lo < ca < a_end) if is_hi else (a_end < ca < a_hi)
+                                            if not inward or abs(ca - a_end) > 40.0:
+                                                continue
+                                            qc = np.array([cu + R_tor * math.cos(math.radians(ca)),
+                                                           cv + R_tor * math.sin(math.radians(ca))])
+                                            dv = qc - pj_uv
+                                            if (abs(float(dv[0] * t_nb[1] - dv[1] * t_nb[0])) <= end_tol
+                                                    and abs(float(np.dot(dv, t_nb))) <= along_tol):
+                                                return ca + (1.0 if is_hi else -1.0)
+                                        return a_end
+
+                                    if d_direct <= d_swap:
+                                        a_lo = _trim_to_tangency(a_lo, False, p_prev_uv, t_prev_uv)
+                                        a_hi = _trim_to_tangency(a_hi, True, p_next_uv, t_next_uv)
+                                    else:
+                                        a_hi = _trim_to_tangency(a_hi, True, p_prev_uv, t_prev_uv)
+                                        a_lo = _trim_to_tangency(a_lo, False, p_next_uv, t_next_uv)
+                                    span = a_hi - a_lo
+                                    if not (3.0 <= span <= 355.0):
+                                        continue
+                                    q_lo = np.array([cu + R_tor * math.cos(math.radians(a_lo)),
+                                                     cv + R_tor * math.sin(math.radians(a_lo))])
+                                    q_hi = np.array([cu + R_tor * math.cos(math.radians(a_hi)),
+                                                     cv + R_tor * math.sin(math.radians(a_hi))])
+                                    t_lo = np.array([-math.sin(math.radians(a_lo)), math.cos(math.radians(a_lo))])
+                                    t_hi = np.array([-math.sin(math.radians(a_hi)), math.cos(math.radians(a_hi))])
+                                    if d_direct <= d_swap:
+                                        pairs = [(q_lo, t_lo, p_prev_uv, t_prev_uv), (q_hi, t_hi, p_next_uv, t_next_uv)]
+                                    else:
+                                        pairs = [(q_hi, t_hi, p_prev_uv, t_prev_uv), (q_lo, t_lo, p_next_uv, t_next_uv)]
+
+                                    ends_ok = True
+                                    for q_uv, t_tor, pj_uv, t_nb in pairs:
+                                        ang_mis = math.degrees(math.acos(min(1.0, abs(float(np.dot(t_tor, t_nb))))))
+                                        diff_uv = q_uv - pj_uv
+                                        perp_d = abs(float(diff_uv[0] * t_nb[1] - diff_uv[1] * t_nb[0]))
+                                        along_d = abs(float(np.dot(diff_uv, t_nb)))
+                                        if (ang_mis > cfg["tangent_deg"]
+                                                or perp_d > max(cfg["end_rad_abs"], cfg["end_rad_rel"] * r_br)
+                                                or along_d > max(cfg["end_along_abs"], cfg["end_along_rel"] * r_br)):
+                                            ends_ok = False
+                                            break
+
+                                    if ends_ok:
+                                        # Max downward wall tilt along core edges
+                                        alpha_max = 0.0
+                                        for d in core_edges:
+                                            if d["dot_na"] < 0.0:
+                                                alpha_max = max(alpha_max, math.degrees(math.asin(min(0.85, -d["dot_na"]))))
+                                        alpha_cut = min(60.0, alpha_max + 2.0)
+                                        try:
+                                            tool = _build_torus_bridge_cutter(
+                                                cu, cv, z_cap, R_tor, r_br, a_lo, span,
+                                                is_concave, alpha_cut, e_u, e_v, n_cap,
+                                            )
+                                            if tool is not None:
+                                                iv = float(cur.intersect(tool).Volume())
+                                                if iv > 1e-4:
+                                                    cand = cur.cut(tool)
+                                                    if (_accept_candidate(cand, check_manifold, solid_tessellates)
+                                                            and (base_euler is None or _solid_euler(cand) == base_euler)):
+                                                        db = _local_rim_deviation(cur, core_pts, T, band_r)
+                                                        da = _local_rim_deviation(cand, core_pts, T, band_r)
+                                                        dev_ok = (db is None or da is None or (
+                                                            (da[0] < db[0] - 1e-3 or da[1] < db[1] - 1e-3)
+                                                            and da[2] <= db[2] + 0.15
+                                                        ))
+                                                        if dev_ok and _rim_source_fit_ok(cur, cand, core_pts, T, band_r):
+                                                            cur = cand
+                                                            n_bridged += 1
+                                                            applied_here = True
+                                                            found_new = True
+                                                            break
+                                        except Exception:
+                                            pass
+
+                    # Strategy B: Pure-analytic tilted-cylinder bridge for straight LINE+PLANE gaps
+                    if (not applied_here and len(core_edges) == 1
+                            and core_edges[0]["len"] >= max(1.5, 1.5 * r_br)
+                            and core_edges[0]["adj_f"] is not None
+                            and BRepAdaptor_Curve(core_edges[0]["e"].wrapped).GetType() == GeomAbs_Line
+                            and BRepAdaptor_Surface(core_edges[0]["adj_f"]).GetType() == GeomAbs_Plane):
+                        ed = core_edges[0]
+                        d_vec = ed["p1"] - ed["p0"]
+                        L = float(np.linalg.norm(d_vec))
+                        ax_e = d_vec / max(L, 1e-12)
+                        t_line_uv = np.array([float(np.dot(ax_e, e_u)), float(np.dot(ax_e, e_v))], dtype=float)
+                        if np.linalg.norm(t_line_uv) > 0.5:
+                            t_line_uv /= float(np.linalg.norm(t_line_uv))
+                            ang_p = math.degrees(math.acos(min(1.0, abs(float(np.dot(t_line_uv, t_prev_uv))))))
+                            ang_n = math.degrees(math.acos(min(1.0, abs(float(np.dot(t_line_uv, t_next_uv))))))
+                            if ang_p <= cfg["tangent_deg"] and ang_n <= cfg["tangent_deg"]:
+                                ec_e = ed["e"].Center()
+                                n_adj = _edge_outward_normal_on_face(ed["e"].wrapped, ed["adj_f"], (ec_e.x, ec_e.y, ec_e.z))
+                                if n_adj is not None:
+                                    try:
+                                        tool = _build_tilted_line_cutter(ed["p0"], ax_e, L, n_cap, n_adj, r_br)
+                                        if tool is not None:
+                                            iv = float(cur.intersect(tool).Volume())
+                                            if iv > 1e-4:
+                                                cand = cur.cut(tool)
+                                                if (_accept_candidate(cand, check_manifold, solid_tessellates)
+                                                        and (base_euler is None or _solid_euler(cand) == base_euler)):
+                                                    db = _local_rim_deviation(cur, core_pts, T, band_r)
+                                                    da = _local_rim_deviation(cand, core_pts, T, band_r)
+                                                    dev_ok = (db is None or da is None or (
+                                                        (da[0] < db[0] - 1e-3 or da[1] < db[1] - 1e-3)
+                                                        and da[2] <= db[2] + 0.15
+                                                    ))
+                                                    if dev_ok and _rim_source_fit_ok(cur, cand, core_pts, T, band_r):
+                                                        cur = cand
+                                                        n_bridged += 1
+                                                        applied_here = True
+                                                        found_new = True
+                                                        break
+                                    except Exception:
+                                        pass
+                if found_new:
+                    break
+            if not found_new:
+                break
+
+    return cur, n_bridged
+
+
 def recover_tilted_and_floor_features(base, faces, comp_fids, bbox, contour_axis,
                                       component_triangles_fn, check_manifold,
-                                      solid_tessellates):
-    """Run all three data-driven pure-analytic passes on an outer-contour solid."""
+                                      solid_tessellates, skip_fillets=False):
+    """Run all data-driven pure-analytic passes on an outer-contour solid."""
     if contour_axis is None or bbox is None or comp_fids is None or len(comp_fids) == 0:
         return base, {}
     data = component_triangles_fn(faces, comp_fids)
@@ -693,5 +1921,12 @@ def recover_tilted_and_floor_features(base, faces, comp_fids, bbox, contour_axis
     )
     if n_pf:
         stats["pocket_floor_fillets"] = n_pf
+
+    if not skip_fillets:
+        base, n_cr = recover_cap_rim_fillets(
+            base, T, N, bbox, contour_axis, check_manifold, solid_tessellates
+        )
+        if n_cr:
+            stats["cap_rim_fillets"] = n_cr
 
     return base, stats

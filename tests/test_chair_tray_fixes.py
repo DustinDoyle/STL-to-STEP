@@ -114,7 +114,8 @@ def test_mid_section_recovers_stadium_with_inset_caps(tmp_path, channel):
     assert report["base"] == "outer contour"
     assert report["contour_baked_fillets"] == 2
     assert "skipped_profile_arcs" not in report
-    assert result.Volume() == pytest.approx(base.Volume(), rel=1e-6)
+    assert report.get("cap_rim_fillets", 0) >= 1
+    assert result.Volume() == pytest.approx(solid.Volume(), rel=1e-3)
 
 
 @pytest.mark.parametrize("span", [0.5, 175.0, 180.0, 220.0])

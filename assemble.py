@@ -7389,6 +7389,27 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
     if _simplify_rebuild and remaining_fillets:
         report["skipped_edge_fillets"] = len(remaining_fillets)
         remaining_fillets = []
+    deferred_cap_fillets = []
+    if (contour_axis is not None and bbox is not None
+            and comp_fids is not None and len(comp_fids)
+            and not _simplify_rebuild and not bosses
+            and not report.get("transverse_bays")
+            and os.environ.get("CADREV_CAP_RIM_FILLETS", "1") != "0"):
+        _lo_c = float(bbox[contour_axis])
+        _hi_c = float(bbox[3 + contour_axis])
+        _keep_now = []
+        for pt in remaining_fillets:
+            _ax_p = unit(pt["axis"])
+            _r_p = float(pt["radius"])
+            _z_p = float(pt["point"][contour_axis])
+            _on_cap = (abs(float(_ax_p[contour_axis])) < 0.01
+                       and (abs((_z_p + _r_p) - _hi_c) < 0.3
+                            or abs((_z_p - _r_p) - _lo_c) < 0.3))
+            if _on_cap:
+                deferred_cap_fillets.append(pt)
+            else:
+                _keep_now.append(pt)
+        remaining_fillets = _keep_now
     for pt in remaining_fillets:
         span = float(pt["angle_span_deg"])
         if not (1.0 < span < 175.0):
@@ -7462,12 +7483,31 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
             import tilted_features
             base, tf_stats = tilted_features.recover_tilted_and_floor_features(
                 base, faces, comp_fids, bbox, contour_axis,
-                _component_triangles, check_manifold, _solid_tessellates)
+                _component_triangles, check_manifold, _solid_tessellates,
+                skip_fillets=_simplify_rebuild)
             if tf_stats:
                 report.update(tf_stats)
                 n_cut += sum(tf_stats.values())
         except Exception as exc:
             print(f"  tilted/floor features skipped: {exc}")
+    for pt in deferred_cap_fillets:
+        span = float(pt["angle_span_deg"])
+        if not (1.0 < span < 175.0):
+            print(f"  fillet cut skipped: unsupported span {span:.4f} deg")
+            continue
+        try:
+            _tool = build_fillet_tool(pt)
+            _tv = _tool.Volume()
+            if _tv > 1e-6 and base.intersect(_tool).Volume() <= 0.25 * _tv:
+                continue
+            cand = _clean_fillet_cut_result(base.copy().cut(_tool, tol=FUZZ_TOL))
+            if (len(cand.Solids()) == 1 and cand.isValid()
+                    and check_manifold(cand) == 0
+                    and _solid_tessellates(cand)):
+                base = cand
+                n_cut += 1
+        except Exception:
+            continue
     report["cuts"] = n_cut
     report["corner_triples"] = len(triples)
     report["volume"] = base.Volume()
