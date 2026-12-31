@@ -11,7 +11,7 @@ is blocked on Dustin unless marked otherwise._
   session entries through the 2026-12-31 night entry)
 - `work/CURRENT_HANDOFF.md` (diagnose branch `b920dd3`, main-repo checkout;
   §3 open items at lines 944–973)
-- `/tmp/opencode/cadrev-sw/work/CURRENT_HANDOFF.md` + `STATE.md` (fix branch
+- `/home/dustin/cadrev-fix-spring-winder-exit0/work/CURRENT_HANDOFF.md` + `STATE.md` (fix branch
   `fix/spring-winder-exit0` @ `fa9475b`; night-II block)
 - `/home/dustin/cadrev-planar-decimation/work/CURRENT_HANDOFF.md` (feature
   branch `feature/planar-decimation` @ `42e2ed7`, pushed; §3 at lines
@@ -32,9 +32,16 @@ night push per Dustin's go-ahead):**
 | Branch | Tip | Location | Pushed? |
 |---|---|---|---|
 | `main` | `bdeba26` | — | yes (== origin/main) |
-| `diagnose/spring-winder-quality` | `d59d25f` (b920dd3 + docs) | `/home/dustin/cadrev` (checkout) | **YES 2026-12-31** |
+| `diagnose/spring-winder-quality` | `f637d4d` | `/home/dustin/cadrev` (checkout) | **YES 2026-12-31** |
 | `feature/planar-decimation` | `42e2ed7` | `/home/dustin/cadrev-planar-decimation` | yes (per `9ce4744`) |
-| `fix/spring-winder-exit0` | `fa9475b` | `/tmp/opencode/cadrev-sw` (worktree) | **YES 2026-12-31** |
+| `fix/spring-winder-exit0` | `3a7e9bb` (fa9475b + docs) | `/home/dustin/cadrev-fix-spring-winder-exit0` (worktree) | **YES 2026-12-31** |
+
+> 2026-12-31 reboot rescue: the fix-branch worktree moved out of
+> `/tmp/opencode` to `/home/dustin/cadrev-fix-spring-winder-exit0`; ~1.5 GB
+> of scratch rescued to `/home/dustin/cadrev-artifacts/tmp-rescue-20261231/`
+> (README maps it); four regeneratable scratch worktrees + `fresh_clone`
+> removed after verification. Permanent scratch pad going forward =
+> `/home/dustin/cadrev-scratch/` (see AGENTS.md).
 
 **Reply format:** anything works — inline answers ("Q1: A. Q2: push both.
 Q20: not yet.") or a new dated STATE entry. Items are independent.

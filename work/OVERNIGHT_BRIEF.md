@@ -12,7 +12,10 @@ chart log; brainstorm code improvements but DO NOT EDIT ANY EXISTING FILE.
 - CONTEXT PROTECTION: never read or print raw .stl/.obj/.ply/.step/.brep
   files. Inspect meshes only through short scripts (trimesh / cadquery /
   open3d) that report topology, bboxes, volumes, face counts.
-- Scratch scripts go in /tmp/opencode/ (create new files there freely).
+- Scratch scripts go in /tmp/opencode/ DURING the session ONLY — it is
+  EPHEMERAL (wiped on reboot). Promote anything worth keeping before the
+  session ends: permanent scratch → /home/dustin/cadrev-scratch/; docs/tools
+  → work/ (committed); evidence to preserve → /home/dustin/cadrev-artifacts/.
 - Parallelism = N worker PROCESSES x 1 BLAS thread each. NEVER threads.
   Set per worker: OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
   MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1. Machine has 32 cores; use 8-16
@@ -29,9 +32,11 @@ chart log; brainstorm code improvements but DO NOT EDIT ANY EXISTING FILE.
   rule per Dustin's instruction).
 - Do not delete anything from out/ or inbox/. out/ is gitignored; so is
   inbox/. trimesh is installed; shapely and rtree are NOT — do not pip
-  install; work around (existing parity/section-probe scripts in
-  /tmp/opencode show the pattern: fc_parity.py, fc_map.py, fc_tower.py,
-  fc_validate.py).
+  install; work around using the committed STEP-comparison tool
+  work/compare_step_values.py (the old fc_*.py scratch probes were lost
+  in the 2026-12-28 /tmp wipe; scratch scripts now go in
+  /home/dustin/cadrev-scratch/ per AGENTS.md — /tmp/opencode is
+  ephemeral).
 
 ## 1. Setup (do first, in this order)
 
@@ -76,9 +81,10 @@ run the FULL current toolchain and persist every output:
   f. assemble (option B):
      `.venv/bin/python assemble.py out/$TS/<name>.hinge.json -o out/$TS/<name>.assembled.step`
   g. feature_tree.py and hybrid.py are LIBRARY modules (no __main__ CLI).
-     Do not modify them. Optionally import them from a /tmp/opencode scratch
-     script for a diagnostic pass on 1-2 representative files; log what you
-     tried and what happened.
+     Do not modify them. Optionally import them from a scratch script
+     (/home/dustin/cadrev-scratch/ — NOT /tmp/opencode, which is
+     ephemeral) for a diagnostic pass on 1-2 representative files; log
+     what you tried and what happened.
 
 For the MP5 *.step sources the same chain applies — hinge.py, planes.py and
 reconstruct.py accept STEP sources (reconstruct's validation re-opens the
@@ -96,8 +102,8 @@ these; log ratios.
 Validate every JSON you produce (AGENTS.md): parse it, check expected
 top-level keys, non-zero counts where expected — treat unvalidated artifacts
 as unverified. Validate every STEP via re-import (cadquery importers:
-solids, summed volume, bbox, manifold check — pattern in
-/tmp/opencode/fc_validate.py).
+solids, summed volume, bbox, manifold check — pattern in the committed
+work/compare_step_values.py).
 
 ## 3. Queue B — fixtures/stl/*.stl (49 files; the 1 .step there is OUT
 ## OF SCOPE per Dustin's "every stl" — list it in the log, do not run it)

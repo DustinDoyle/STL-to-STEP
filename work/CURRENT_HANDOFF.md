@@ -35,6 +35,29 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > any GUI on-screen smoke test (G6). The venv (`.venv/`) and the repo
 > itself persist on disk. Re-run the §0 ritual to confirm.
 
+> **Reboot context (2026-12-31, pre-reboot rescue — Dustin: "move anything
+> of value out of /tmp... update any handoff documents"):** `/tmp/opencode`
+> was rescued and is now EMPTY: (1) the `fix/spring-winder-exit0` worktree
+> moved via `git worktree move` to
+> `/home/dustin/cadrev-fix-spring-winder-exit0` (`3a7e9bb`, pushed; includes
+> its `out/` + `output_step/` tier outputs); (2) ~1.5 GB of probe scripts /
+> logs / STEP outputs → `/home/dustin/cadrev-artifacts/tmp-rescue-20261231/`
+> (README inside maps the cited evidence: `diag_face5.py`,
+> `sw_top/bottom.log`, `fullsuite_final.log`, `top_cleaned.stl`, exit-0
+> `e2e_*.step`); (3) four regeneratable scratch worktrees (`probe-rim` —
+> its uncommitted edits are byte-identical to the committed
+> `work/regression_bf4f4da_20261230/probe_edits.patch`; `tri-pre/mid/
+> b0d116e` — clean, commits on origin/main) and the derived `fresh_clone/`
+> were REMOVED after verification (recreation commands: rescue README +
+> dossier lines 455-456). **NEW STANDING CONVENTION (AGENTS.md):**
+> `/tmp/opencode` = ephemeral session temp ONLY; permanent scratch pad =
+> `/home/dustin/cadrev-scratch/`; preserved evidence =
+> `/home/dustin/cadrev-artifacts/`; worktrees =
+> `/home/dustin/cadrev-<branch>` siblings; committed docs/tools = `work/`.
+> Post-reboot: re-run the §0 ritual; the three worktrees are
+> `/home/dustin/cadrev` (diagnose), `/home/dustin/cadrev-planar-decimation`,
+> and `/home/dustin/cadrev-fix-spring-winder-exit0` (fix branch).
+
 ## 1. Hard rules (invariants — do not reinterpret, do not optimize around)
 
 1. **Never edit:** `hinge.py`, `cone_fit.py`, `primitives.py`,
@@ -1033,8 +1056,11 @@ commit, push.
   diffs ~1e-4 rel are normal (Dustin's b044f5f passes raw STL
   triangles through for exact volume).
 - **G6. `DISPLAY=:0` available** for real GUI testing; no xvfb.
-- **G7. Fresh clone for self-containment checks:**
-  `/tmp/opencode/fresh_clone` (clone origin/main; run pytest there).
+- **G7. Fresh clone for self-containment checks:** recreate on demand
+  (`git clone` origin/main into /tmp/opencode — EPHEMERAL — or
+  /home/dustin/cadrev-scratch/; run pytest there). The old
+  `/tmp/opencode/fresh_clone` was removed in the 2026-12-31 reboot rescue
+  (HEAD `675edf6` was an ancestor of origin/main — zero unique content).
 - **G8. STEP bytes are NOT a reliable pin — geometry is.** OCCT STEP
   serialisation emits epsilon-level noise (e.g. `CARTESIAN_POINT`
   `-1.23e-16` vs `0.`) that varies run-to-run AND under parallel load

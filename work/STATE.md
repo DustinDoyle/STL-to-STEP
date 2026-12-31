@@ -5,6 +5,38 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-31 (reboot prep — Dustin: "I need to reboot the server... move
+anything of value out of /tmp/opencode... update any handoff documents"):_
+- **Rescued:** (a) worktree `fix/spring-winder-exit0` (`3a7e9bb`, pushed)
+  moved via `git worktree move` →
+  `/home/dustin/cadrev-fix-spring-winder-exit0` (includes its `out/` +
+  `output_step/` tier outputs); (b) ~1.5 GB of probe scripts / logs / STEP
+  outputs / ledger snapshots from `/tmp/opencode` →
+  `/home/dustin/cadrev-artifacts/tmp-rescue-20261231/` (README maps the
+  cited evidence; `/tmp/opencode` is now EMPTY).
+- **Removed after verification (zero unique content):** scratch worktrees
+  `probe-rim` (uncommitted diff == committed `probe_edits.patch`,
+  byte-identical; HEAD `7bba6b7` on origin), `tri-pre`/`tri-mid`/
+  `tri-b0d116e` (clean; commits on origin/main), derived clone
+  `fresh_clone` (HEAD `675edf6` ancestor of origin/main — same rationale as
+  the 2026-12-28 handoff note). Recreation commands: rescue README +
+  dossier lines 455-456.
+- **NEW STANDING CONVENTION (AGENTS.md + CURRENT_HANDOFF updated):**
+  `/tmp/opencode` = ephemeral session temp ONLY (wiped on reboot);
+  permanent scratch pad = `/home/dustin/cadrev-scratch/` (probe scripts,
+  experimental outputs, logs — outside git on purpose: no bloat/LFS risk,
+  no repo-search pollution); preserved evidence =
+  `/home/dustin/cadrev-artifacts/`; worktrees =
+  `/home/dustin/cadrev-<branch>` siblings; committed docs/tools = `work/`.
+  Promote anything valuable out of /tmp BEFORE session end/reboot.
+- Path-reference updates committed on both dev branches (GROK_BRIEF,
+  OPEN_QUESTIONS, ROOT_CAUSE, both handoffs, this file); no code changed.
+  Note: the old scratch probes cited by OVERNIGHT_BRIEF (fc_parity.py,
+  fc_map.py, fc_tower.py, fc_validate.py, smoke_new.py, bisect_probe.sh)
+  were NOT in /tmp/opencode at rescue time — lost in the 2026-12-28
+  reboot wipe; the brief now points at the committed
+  work/compare_step_values.py instead.
+
 _2026-12-31 night III (documentation session — two consolidation docs on
 `diagnose/spring-winder-quality`; PUSHED 2026-12-31 per Dustin's go-ahead
 @ `d59d25f`; `fix/spring-winder-exit0` @ `fa9475b` pushed as well):_
