@@ -5,6 +5,19 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (Clip concave torus bridge cutters below equator against vertical neighbor walls — `gr29-sliver`):_
+- **Root cause:** In `_build_torus_bridge_cutter` (`is_concave=True`), the revolved profile continues below the equator `z = z_cap - r` to `alpha_cut = alpha_max + 2 deg` (30.9–37.8° on Chair Tray) uniformly across the full angular span. Below `z_cap - r`, a concave torus curves back outward (`rho = R - r cos(alpha) > R - r`). Where a tilted cylinder meets a vertical planar neighbor wall along a diagonal seam, the vertical cutter sweep at `z = 48.39..48.76` overlaps the vertical planar wall (`alpha = 0°`) and its lower lip protrudes 0.11–0.18 mm behind the wall plane, carving a disconnected 3-face triangular pocket (1 TORUS + 2 PLANE faces) at each of the 4 clamp-channel fillet ends (12 spurious faces total, max deviation 0.101–0.184 mm from source STL).
+- **Fix (`tilted_features._collect_neighbor_vertical_wall_planes` + `_clip_concave_torus_cutter_below_cz`):** For concave torus bridge cutters with `alpha_cut > 0.5°`, collect vertical planar walls adjacent to the filleted neighbor faces (oriented so the torus axis lies on the air side) and clip the cutter below `dot(p, n_cap) <= z_cap - r` against each wall's solid-side half-space (pure planar Boolean cut, zero B-splines).
+- **Chair Tray before/after (`b0d116e` -> `gr29-sliver`):**
+  - Sliver pocket faces: `12 -> 0` (all 4 disconnected triangular pockets eliminated).
+  - Faces: `180` (`PLN:100 CYL:51 TOR:24 CON:5`) -> `168` (`PLN:92 CYL:51 TOR:20 CON:5`), valid manifold single solid, Euler `-6`, zero B-splines.
+  - Volume: `759113.89 (+0.040%) -> 759117.47 mm³ (+0.041%)`.
+  - Top-rim recovery unchanged: `99.9%` all 4 loops (`2125.21 / 2128.21 mm`), `99.7%` outer perimeter (`1036.89 / 1039.89 mm`); outer-rim `out->in` improves (median `0.0097 -> 0.0095 mm`, p95 `0.0487 -> 0.0397 mm`, max unchanged `0.4212 mm`); clamp-channel `in->out` unchanged.
+- **Regression checks:**
+  - `Part_Holder`: identical (`exit 0, 1873 faces, vol 295415.66 mm³ (-0.274%), Euler -22, in->out max 0.5259 mm, out->in max 0.9556 mm`).
+  - Golden suite: 58/58 other on-disk fixtures identical (3 gitignored `inbox/` entries absent); `work/golden_outputs.json` updated only for `Chair Tray.stl`.
+  - Tests: `test_cap_rim_fillets.py` (10/10, including new `test_concave_torus_bridge_clips_below_equator_against_vertical_walls`), `test_chair_tray_fixes.py` (11/11), `test_skip_fillets.py` (23/23) all pass on final code.
+
 _2026-12-30 (Analytic rim-fillet bridging — `_bridge_cap_rim_gaps` on `gr28-rim-bridge`):_
 - **Behavior (`tilted_features._bridge_cap_rim_gaps`, called at the end of `recover_cap_rim_fillets`):**
   - Runs strictly AFTER all `BRepFilletAPI_MakeFillet` calls and `deferred_line_cuts` (preserving the ordering rule that prevents OCCT crashes on Boolean-cut solids).

@@ -364,3 +364,54 @@ def test_rim_bridge_refuses_tangent_mismatch():
     )
     assert n_br == 0
     assert out.Volume() == pytest.approx(pre_fil.Volume(), rel=1e-9)
+
+
+def test_concave_torus_bridge_clips_below_equator_against_vertical_walls():
+    """Clipping a concave torus cutter below z_cap - r prevents disconnected sliver pockets on vertical walls."""
+    # Channel of half-width 11 mm (y in [-11, 11]) with a tilted cylindrical end (R=12.05, tilt=35.8 deg)
+    # whose straight walls already carry R=1 top fillets, matching a tilted-channel rim pre-bridge state.
+    block = cq.Workplane("XY").box(50.0, 44.0, 20.0, centered=(False, True, False)).val()
+    slot = (cq.Workplane("XY").workplane(offset=-1.0)
+            .moveTo(20.0, -11.0).lineTo(52.0, -11.0).lineTo(52.0, 11.0).lineTo(20.0, 11.0)
+            .close().extrude(22.0)).val()
+    tilt = math.radians(35.8)
+    c_pl = cq.Plane(origin=(24.7, 0.0, 20.0), normal=(math.sin(tilt), 0.0, math.cos(tilt)))
+    band = cq.Workplane("XY").box(100.0, 22.0, 40.0, centered=(True, True, False)).val()
+    cyl = cq.Workplane(c_pl).circle(12.05).extrude(30.0, both=True).val().intersect(band)
+    part = block.cut(slot)
+    slot_edges = [
+        e for e in part.Edges()
+        if abs(e.Center().z - 20.0) < 1e-3 and abs(abs(e.Center().y) - 11.0) < 1e-3
+    ]
+    assert len(slot_edges) == 2
+    part = part.fillet(1.0, slot_edges).cut(cyl)
+
+    e_u = np.array([1.0, 0.0, 0.0])
+    e_v = np.array([0.0, 1.0, 0.0])
+    n_cap = np.array([0.0, 0.0, 1.0])
+    raw_tool = tilted_features._build_torus_bridge_cutter(
+        20.0, 0.0, 20.0, 11.966, 1.0, 89.0, 182.0, True, 37.8, e_u, e_v, n_cap,
+    )
+    assert raw_tool is not None
+    unclipped = part.cut(raw_tool)
+    raw_slivers = [
+        f for f in unclipped.Faces()
+        if f.geomType() == "TORUS" and f.BoundingBox().zmax < 18.95
+    ]
+    assert len(raw_slivers) == 2
+
+    wall_planes = [
+        (np.array([35.0, 11.0, 19.0]), np.array([0.0, -1.0, 0.0])),
+        (np.array([35.0, -11.0, 19.0]), np.array([0.0, 1.0, 0.0])),
+    ]
+    clipped_tool = tilted_features._clip_concave_torus_cutter_below_cz(
+        raw_tool, 20.0, 1.0, n_cap, wall_planes,
+    )
+    cleaned = part.cut(clipped_tool)
+    assert cleaned.isValid()
+    assert not tilted_features._has_bspline(cleaned)
+    clean_slivers = [
+        f for f in cleaned.Faces()
+        if f.geomType() == "TORUS" and f.BoundingBox().zmax < 18.95
+    ]
+    assert len(clean_slivers) == 0

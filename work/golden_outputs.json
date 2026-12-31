@@ -132,24 +132,24 @@
       "sha256": "f28e4c00c26bb3d04219d38cbab7070999bc874b2829997e1d2f588aa4464d68"
     },
     "fixtures/stl/Chair Tray.stl": {
-      "bytes": 860807,
+      "bytes": 806275,
       "exit": 0,
       "fingerprint": {
-        "area": 200164.403511,
-        "faces": 180,
+        "area": 200163.685826,
+        "faces": 168,
         "manifold": true,
         "solids": 1,
         "types": {
           "CONE": 5,
           "CYLINDER": 51,
-          "PLANE": 100,
-          "TORUS": 24
+          "PLANE": 92,
+          "TORUS": 20
         },
-        "volume": 759113.889991
+        "volume": 759117.47461
       },
-      "geometry_hash": "b437c9cce107169b1d97c97b6acc4147e2bfb32b6adda94b43a746d82e6da59d",
-      "secs": 108.6,
-      "sha256": "b4b54a472ef9fbd21f98b9b99799c938cc39ba953d7c141ce632fb299be4dc0f"
+      "geometry_hash": "557a12cc878d9d53213122df9804283fcf5dcb67f8cab30f78af5a5647a0d19b",
+      "secs": 105,
+      "sha256": "6efdae62d8c9732f9866ce4e28928f3f7843be0dbf29c071be4c119aca1f93cf"
     },
     "fixtures/stl/Filament_Feeder_Meshbody.stl": {
       "bytes": 3383221,
@@ -273,7 +273,7 @@
         "types": {
           "PLANE": 10
         },
-        "volume": 47000.0
+        "volume": 47000
       },
       "geometry_hash": "5d7137679cb287620cdfceaac25ffbb816d46eeb365ff01718c93b2d76db84cb",
       "secs": 3.4,
@@ -290,7 +290,7 @@
         "types": {
           "PLANE": 10
         },
-        "volume": 47000.0
+        "volume": 47000
       },
       "geometry_hash": "5d7137679cb287620cdfceaac25ffbb816d46eeb365ff01718c93b2d76db84cb",
       "secs": 3.2,
@@ -307,7 +307,7 @@
         "types": {
           "PLANE": 10
         },
-        "volume": 47000.0
+        "volume": 47000
       },
       "geometry_hash": "5d7137679cb287620cdfceaac25ffbb816d46eeb365ff01718c93b2d76db84cb",
       "secs": 2.9,
@@ -371,14 +371,14 @@
       "bytes": 15416,
       "exit": 0,
       "fingerprint": {
-        "area": 2400.0,
+        "area": 2400,
         "faces": 6,
         "manifold": true,
         "solids": 1,
         "types": {
           "PLANE": 6
         },
-        "volume": 8000.0
+        "volume": 8000
       },
       "geometry_hash": "b7ebe5f039492c88c1cc704cf37e09a04c02ae1e7d50c28e8d6c627f858aca7b",
       "secs": 2.9,
@@ -388,14 +388,14 @@
       "bytes": 15416,
       "exit": 0,
       "fingerprint": {
-        "area": 2400.0,
+        "area": 2400,
         "faces": 6,
         "manifold": true,
         "solids": 1,
         "types": {
           "PLANE": 6
         },
-        "volume": 8000.0
+        "volume": 8000
       },
       "geometry_hash": "b7ebe5f039492c88c1cc704cf37e09a04c02ae1e7d50c28e8d6c627f858aca7b",
       "secs": 2.9,
@@ -405,14 +405,14 @@
       "bytes": 15416,
       "exit": 0,
       "fingerprint": {
-        "area": 2400.0,
+        "area": 2400,
         "faces": 6,
         "manifold": true,
         "solids": 1,
         "types": {
           "PLANE": 6
         },
-        "volume": 8000.0
+        "volume": 8000
       },
       "geometry_hash": "b7ebe5f039492c88c1cc704cf37e09a04c02ae1e7d50c28e8d6c627f858aca7b",
       "secs": 2.2,
@@ -868,7 +868,7 @@
         "volume": 8042.477524
       },
       "geometry_hash": "db10ffd1c20598c425e3662f06c92f89856d55b81e9a05e9ae063f3e64399432",
-      "secs": 3.0,
+      "secs": 3,
       "sha256": "56ce32960eaab407ed5e8865c737e26d0ad8a68206ee96bd6b3e22ced6233e31"
     },
     "fixtures/stl/rotated_cyl__fine.stl": {
@@ -911,14 +911,14 @@
       "bytes": 23514,
       "exit": 0,
       "fingerprint": {
-        "area": 5600.0,
+        "area": 5600,
         "faces": 8,
         "manifold": true,
         "solids": 1,
         "types": {
           "PLANE": 8
         },
-        "volume": 24000.0
+        "volume": 24000
       },
       "geometry_hash": "5fef31b4f0cbac7599b86b248ca78c137531d8faa3100b50e8fea2286e22d9cd",
       "secs": 2.2,
@@ -928,14 +928,14 @@
       "bytes": 23514,
       "exit": 0,
       "fingerprint": {
-        "area": 5600.0,
+        "area": 5600,
         "faces": 8,
         "manifold": true,
         "solids": 1,
         "types": {
           "PLANE": 8
         },
-        "volume": 24000.0
+        "volume": 24000
       },
       "geometry_hash": "5fef31b4f0cbac7599b86b248ca78c137531d8faa3100b50e8fea2286e22d9cd",
       "secs": 2.3,
@@ -945,14 +945,14 @@
       "bytes": 23514,
       "exit": 0,
       "fingerprint": {
-        "area": 5600.0,
+        "area": 5600,
         "faces": 8,
         "manifold": true,
         "solids": 1,
         "types": {
           "PLANE": 8
         },
-        "volume": 24000.0
+        "volume": 24000
       },
       "geometry_hash": "5fef31b4f0cbac7599b86b248ca78c137531d8faa3100b50e8fea2286e22d9cd",
       "secs": 2.4,
@@ -962,14 +962,14 @@
       "bytes": 30585,
       "exit": 0,
       "fingerprint": {
-        "area": 7200.0,
+        "area": 7200,
         "faces": 10,
         "manifold": true,
         "solids": 1,
         "types": {
           "PLANE": 10
         },
-        "volume": 32000.0
+        "volume": 32000
       },
       "geometry_hash": "e37055c6db49cc13e40b4db4cff8d23bf6e623505a752af32b49dd0ebf13a143",
       "secs": 2.6,
@@ -979,14 +979,14 @@
       "bytes": 30585,
       "exit": 0,
       "fingerprint": {
-        "area": 7200.0,
+        "area": 7200,
         "faces": 10,
         "manifold": true,
         "solids": 1,
         "types": {
           "PLANE": 10
         },
-        "volume": 32000.0
+        "volume": 32000
       },
       "geometry_hash": "e37055c6db49cc13e40b4db4cff8d23bf6e623505a752af32b49dd0ebf13a143",
       "secs": 2.7,
@@ -996,14 +996,14 @@
       "bytes": 30585,
       "exit": 0,
       "fingerprint": {
-        "area": 7200.0,
+        "area": 7200,
         "faces": 10,
         "manifold": true,
         "solids": 1,
         "types": {
           "PLANE": 10
         },
-        "volume": 32000.0
+        "volume": 32000
       },
       "geometry_hash": "e37055c6db49cc13e40b4db4cff8d23bf6e623505a752af32b49dd0ebf13a143",
       "secs": 2.6,
@@ -1024,7 +1024,7 @@
         "volume": 31414.158996
       },
       "geometry_hash": "9056bf8a48d7e3459c8b1a2e2d13c1f1ec900cb235220d2f3952dbcc8addaf29",
-      "secs": 8.0,
+      "secs": 8,
       "sha256": "f992add5c5d56bc8cebf0720b08d9e921cf5360c70f413f266fb1ef64856eb26"
     },
     "fixtures/stl/twobody_cyl__fine.stl": {
@@ -1100,7 +1100,7 @@
         "volume": 364405.312013
       },
       "geometry_hash": "4510021eb182d60f5b0b26dc3fc02b73d667763369dad9d0332c44b27190b46f",
-      "secs": 16.0,
+      "secs": 16,
       "sha256": "bce4c7ba0f96aae871b9def5f44dd8f143ea8cbc46743cce04750758abd51c10"
     },
     "inbox/Shoulder_Pad.stl": {

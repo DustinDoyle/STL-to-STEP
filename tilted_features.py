@@ -1432,6 +1432,109 @@ def _build_torus_bridge_cutter(cu, cv, z_cap, R, r_val, a_start_deg, span_deg,
     return tool if tool.isValid() else None
 
 
+def _collect_neighbor_vertical_wall_planes(nb_list, cap_face, ef_map, n_cap,
+                                           cu, cv, e_u, e_v, r_val):
+    """Find vertical planar walls adjacent to filleted neighbor faces on the solid side."""
+    planes = []
+    tor_axis_pt = cu * e_u + cv * e_v
+    for nbd in nb_list:
+        fil_f = nbd.get("adj_f")
+        if fil_f is None:
+            continue
+        if BRepAdaptor_Curve(nbd["e"].wrapped).GetType() != GeomAbs_Line:
+            continue
+        d_nb = nbd["p1"] - nbd["p0"]
+        ln_nb = float(np.linalg.norm(d_nb))
+        if ln_nb < 1e-6:
+            continue
+        d_nb = d_nb / ln_nb
+        for we in cq.Face(fil_f).Edges():
+            if we.wrapped.IsSame(nbd["e"].wrapped):
+                continue
+            if BRepAdaptor_Curve(we.wrapped).GetType() != GeomAbs_Line:
+                continue
+            wp0 = np.array([we.startPoint().x, we.startPoint().y, we.startPoint().z], dtype=float)
+            wp1 = np.array([we.endPoint().x, we.endPoint().y, we.endPoint().z], dtype=float)
+            d_we = wp1 - wp0
+            ln_we = float(np.linalg.norm(d_we))
+            if ln_we < 1e-6 or abs(float(np.dot(d_we / ln_we, d_nb))) < 0.95:
+                continue
+            if not ef_map.Contains(we.wrapped):
+                continue
+            for fs in ef_map.FindFromKey(we.wrapped):
+                wf = TopoDS.Face_s(fs)
+                if wf.IsSame(fil_f) or wf.IsSame(cap_face.wrapped):
+                    continue
+                if BRepAdaptor_Surface(wf).GetType() != GeomAbs_Plane:
+                    continue
+                wmid = 0.5 * (wp0 + wp1)
+                n_w = _edge_outward_normal_on_face(we.wrapped, wf, wmid)
+                if n_w is None or abs(float(np.dot(n_w, n_cap))) > 0.05:
+                    continue
+                n_w = n_w - float(np.dot(n_w, n_cap)) * n_cap
+                ln_nw = float(np.linalg.norm(n_w))
+                if ln_nw < 0.5:
+                    continue
+                n_w = n_w / ln_nw
+                if float(np.dot(tor_axis_pt - wmid, n_w)) <= 0.2 * r_val:
+                    continue
+                dup = False
+                for pw_old, nw_old in planes:
+                    if float(np.dot(nw_old, n_w)) > 0.999 and abs(float(np.dot(wmid - pw_old, nw_old))) < 1e-2:
+                        dup = True
+                        break
+                if not dup:
+                    planes.append((wmid, n_w))
+    return planes
+
+
+def _clip_concave_torus_cutter_below_cz(tool, z_cap, r_val, n_cap, wall_planes):
+    """Clip a concave torus bridge cutter below z_cap - r_val against vertical neighbor walls.
+
+    Below the torus equator (dot(p, n_cap) < z_cap - r_val), a concave torus arc
+    curves back outward (rho = R - r cos(alpha) > R - r). Where the revolved span
+    overlaps a vertical planar neighbor wall, that lower lip would otherwise
+    protrude behind the wall plane and carve a disconnected triangular pocket.
+    """
+    if not wall_planes:
+        return tool
+    cz = z_cap - r_val
+    bb = tool.BoundingBox()
+    corners = np.array([
+        [x, y, z]
+        for x in (bb.xmin, bb.xmax)
+        for y in (bb.ymin, bb.ymax)
+        for z in (bb.zmin, bb.zmax)
+    ], dtype=float)
+    min_ncap = float(np.min(corners @ n_cap))
+    if min_ncap >= cz - 1e-4:
+        return tool
+    c_tool = corners.mean(axis=0)
+    diag = max(20.0, float(np.linalg.norm(corners[7] - corners[0])) * 2.5)
+    h_below = max(5.0, (cz - min_ncap) + 2.0)
+    eps = min(2e-3, 0.01 * r_val)
+    out = tool
+    for p_w, n_w in wall_planes:
+        p_proj = c_tool - float(np.dot(c_tool - p_w, n_w)) * n_w
+        p_orig = p_proj + (cz - float(np.dot(p_proj, n_cap))) * n_cap
+        pl = cq.Plane(
+            origin=tuple(p_orig.tolist()),
+            xDir=tuple((-n_w).tolist()),
+            normal=tuple(n_cap.tolist()),
+        )
+        clip_box = (cq.Workplane(pl)
+                    .moveTo(-eps, -diag)
+                    .lineTo(diag, -diag)
+                    .lineTo(diag, diag)
+                    .lineTo(-eps, diag)
+                    .close()
+                    .extrude(-h_below)).val()
+        cand = out.cut(clip_box)
+        if cand is not None and cand.isValid() and float(cand.Volume()) > 1e-4:
+            out = cand
+    return out
+
+
 def _build_tilted_line_cutter(p0, ax_e, L, n_cap, n_adj, r_val):
     """Build a pure-analytic rolling-ball cylinder cutter for a straight edge on any planar tilt."""
     d = float(np.dot(n_cap, n_adj))
@@ -1822,6 +1925,15 @@ def _bridge_cap_rim_gaps(cur, T, N, bbox, ax, cap_targets, base_euler,
                                                 cu, cv, z_cap, R_tor, r_br, a_lo, span,
                                                 is_concave, alpha_cut, e_u, e_v, n_cap,
                                             )
+                                            if tool is not None and is_concave and alpha_cut > 0.5:
+                                                nb_walls = _collect_neighbor_vertical_wall_planes(
+                                                    (nb_prev, nb_next), cap_now, ef_map, n_cap,
+                                                    cu, cv, e_u, e_v, r_br,
+                                                )
+                                                if nb_walls:
+                                                    tool = _clip_concave_torus_cutter_below_cz(
+                                                        tool, z_cap, r_br, n_cap, nb_walls,
+                                                    )
                                             if tool is not None:
                                                 iv = float(cur.intersect(tool).Volume())
                                                 if iv > 1e-4:
