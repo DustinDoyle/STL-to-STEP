@@ -415,3 +415,145 @@ def test_concave_torus_bridge_clips_below_equator_against_vertical_walls():
         if f.geomType() == "TORUS" and f.BoundingBox().zmax < 18.95
     ]
     assert len(clean_slivers) == 0
+
+
+# ---------------------------------------------------------------------------
+# Face-level fillet pass (CADREV_FACE_FILLETS)
+# ---------------------------------------------------------------------------
+
+def _box_plate(hole=False):
+    s = cq.Workplane("XY").box(60.0, 40.0, 12.0, centered=(True, True, False)).val()
+    if hole:
+        s = s.cut(cq.Solid.makeCylinder(8.0, 20.0, cq.Vector(0, 0, -4)))
+    return s
+
+
+def _top_edges(solid, pred=lambda c: True):
+    out = []
+    for f in solid.Faces():
+        if f.geomType() == "PLANE" and abs(f.BoundingBox().zmin - 12.0) < 0.05 and f.normalAt().z > 0.9:
+            for e in f.Edges():
+                if pred(e.Center()):
+                    out.append(e)
+    return out
+
+
+def _fillet(solid, edges, r):
+    mk = BRepFilletAPI_MakeFillet(solid.wrapped)
+    for e in edges:
+        mk.Add(r, e.wrapped)
+    mk.Build()
+    assert mk.IsDone()
+    return cq.Shape(mk.Shape())
+
+
+def _run_rim(base, gt, monkeypatch, face_mode=None):
+    if face_mode is None:
+        monkeypatch.delenv("CADREV_FACE_FILLETS", raising=False)
+    else:
+        monkeypatch.setenv("CADREV_FACE_FILLETS", face_mode)
+    V, F, T, N, bb = _solid_to_mesh_arrays(gt, tol=0.03)
+    return tilted_features.recover_cap_rim_fillets(
+        base, T, N, bb, contour_axis=2,
+        check_manifold=check_manifold,
+        solid_tessellates=assemble._solid_tessellates,
+    )
+
+
+def _top_face(solid):
+    return [f for f in solid.Faces()
+            if f.geomType() == "PLANE" and abs(f.BoundingBox().zmin - 12.0) < 0.05 and f.normalAt().z > 0.9][0]
+
+
+def _top_loops(base, gt):
+    _, _, T, N, _ = _solid_to_mesh_arrays(gt, tol=0.03)
+    return tilted_features._evaluate_face_loops(
+        _top_face(base), T, N, 3.6, tilted_features._FACE_FILLET_MODES["conservative"])
+
+
+def _loop_by_len(loops, outer=True):
+    return sorted(loops, key=lambda lp: lp["info"]["total"])[-1 if outer else 0]
+
+
+def test_face_level_all_round_top_passes(monkeypatch, capsys):
+    """Plate with every top boundary edge (outer + hole) filleted at one radius:
+    every loop of the top face passes the per-loop test, including the straight
+    outer edges (which the mesh spans with full-length triangles)."""
+    base = _box_plate(hole=True)
+    gt = _fillet(base, _top_edges(base), 1.5)
+    loops = _top_loops(base, gt)
+    assert len(loops) == 2
+    for lp in loops:
+        assert lp["ok"], lp["info"]
+        assert abs(lp["r"] - 1.5) <= 0.1
+        assert lp["info"]["round_frac"] >= 0.99
+    out, n = _run_rim(base, gt, monkeypatch)
+    txt = capsys.readouterr().out
+    assert txt.count("PASS r=") >= 2
+    assert out.isValid() and check_manifold(out) == 0
+    assert _count_types(out)[2] == 0
+    assert abs(out.Volume() - gt.Volume()) < 0.01 * gt.Volume()
+
+
+def test_face_level_mixed_sharp_and_round_falls_back(monkeypatch, capsys):
+    """Top loop with one filleted and three sharp edges: the loop fails on
+    round coverage (the rounded edge itself is detected)."""
+    base = _box_plate()
+    gt = _fillet(base, _top_edges(base, lambda c: c.y > 0.0), 1.5)
+    loops = _top_loops(base, gt)
+    assert len(loops) == 1
+    lp = loops[0]
+    assert not lp["ok"], lp["info"]
+    assert "round coverage" in lp["info"]["reason"]
+    assert 0.2 < lp["info"]["round_frac"] < 0.9  # sharp edges dominate the loop
+    out, n = _run_rim(base, gt, monkeypatch)
+    txt = capsys.readouterr().out
+    assert "PASS r=" not in txt
+    sharp = [f for f in out.Faces() if f.geomType() == "PLANE" and abs(f.BoundingBox().ymin + 20.0) < 1e-3
+             and abs(f.BoundingBox().ymax + 20.0) < 1e-3]
+    assert sharp and max(f.BoundingBox().zmax for f in sharp) > 11.9
+
+
+def test_face_level_mixed_radii_falls_back(monkeypatch, capsys):
+    """One loop with R=1 on two edges and R=3 on the other two: mixed radii."""
+    base = _box_plate()
+    small = _top_edges(base, lambda c: abs(c.y) > 15.0)
+    big = _top_edges(base, lambda c: abs(c.y) <= 15.0)
+    assert len(small) == 2 and len(big) == 2
+    mk = BRepFilletAPI_MakeFillet(base.wrapped)
+    for e in small:
+        mk.Add(1.0, e.wrapped)
+    for e in big:
+        mk.Add(3.0, e.wrapped)
+    mk.Build()
+    assert mk.IsDone()
+    gt = cq.Shape(mk.Shape())
+    loops = _top_loops(base, gt)
+    lp = loops[0]
+    assert not lp["ok"], lp["info"]
+    assert "mixed radii" in lp["info"]["reason"], lp["info"]
+    assert lp["info"]["round_frac"] >= 0.9
+    out, n = _run_rim(base, gt, monkeypatch)
+    assert "PASS r=" not in capsys.readouterr().out
+
+
+def test_face_level_mixed_radii_per_loop_passes():
+    """Outer loop R=1, hole loop R=2: each loop is consistent, so both pass."""
+    base = _box_plate(hole=True)
+    outer = _top_edges(base, lambda c: abs(c.x) > 20.0 or abs(c.y) > 15.0)
+    inner = _top_edges(base, lambda c: not (abs(c.x) > 20.0 or abs(c.y) > 15.0))
+    gt = _fillet(_fillet(base, outer, 1.0), inner, 2.0)
+    loops = _top_loops(base, gt)
+    lo = _loop_by_len(loops, outer=True)
+    li = _loop_by_len(loops, outer=False)
+    assert lo["ok"], lo["info"]
+    assert li["ok"], li["info"]
+    assert abs(lo["r"] - 1.0) <= 0.1
+    assert abs(li["r"] - 2.0) <= 0.15
+
+
+def test_face_level_off_disables(monkeypatch, capsys):
+    base = _box_plate(hole=True)
+    gt = _fillet(base, _top_edges(base), 1.5)
+    out, n = _run_rim(base, gt, monkeypatch, face_mode="off")
+    assert "face-fillets" not in capsys.readouterr().out

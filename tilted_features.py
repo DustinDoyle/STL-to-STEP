@@ -843,7 +843,7 @@ def _partition_analytic_chains(edges, r_wire):
     return chains
 
 
-def recover_cap_rim_fillets(base, T, N, bbox, contour_axis,
+def _recover_cap_rim_edges(base, T, N, bbox, contour_axis,
                             check_manifold, solid_tessellates):
     """Detect and apply pure-analytic rolling-ball fillets along outer/inner cap wires.
 
@@ -1264,6 +1264,505 @@ def recover_cap_rim_fillets(base, T, N, bbox, contour_axis,
         n_applied += n_br
 
     return cur, n_applied
+
+
+_FACE_FILLET_MODES = {
+    # min_round: share of boundary length that must be a round fillet.
+    # spread_*: allowed radius spread (p85 - p15) of the round samples.
+    # agree_*: allowed deviation of a round edge's own radius from the face radius.
+    "conservative": {"min_round": 0.90, "spread_abs": 0.15, "spread_rel": 0.15,
+                     "agree_abs": 0.15, "agree_rel": 0.15},
+    "aggressive": {"min_round": 0.75, "spread_abs": 0.25, "spread_rel": 0.25,
+                   "agree_abs": 0.25, "agree_rel": 0.25},
+}
+
+
+def _face_fillet_mode():
+    m = os.environ.get("CADREV_FACE_FILLETS", "conservative").strip().lower()
+    return m if m in ("off", "conservative", "aggressive") else "conservative"
+
+
+def _sample_edge_points(edge, spacing=1.5, n_min=3, n_max=40):
+    L = float(edge.Length())
+    ns = max(n_min, min(n_max, int(L / spacing) + 1))
+    pts = []
+    for k in range(ns):
+        p = edge.positionAt((k + 0.5) / ns)
+        pts.append([p.x, p.y, p.z])
+    return np.asarray(pts, dtype=float)
+
+
+def _pts_to_triangles_2d(p, tris):
+    """Distance from 2D point p to each triangle in tris (n, 3, 2); 0 inside."""
+    a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
+
+    def seg_d(u, v):
+        d = v - u
+        L2 = np.maximum((d * d).sum(axis=1), 1e-18)
+        t = np.clip(((p - u) * d).sum(axis=1) / L2, 0.0, 1.0)
+        return np.linalg.norm(p - (u + t[:, None] * d), axis=1)
+
+    def cross(u, v):
+        return u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+
+    s1 = cross(b - a, p - a)
+    s2 = cross(c - b, p - b)
+    s3 = cross(a - c, p - c)
+    inside = ((s1 >= 0) & (s2 >= 0) & (s3 >= 0)) | ((s1 <= 0) & (s2 <= 0) & (s3 <= 0))
+    d = np.minimum(seg_d(a, b), np.minimum(seg_d(b, c), seg_d(c, a)))
+    return np.where(inside, 0.0, d)
+
+
+def _face_boundary_fillet_evidence(face, T, N, max_r):
+    """Mesh evidence for a fillet along every boundary edge of a planar face.
+
+    Returns a list of dicts (one per edge) with length, class
+    ("round" / "chamfer" / "sharp"), radius and sample points, or None.
+    """
+    fn = face.normalAt()
+    n_f = np.array([fn.x, fn.y, fn.z], dtype=float)
+    ln = float(np.linalg.norm(n_f))
+    if ln < 1e-9:
+        return None
+    n_f /= ln
+    c0 = face.Center()
+    o = np.array([c0.x, c0.y, c0.z], dtype=float)
+    # in-plane frame
+    ref = np.array([1.0, 0.0, 0.0]) if abs(n_f[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    e_u = np.cross(n_f, ref); e_u /= np.linalg.norm(e_u)
+    e_v = np.cross(n_f, e_u)
+
+    cents = T.mean(axis=1)
+    nd = N @ n_f
+    depth = -(cents - o) @ n_f          # positive on the material side of the face
+    band = (nd > 0.02) & (nd < 0.98) & (depth > 0.02) & (depth < max_r)
+    if int(np.count_nonzero(band)) < 6:
+        band_idx = np.zeros(0, dtype=np.int64)
+    else:
+        band_idx = np.flatnonzero(band)
+    if len(band_idx):
+        # Index band triangles by their vertices (in the face plane), not their
+        # centroids: a straight fillet is often meshed with triangles that span
+        # the full edge length, so the centroid can be far from most of the edge.
+        bT = T[band_idx]
+        v_uv = np.stack([bT[:, k, :] @ e_u for k in range(3)] +
+                        [bT[:, k, :] @ e_v for k in range(3)], axis=1).reshape(len(band_idx), 2, 3)
+        v_uv = np.transpose(v_uv, (0, 2, 1))  # (n, 3 vertices, 2)
+        vtx_tree = cKDTree(v_uv.reshape(-1, 2))
+        tri_reach = np.linalg.norm(v_uv - v_uv.mean(axis=1, keepdims=True), axis=2).max(axis=1)
+        b_nd = nd[band_idx]
+        b_depth = depth[band_idx]
+        vmax = (-(bT - o) @ n_f).max(axis=1)
+    search = 1.6 * max_r + 0.5
+
+    out = []
+    for wi, w in enumerate(face.Wires()):
+        for e in w.Edges():
+            L = float(e.Length())
+            if L <= 1e-6:
+                continue
+            pts = _sample_edge_points(e)
+            hits = 0
+            nds, deps, vmaxs = [], [], []
+            for p in pts:
+                if not len(band_idx):
+                    continue
+                puv = np.array([p @ e_u, p @ e_v])
+                hit_v = vtx_tree.query_ball_point(puv, search + float(tri_reach.max()))
+                if not hit_v:
+                    continue
+                nb = np.unique(np.asarray(hit_v, dtype=np.int64) // 3)
+                d_pl = _pts_to_triangles_2d(puv, v_uv[nb])
+                d_pl = np.where(d_pl <= search + tri_reach[nb], d_pl, np.inf)
+                r_nb = b_depth[nb] / np.maximum(1.0 - b_nd[nb], 1e-4)
+                ok = (r_nb >= 0.2) & (r_nb <= max_r) & (d_pl <= 1.35 * r_nb + 0.3)
+                if np.any(ok):
+                    hits += 1
+                    nds.extend(b_nd[nb][ok].tolist())
+                    deps.extend(b_depth[nb][ok].tolist())
+                    vmaxs.extend(vmax[nb][ok].tolist())
+            cov = hits / float(len(pts))
+            rec = {"len": L, "cls": "sharp", "r": None, "pts": pts, "cov": cov,
+                   "edge": e, "spread": 0.0, "wire": wi}
+            if cov >= 0.5 and len(nds) >= 4:
+                nds = np.asarray(nds); deps = np.asarray(deps); vmaxs = np.asarray(vmaxs)
+                spread = float(np.percentile(nds, 85) - np.percentile(nds, 15))
+                rec["spread"] = spread
+                if spread >= 0.25:
+                    r_est = float(np.median(deps / np.maximum(1.0 - nds, 1e-4)))
+                    r_v = float(np.percentile(vmaxs, 98))
+                    if 0.2 <= r_est <= max_r:
+                        rec["cls"] = "round"
+                        rec["r"] = r_est
+                        rec["r_v"] = r_v
+                else:
+                    rec["cls"] = "chamfer"
+            out.append(rec)
+    return out
+
+
+def _evaluate_loop_fillet(ev, cfg, max_r):
+    """Decide whether one closed boundary loop carries one constant-radius
+    round fillet. ev: edge records of that loop. Returns (ok, radius, info)."""
+    total = sum(d["len"] for d in ev)
+    rounds = [d for d in ev if d["cls"] == "round"]
+    round_len = sum(d["len"] for d in rounds)
+    frac = round_len / total if total > 0 else 0.0
+    info = {"total": total, "round_frac": frac,
+            "chamfer_len": sum(d["len"] for d in ev if d["cls"] == "chamfer"),
+            "sharp_len": sum(d["len"] for d in ev if d["cls"] == "sharp")}
+    if total <= 0 or not rounds:
+        info["reason"] = "round coverage %.1f%% < %.0f%%" % (100 * frac, 100 * cfg["min_round"])
+        return False, None, info
+    if frac < cfg["min_round"]:
+        info["reason"] = "round coverage %.1f%% < %.0f%%" % (100 * frac, 100 * cfg["min_round"])
+        return False, None, info
+    rs = sorted((d["r"], d["len"]) for d in rounds)
+    acc = 0.0
+    r_loop = rs[0][0]
+    for r_val, w in rs:
+        acc += w
+        if acc >= 0.5 * round_len:
+            r_loop = r_val
+            break
+    info["r"] = r_loop
+    tol = max(cfg["agree_abs"], cfg["agree_rel"] * r_loop)
+    disagree = sum(d["len"] for d in rounds if abs(d["r"] - r_loop) > tol)
+    info["disagree_len"] = disagree
+    if disagree > (1.0 - cfg["min_round"]) * total:
+        info["reason"] = "mixed radii (%.1f mm disagree with r=%.3f)" % (disagree, r_loop)
+        return False, None, info
+    r_loop = round(r_loop * 20.0) / 20.0
+    if not (0.25 <= r_loop <= max_r):
+        info["reason"] = "radius out of range"
+        return False, None, info
+    info["reason"] = "pass"
+    return True, r_loop, info
+
+
+def _evaluate_face_loops(face, T, N, max_r, cfg):
+    """Per closed boundary loop evaluation. Returns list of dicts with
+    wire index, ok, radius, info and the loop edges."""
+    ev = _face_boundary_fillet_evidence(face, T, N, max_r)
+    if not ev:
+        return []
+    wires = list(face.Wires())
+    res = []
+    for wi, w in enumerate(wires):
+        lev = [d for d in ev if d["wire"] == wi]
+        if not lev:
+            continue
+        ok, r, info = _evaluate_loop_fillet(lev, cfg, max_r)
+        res.append({"wire": wi, "ok": ok, "r": r, "info": info,
+                    "edges": [d["edge"] for d in lev]})
+    return res
+
+
+def _global_fit(shape, src_pts, body_stl):
+    import fidelity
+    b = fidelity._solid_body(shape)
+    d_in = fidelity._distances(src_pts, b)
+    d_out = fidelity._distances(b["v"], body_stl)
+    return float(np.mean(d_in)), float(np.mean(d_out)), float(max(d_in.max(), d_out.max()))
+
+
+def _quarter_cyl_edge_tool(solid, edge, face, r_val):
+    """Quarter-cylinder cutter for a straight edge between planar face and a
+    planar adjacent wall (any wall tilt whose plane is parallel to the edge)."""
+    if BRepAdaptor_Curve(edge.wrapped).GetType() != GeomAbs_Line:
+        return None
+    p0 = np.array([edge.startPoint().x, edge.startPoint().y, edge.startPoint().z], dtype=float)
+    p1 = np.array([edge.endPoint().x, edge.endPoint().y, edge.endPoint().z], dtype=float)
+    d_vec = p1 - p0
+    L = float(np.linalg.norm(d_vec))
+    if L < 1e-6:
+        return None
+    ax_e = d_vec / L
+    ef = TopTools_IndexedDataMapOfShapeListOfShape()
+    TopExp.MapShapesAndAncestors_s(solid.wrapped, TopAbs_EDGE, TopAbs_FACE, ef)
+    if not ef.Contains(edge.wrapped):
+        return None
+    adj = None
+    for ff in ef.FindFromKey(edge.wrapped):
+        f2 = TopoDS.Face_s(ff)
+        if not f2.IsSame(face.wrapped):
+            adj = f2
+            break
+    if adj is None or BRepAdaptor_Surface(adj).GetType() != GeomAbs_Plane:
+        return None
+    fn = face.normalAt()
+    n_cap = np.array([fn.x, fn.y, fn.z], dtype=float)
+    ec = edge.Center()
+    n_adj = _edge_outward_normal_on_face(edge.wrapped, adj, (ec.x, ec.y, ec.z))
+    if n_adj is None:
+        return None
+    if abs(float(np.dot(n_adj, ax_e))) > 0.02:
+        return None
+    # rolling-ball centre: offset r along -n_cap from the cap and -n_adj from the wall
+    # solve c = p - a*n_cap - b*n_adj with distances r to both planes
+    A = np.array([[np.dot(n_cap, n_cap), np.dot(n_cap, n_adj)],
+                  [np.dot(n_cap, n_adj), np.dot(n_adj, n_adj)]])
+    if abs(np.linalg.det(A)) < 1e-6:
+        return None
+    a, b = np.linalg.solve(A, np.array([r_val, r_val]))
+    c0 = p0 - a * n_cap - b * n_adj
+    # tangent points
+    t_cap = c0 + r_val * n_cap
+    t_adj = c0 + r_val * n_adj
+    pad = min(0.05, 0.1 * r_val)
+    corner = t_cap + t_adj - c0
+    x_dir = t_cap - c0
+    x_dir = x_dir / np.linalg.norm(x_dir)
+    y_dir = np.cross(ax_e, x_dir)
+    # orient profile so the corner lies in the (+x, +y) quadrant
+    if float(np.dot(corner - c0, y_dir)) < 0:
+        ax_e_use = -ax_e
+        start = c0 + d_vec
+    else:
+        ax_e_use = ax_e
+        start = c0
+    y_dir = np.cross(ax_e_use, x_dir)
+    def loc(q):
+        return (float(np.dot(q - c0, x_dir)), float(np.dot(q - c0, y_dir)))
+    cc = loc(corner)
+    tc = loc(t_cap)
+    ta = loc(t_adj)
+    if cc[0] < 0 or cc[1] < 0:
+        return None
+    wp = cq.Workplane(cq.Plane(origin=tuple(start), xDir=tuple(x_dir), normal=tuple(ax_e_use)))
+    box_s = (wp.moveTo(0.0, 0.0)
+             .lineTo(cc[0] + pad, 0.0)
+             .lineTo(cc[0] + pad, cc[1] + pad)
+             .lineTo(0.0, cc[1] + pad)
+             .close().extrude(L))
+    cyl_s = wp.circle(r_val).extrude(L)
+    return box_s.cut(cyl_s).val(), L
+
+
+def _cap_wire_for_loop(cap_face, loop_pts, tol):
+    """Wire of cap_face whose edges lie closest to the loop sample points."""
+    best, best_d = None, tol
+    tree = cKDTree(loop_pts)
+    for w in cap_face.Wires():
+        pts = []
+        for e in w.Edges():
+            pts.append(_sample_edge_points(e, spacing=2.0, n_min=2, n_max=30))
+        if not pts:
+            continue
+        pts = np.vstack(pts)
+        d = float(np.median(tree.query(pts)[0]))
+        if d < best_d:
+            best, best_d = w, d
+    return best
+
+
+def _sharp_edges_of_wire(solid, cap_face, wire, n_cap):
+    ef = TopTools_IndexedDataMapOfShapeListOfShape()
+    TopExp.MapShapesAndAncestors_s(solid.wrapped, TopAbs_EDGE, TopAbs_FACE, ef)
+    out = []
+    for e in wire.Edges():
+        if not ef.Contains(e.wrapped):
+            continue
+        adj = None
+        for ff in ef.FindFromKey(e.wrapped):
+            f2 = TopoDS.Face_s(ff)
+            if not f2.IsSame(cap_face.wrapped):
+                adj = f2
+                break
+        if adj is None:
+            continue
+        is_fil, _r, _d, _a = _classify_cap_edge_fillet(e, cap_face, ef, n_cap, 10.0)
+        if is_fil:
+            continue
+        ec = e.Center()
+        n_adj = _edge_outward_normal_on_face(e.wrapped, adj, (ec.x, ec.y, ec.z))
+        if n_adj is not None:
+            dn = float(np.dot(n_cap, n_adj))
+            if dn > 0.85 or dn < -0.5:
+                continue
+        out.append(e)
+    return out
+
+
+def _apply_loop_level_fillets(pre, per_edge, T, N, bbox, ax, check_manifold,
+                             solid_tessellates, mode):
+    """Per closed boundary loop: if the mesh shows one constant-radius round
+    fillet along (almost) all of a loop, fillet every still-sharp edge of that
+    loop on the per-edge result with that radius. Returns (solid, n, logs)."""
+    cfg = _FACE_FILLET_MODES[mode]
+    logs = []
+    lo = np.asarray(bbox[:3], dtype=float)
+    hi = np.asarray(bbox[3:], dtype=float)
+    dims = hi - lo
+    if dims[ax] <= 3.0:
+        return per_edge, 0, logs
+    max_r = min(10.0, 0.30 * float(dims[ax]))
+    cands = []
+    for f in pre.Faces():
+        if f.geomType() != "PLANE" or float(f.Area()) < 25.0:
+            continue
+        fn = f.normalAt()
+        if abs((fn.x, fn.y, fn.z)[ax]) < 0.99:
+            continue
+        fbb = f.BoundingBox()
+        z_f = 0.5 * ((fbb.xmin, fbb.ymin, fbb.zmin)[ax] + (fbb.xmax, fbb.ymax, fbb.zmax)[ax])
+        cands.append((float(f.Area()), z_f))
+    cands.sort(key=lambda t: -t[0])
+    cur = per_edge
+    n_ok = 0
+    for area, z_f in cands:
+        face0 = _find_cap_face(pre, ax, z_f, area_min=0.5 * area)
+        if face0 is None:
+            continue
+        loops = _evaluate_face_loops(face0, T, N, max_r, cfg)
+        for lp in loops:
+            info = lp["info"]
+            lp_pts = np.vstack([_sample_edge_points(e, spacing=2.0, n_min=2, n_max=60)
+                                for e in lp["edges"]])
+            c = lp_pts.mean(axis=0)
+            tag = "z=%.2f area=%.0f loop%d len=%.1f at (%.1f, %.1f, %.1f)" % (
+                z_f, area, lp["wire"], info["total"], c[0], c[1], c[2])
+            if not lp["ok"]:
+                logs.append("face-fillets: %s fallback (%s; round %.1f%%)" % (
+                    tag, info.get("reason"), 100 * info["round_frac"]))
+                continue
+            r_loop = lp["r"]
+            cap_now = _find_cap_face(cur, ax, z_f, area_min=0.3 * area)
+            if cap_now is None:
+                logs.append("face-fillets: %s pass r=%.2f but cap face not found" % (tag, r_loop))
+                continue
+            w_now = _cap_wire_for_loop(cap_now, lp_pts, tol=2.5 * r_loop + 1.0)
+            if w_now is None:
+                logs.append("face-fillets: %s pass r=%.2f but loop not found on result" % (tag, r_loop))
+                continue
+            fn = cap_now.normalAt()
+            n_cap = np.array([fn.x, fn.y, fn.z], dtype=float)
+            sharp = _sharp_edges_of_wire(cur, cap_now, w_now, n_cap)
+            # Only edges long enough to carry the fillet on their own; shorter
+            # pieces are corner/transition fragments left by neighbouring fillets.
+            sharp = [e for e in sharp if float(e.Length()) >= max(1.0, 1.5 * r_loop)]
+            if not sharp:
+                logs.append("face-fillets: %s PASS r=%.2f round %.1f%% -> already complete" % (
+                    tag, r_loop, 100 * info["round_frac"]))
+                continue
+            sharp_len = sum(float(e.Length()) for e in sharp)
+            base_euler = _solid_euler(cur)
+            band_r = max(2.0, r_loop + 1.5)
+            trial = cur
+            n_done = 0
+            how = []
+            specs = [((e.Center().x, e.Center().y, e.Center().z), float(e.Length())) for e in sharp]
+
+            def _gates(before, c, pts):
+                if not _accept_candidate(c, check_manifold, solid_tessellates):
+                    return False
+                if base_euler is not None and _solid_euler(c) != base_euler:
+                    return False
+                db = _local_rim_deviation(before, pts, T, band_r)
+                da = _local_rim_deviation(c, pts, T, band_r)
+                if db is not None and da is not None:
+                    if not (da[0] < db[0] - 1e-3 or da[1] < db[1] - 1e-3):
+                        return False
+                    if da[2] > db[2] + 0.15:
+                        return False
+                return _rim_source_fit_ok(before, c, pts, T, band_r)
+
+            # 1. all remaining sharp edges of the loop together
+            groups = [specs] if len(specs) > 1 else []
+            groups += [[sp] for sp in specs]
+            done_specs = set()
+            for gi, grp in enumerate(groups):
+                grp = [sp for sp in grp if sp not in done_specs]
+                if not grp:
+                    continue
+                cap_g = _find_cap_face(trial, ax, z_f, area_min=0.3 * area)
+                if cap_g is None:
+                    break
+                m = _match_edges_on_cap(cap_g, grp, tol=0.5)
+                if len(m) != len(grp):
+                    continue
+                pts = np.vstack([_sample_edge_points(e) for e in m])
+                applied = False
+                try:
+                    mk = BRepFilletAPI_MakeFillet(trial.wrapped)
+                    for e in m:
+                        mk.Add(r_loop, e.wrapped)
+                    mk.Build()
+                    if mk.IsDone():
+                        cnd = cq.Shape(mk.Shape())
+                        if _gates(trial, cnd, pts):
+                            trial = cnd
+                            applied = True
+                            how.append("MakeFillet(%d)" % len(m))
+                except Exception:
+                    pass
+                if not applied and len(m) == 1:
+                    try:
+                        res = _quarter_cyl_edge_tool(trial, m[0], cap_g, r_loop)
+                        if res is not None:
+                            tool, L = res
+                            exp_v = L * (1.0 - math.pi / 4.0) * r_loop * r_loop
+                            iv = float(trial.intersect(tool).Volume())
+                            if 0.2 * exp_v <= iv <= 1.8 * exp_v + 0.1:
+                                cnd = trial.cut(tool)
+                                if _gates(trial, cnd, pts):
+                                    trial = cnd
+                                    applied = True
+                                    how.append("quarter-cylinder cut")
+                    except Exception:
+                        pass
+                if applied:
+                    n_done += 1
+                    done_specs.update(grp)
+            if n_done == 0:
+                logs.append("face-fillets: %s PASS r=%.2f round %.1f%% but %d sharp edge(s) (%.2f mm) not closable analytically" % (
+                    tag, r_loop, 100 * info["round_frac"], len(sharp), sharp_len))
+                continue
+            cur = trial
+            n_ok += 1
+            logs.append("face-fillets: %s PASS r=%.2f round %.1f%% -> closed %d sharp edge(s) (%.2f mm) via %s" % (
+                tag, r_loop, 100 * info["round_frac"], len(sharp), sharp_len, ", ".join(how)))
+    return cur, n_ok, logs
+
+
+def recover_cap_rim_fillets(base, T, N, bbox, contour_axis,
+                            check_manifold, solid_tessellates):
+    """Cap-rim fillet recovery: existing per-edge rim-following pass, then an
+    optional face-level pass that is kept only if it fits the source better."""
+    cur, n_applied = _recover_cap_rim_edges(
+        base, T, N, bbox, contour_axis, check_manifold, solid_tessellates)
+    mode = _face_fillet_mode()
+    if (mode == "off" or contour_axis is None or len(T) == 0
+            or os.environ.get("CADREV_CAP_RIM_FILLETS", "1") == "0"):
+        return cur, n_applied
+    try:
+        import fidelity
+        ax = int(contour_axis)
+        cand, n_ok, logs = _apply_loop_level_fillets(
+            base, cur, T, N, bbox, ax, check_manifold, solid_tessellates, mode)
+        for ln in logs:
+            print("  " + ln)
+        if n_ok == 0 or cand is cur:
+            return cur, n_applied
+        if not _accept_candidate(cand, check_manifold, solid_tessellates):
+            print("  face-fillets: result rejected (invalid)")
+            return cur, n_applied
+        if _solid_euler(cand) != _solid_euler(cur):
+            print("  face-fillets: result rejected (Euler changed)")
+            return cur, n_applied
+        src_pts = np.unique(np.round(T.reshape(-1, 3), 6), axis=0)
+        body_stl = fidelity._body(T.reshape(-1, 3), np.arange(3 * len(T), dtype=np.int64).reshape(-1, 3))
+        fa = _global_fit(cand, src_pts, body_stl)
+        fp = _global_fit(cur, src_pts, body_stl)
+        better = (fa[0] + fa[1] < fp[0] + fp[1] - 1e-5) and fa[2] <= fp[2] + 0.05
+        print("  face-fillets: candidate mean in->out %.4f out->in %.4f max %.4f vs per-edge %.4f %.4f %.4f -> %s" % (
+            fa[0], fa[1], fa[2], fp[0], fp[1], fp[2], "ACCEPT" if better else "keep per-edge"))
+        if better:
+            return cand, n_applied + n_ok
+    except Exception as exc:
+        print("  face-fillets skipped: %s" % exc)
+    return cur, n_applied
+
 
 
 _BRIDGE_MODES = {
