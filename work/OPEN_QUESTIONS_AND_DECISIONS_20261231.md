@@ -12,7 +12,7 @@ is blocked on Dustin unless marked otherwise._
 - `work/CURRENT_HANDOFF.md` (diagnose branch `b920dd3`, main-repo checkout;
   §3 open items at lines 944–973)
 - `/tmp/opencode/cadrev-sw/work/CURRENT_HANDOFF.md` + `STATE.md` (fix branch
-  `fix/spring-winder-exit0` @ `fa9475b`, local-only; night-II block)
+  `fix/spring-winder-exit0` @ `fa9475b`; night-II block)
 - `/home/dustin/cadrev-planar-decimation/work/CURRENT_HANDOFF.md` (feature
   branch `feature/planar-decimation` @ `42e2ed7`, pushed; §3 at lines
   677–705)
@@ -26,14 +26,15 @@ is blocked on Dustin unless marked otherwise._
 - NEW this session: `work/GROK_BRIEF_spring_winder_parametric_20261231.md`
   (the Spring Winder parametric mission brief)
 
-**Branch state at time of writing (verified 2026-12-31):**
+**Branch state (verified 2026-12-31; push column updated after the same-
+night push per Dustin's go-ahead):**
 
 | Branch | Tip | Location | Pushed? |
 |---|---|---|---|
 | `main` | `bdeba26` | — | yes (== origin/main) |
-| `diagnose/spring-winder-quality` | `b920dd3` | `/home/dustin/cadrev` (checkout) | NO |
+| `diagnose/spring-winder-quality` | `d59d25f` (b920dd3 + docs) | `/home/dustin/cadrev` (checkout) | **YES 2026-12-31** |
 | `feature/planar-decimation` | `42e2ed7` | `/home/dustin/cadrev-planar-decimation` | yes (per `9ce4744`) |
-| `fix/spring-winder-exit0` | `fa9475b` | `/tmp/opencode/cadrev-sw` (worktree) | NO |
+| `fix/spring-winder-exit0` | `fa9475b` | `/tmp/opencode/cadrev-sw` (worktree) | **YES 2026-12-31** |
 
 **Reply format:** anything works — inline answers ("Q1: A. Q2: push both.
 Q20: not yet.") or a new dated STATE entry. Items are independent.
@@ -74,7 +75,15 @@ exactly those 2 entries — **EXPECTED, not a regression; the check is skipped
 by default, so the default suite stays green** (lines 190–192; full-suite
 status at lines 229–233: 414 passed / 10 skipped / 0 failed).
 
-### Q2. Push go-ahead for the two local branches
+### Q2. ~~Push go-ahead for the two local branches~~ — **ANSWERED 2026-12-31: PUSHED**
+
+**Answer (Dustin, 2026-12-31: "Please push the development branch and main
+to github"):** `diagnose/spring-winder-quality` (`d59d25f`) and
+`fix/spring-winder-exit0` (`fa9475b`) pushed to origin with `-u`; `main`
+was already up-to-date at `bdeba26` (== `origin/main`). What remains in
+this item is only the MERGE into main (§F) — still Dustin's call.
+
+Original question (kept for reference):
 
 - `diagnose/spring-winder-quality` @ `b920dd3` (Fix A/B; both fixtures rc=4,
   re-pinned) — "LOCAL ONLY, NOT pushed — Dustin's morning go-ahead required"
@@ -446,8 +455,9 @@ Refs: fix-worktree handoff lines 236–238; main-repo `work/STATE.md` lines
    `work/gen_golden.py`, or (B) flip the kwarg default + re-pin tests.
    (C was explored and rejected — no principled narrower gate.)
 4. Merge/rebase **`fix/spring-winder-exit0`** (`fa9475b`) on top → run
-   tier medium/full (Q3) → full pytest (baseline 414/10/0) → push with
-   Dustin's Q2 go-ahead.
+   tier medium/full (Q3) → full pytest (baseline 414/10/0) → push (Q2
+   answered 2026-12-31 — both branches already on origin; this step is
+   the merge into main).
 5. Hand the **Grok brief** to Grok (Q27) — the parametric goal supersedes
    the decimation exit-0 for these two fixtures once achieved; the
    decimation fallback remains the last-resort safety net for other

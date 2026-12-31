@@ -5,8 +5,9 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
-_2026-12-31 night III (documentation session — two consolidation docs,
-LOCAL ONLY on `diagnose/spring-winder-quality`, NOT pushed):_
+_2026-12-31 night III (documentation session — two consolidation docs on
+`diagnose/spring-winder-quality`; PUSHED 2026-12-31 per Dustin's go-ahead
+@ `d59d25f`; `fix/spring-winder-exit0` @ `fa9475b` pushed as well):_
 - **Task:** Dustin asked for (1) a brief for Grok documenting EVERY issue
   found getting Spring Winder Top/Bottom to exit 0, so Grok can attempt a
   FULLY PARAMETRIC, non-triangulated model (the current exit-0 on branch
@@ -31,13 +32,17 @@ LOCAL ONLY on `diagnose/spring-winder-quality`, NOT pushed):_
   `work/CURRENT_HANDOFF.md` §3.
 - **Verified:** every citation re-checked against the files 2026-12-31
   (line anchors, branch tips, test numbers 414/10/0 + 353/2, `.git` size
-  79 MB vs the 200 MB LFS trigger). No code changed on any branch; no
-  pushes.
+  79 MB vs the 200 MB LFS trigger). No code changed on any branch.
+  UPDATE (same session, Dustin's go-ahead: "Please push the development
+  branch and main to github"): both dev branches PUSHED —
+  `origin/diagnose/spring-winder-quality` @ `d59d25f`,
+  `origin/fix/spring-winder-exit0` @ `fa9475b`; `main` already
+  up-to-date at `bdeba26`; push-state doc fixes committed on top.
 
 _2026-12-31 night (Spring Winder Top/Bottom quality session — root cause +
 general-purpose tessellation fix on branch `diagnose/spring-winder-quality`;
-LOCAL ONLY, NOT pushed — Dustin's morning go-ahead required; main untouched
-at `bdeba26`):_
+LOCAL ONLY, NOT pushed — Dustin's morning go-ahead required (UPDATE:
+PUSHED 2026-12-31 per Dustin's go-ahead); main untouched at `bdeba26`):_
 - **Task:** Dustin asked to diagnose + fix the two Spring Winder fixtures'
   poor STEP outputs (both rc=4; Top's output was a 373%-error bbox box),
   with general-purpose improvements only and no Spring-Winder-specific

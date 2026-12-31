@@ -1,5 +1,7 @@
 # GROK BRIEF — Spring Winder Top/Bottom: fully parametric (non-triangulated) reconstruction
 
+Dustin's note: The following is the issue as the Qwen local agent see's it. This brief created by the local Qwen agent only exists to help Grok solve the design issue.
+
 Date: 2026-12-31 · Author: OpenCode session (diagnosis + exit-0 fallback work)
 Requested by: Dustin — "have Grok try and solve it to produce a fully
 parametric non triangulated model."
@@ -38,7 +40,7 @@ Produce, for BOTH `fixtures/stl/Spring Winder Top.stl` and
   requirement for every fix).
 
 **Why this is still open:** both fixtures DO exit 0 today on branch
-`fix/spring-winder-exit0` (`fa9475b`, local-only, NOT pushed) — but only
+`fix/spring-winder-exit0` (`fa9475b`, pushed 2026-12-31) — but only
 via a **decimation fallback**: the cleaned input mesh is decimated and
 converted to a planar-facet STEP. That is exactly the "triangulated"
 outcome Dustin is asking Grok to beat. The **parametric** route still
@@ -177,7 +179,7 @@ euler (−65): the sliver makes any euler match impossible on the RAW mesh
 (topology-only failure reason). On the CLEANED mesh (−66) it is matchable
 in principle. (root-cause doc lines 52-56.)
 
-### Phase 2 — Fix A/B (`b920dd3`, branch `diagnose/spring-winder-quality`, local-only)
+### Phase 2 — Fix A/B (`b920dd3`, branch `diagnose/spring-winder-quality`, pushed 2026-12-31)
 
 **Fix A — `fidelity._tessellate` per-face refinement-ladder retry.**
 `_retessellate_face`: `BRepTools.Clean_s` + `BRepMesh_IncrementalMesh` on
@@ -202,7 +204,7 @@ slabs (axis=1, 7 slabs); volume 399,113.9 (373.5 % err) → **83,986.45
 ALSO heals two faces (heal and slab adoption are coupled). (root-cause doc
 lines 146-169.)
 
-### Phase 3 — the exit-0 attempt (`fa9475b`, branch `fix/spring-winder-exit0`, local-only, NOT pushed)
+### Phase 3 — the exit-0 attempt (`fa9475b`, branch `fix/spring-winder-exit0`, pushed 2026-12-31)
 
 Goal was EXIT_OK for both fixtures. The parametric route still fails, so
 exit 0 was reached via a **decimation last-resort fallback** — which is
@@ -349,6 +351,8 @@ model hits mesher/boolean refusals on curved faces, this is the context.
 
 ## 6. Standing constraints (repo rules — from AGENTS.md + handoff §1)
 
+- Dustin's note: These rules are mostly for the Qwen local agent, Grok has its own rules (which are still the same as before)
+
 - **Never edit:** `assemble.py`, `tilted_features.py`, `hinge.py`,
   `cone_fit.py`, `primitives.py`, `tests/test_segmentation_cleanup.py`,
   `tests/test_chair_tray_fixes.py` (Grok's own — do not regress).
@@ -423,15 +427,16 @@ OMP_NUM_THREADS=1 /home/dustin/cadrev/.venv/bin/python main.py \
 #   solids, faces, face surface types, volume, euler, validity, watertight
 ```
 
-Branch state (all verified 2026-12-31; NOTHING except the planar-
-decimation branch is pushed):
+Branch state (all verified 2026-12-31; pushed per Dustin's go-ahead —
+both dev branches + `feature/planar-decimation` are on origin; `main`
+unchanged at `bdeba26` == origin/main):
 
 | Branch | Tip | Where | State |
 |---|---|---|---|
 | `main` | `bdeba26` | `/home/dustin/cadrev` checkout is on `diagnose/...` (see below) | == origin/main; suite green (349/2 at `d5190e1`) |
-| `diagnose/spring-winder-quality` | `b920dd3` | `/home/dustin/cadrev` (current checkout) | local-only; Fix A/B; both fixtures rc=4 (pinned 83,986.4507/−68, 64,460.0368/−8) |
+| `diagnose/spring-winder-quality` | `d59d25f` | `/home/dustin/cadrev` (current checkout) | pushed 2026-12-31; Fix A/B; both fixtures rc=4 (pinned 83,986.4507/−68, 64,460.0368/−8) |
 | `feature/planar-decimation` | `42e2ed7` | `/home/dustin/cadrev-planar-decimation` | PUSHED; planar-facet route; worktree suite 380/10/0 |
-| `fix/spring-winder-exit0` | `fa9475b` | `/tmp/opencode/cadrev-sw` | local-only; exit-0 via decimation fallback + hygiene; full suite 414/10/0; tier smoke 353/2; golden opt-in mismatches 2 entries (pending Dustin) |
+| `fix/spring-winder-exit0` | `fa9475b` | `/tmp/opencode/cadrev-sw` | pushed 2026-12-31; exit-0 via decimation fallback + hygiene; full suite 414/10/0; tier smoke 353/2; golden opt-in mismatches 2 entries (pending Dustin) |
 
 Scratch worktrees (detached HEAD probes, do not treat as branches):
 `/tmp/opencode/probe-rim` (has UNCOMMITTED probe edits to `assemble.py` +

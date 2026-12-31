@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-31 → next agent (NEW branch `diagnose/spring-winder-quality`: Spring Winder root cause + tessellation-heal fix, VERIFIED locally, NOT pushed — Dustin's morning go-ahead required; main untouched at `bdeba26`)
+# CURRENT_HANDOFF — 2026-12-31 → next agent (NEW branch `diagnose/spring-winder-quality`: Spring Winder root cause + tessellation-heal fix, VERIFIED locally; PUSHED 2026-12-31 per Dustin's go-ahead @ `d59d25f`; main untouched at `bdeba26`)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -65,12 +65,12 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (NEW branch `diagnose/spring-winder-quality` = root-cause doc `611a117` + local tessellation-heal fix, NOT pushed; main untouched at `bdeba26` — re-verify, don't trust)
+## 2. Verified state at handoff (NEW branch `diagnose/spring-winder-quality` = root-cause doc `611a117` + local tessellation-heal fix; PUSHED 2026-12-31 per Dustin's go-ahead @ `d59d25f`; main untouched at `bdeba26` — re-verify, don't trust)
 
 > **Latest (2026-12-31 night — Spring Winder Top/Bottom quality session:
 > root cause diagnosed + general-purpose tessellation fix implemented and
-> verified LOCALLY on branch `diagnose/spring-winder-quality`; NOT pushed —
-> Dustin's morning go-ahead required; main stays at `bdeba26`):** Dustin
+> verified LOCALLY on branch `diagnose/spring-winder-quality`; PUSHED
+> 2026-12-31 per Dustin's go-ahead; main stays at `bdeba26`):** Dustin
 > asked for diagnosis + fix of the two Spring Winder fixtures' poor STEP
 > outputs (both rc=4; Top's output was a 373%-error bbox box). Ground rules:
 > general-purpose fixes only, no Spring-Winder-specific hacks, `assemble.py`
@@ -971,7 +971,7 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   football with real dimensions — Dustin supplies files.
 - Solution ideas per todo: `work/TODO_ANALYSIS_20261228.md` (kept live).
 - **NEW 2026-12-31 (night III, docs session):** two consolidation docs on
-  this branch (local-only, NOT pushed):
+  this branch (pushed 2026-12-31 per Dustin's go-ahead):
   `work/GROK_BRIEF_spring_winder_parametric_20261231.md` — the complete
   issue inventory + mission brief for the Grok assignment "fully parametric
   non-triangulated Spring Winder model" (the current exit-0 on

@@ -2,7 +2,7 @@
 
 Date: 2026-12-31 · Branch: `diagnose/spring-winder-quality` (from `bdeba26`)
 Status: DIAGNOSIS + FIX (fix direction 1 implemented 2026-12-31, see
-"Fix status" below; not pushed — pending Dustin's go-ahead). Evidence
+"Fix status" below; pushed 2026-12-31 per Dustin's go-ahead). Evidence
 reproduced deterministically on current `main` (both fixtures exit=4 with
 the exact pinned numbers from `tests/test_spring_winder_fixes.py`).
 
@@ -117,7 +117,7 @@ near-faithful result into the bbox fallback.
 - Dustin's CAD specs (84,254.939 / 64,113.026 mm³) match the STL inputs, so
   the inputs are correct; the degradation is entirely in reconstruction.
 
-## Fix status (2026-12-31, branch `diagnose/spring-winder-quality`, NOT pushed)
+## Fix status (2026-12-31, branch `diagnose/spring-winder-quality`; PUSHED 2026-12-31 per Dustin's go-ahead)
 
 Fix direction 1 implemented (general purpose, not Spring-Winder-specific):
 
