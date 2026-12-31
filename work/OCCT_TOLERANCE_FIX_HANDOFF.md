@@ -4,6 +4,18 @@
 **Context:** `DustinDoyle/STL-to-STEP` (`work/OCCT_TOLERANCE_QUIRK.md`)  
 **Goal:** Replace the temporary STEP disk round-trip (`tilted_features._roundtrip_step_solid`) with a deterministic, zero-disk-I/O in-memory pcurve rebuild, and pinpoint which upstream boolean/fillet step in `assemble.py` causes the initial `> 0.05 mm` edge tolerance spike.
 
+> **STATUS 2026-12-31: DEFERRED** — Dustin's real-solid evaluation
+> (`work/OCCT_TOLERANCE_QUIRK.md` § Findings 2026-12-31) shows this rebuild
+> leaves all 20 loose CIRCLE edges (on CYLINDER faces, where pcurve
+> re-projection is a no-op) untouched and the 3 mm rim cut still fails; the
+> synthetic test fixture does not reproduce that defect. The two OCP API
+> crashes noted there are patched in the drop-in below, but the algorithm
+> itself is unresolved. A candidate replacement sequence (synthetic-verified
+> ONLY, **not** verified on the real solid, in-place-mutation caveat) is in
+> `work/pcurve_heal_candidate_20261231.md`. Do not ship this drop-in, or
+> wire anything into `tilted_features.py`, without that real-solid
+> verification.
+
 ---
 
 ## 1. Root Cause Summary (Why This Happens)
@@ -84,11 +96,7 @@ def heal_bloated_pcurves_in_memory(
             continue
 
         face_list = edge_to_faces.FindFromIndex(idx)
-        faces = []
-        it = face_list.cbegin()
-        while it != face_list.cend():
-            faces.append(TopoDS.Face_s(it.Value()))
-            it.Next()
+        faces = [TopoDS.Face_s(f) for f in face_list]
 
         # 1. Strip stale pcurves on all incident faces
         for face in faces:

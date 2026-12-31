@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-31 → next agent (bf4f4da regression FIXED by Grok's `9362f5c`; planar-decimation feature COMPLETE + pushed as `42e2ed7`)
+# CURRENT_HANDOFF — 2026-12-31 → next agent (Dustin's pcurve-heal proposal DEFERRED + main GREEN; planar-decimation COMPLETE `42e2ed7`; bf4f4da FIXED by Grok `9362f5c`)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -65,8 +65,69 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (Grok's `9362f5c` cut-and-verify fix — sentinel green; planar-decimation feature `42e2ed7` complete + pushed; main docs commit — re-verify, don't trust)
+## 2. Verified state at handoff (pcurve-heal proposal DEFERRED + main GREEN at `d5190e1` + docs commit; planar-decimation `42e2ed7`; bf4f4da FIXED by Grok `9362f5c` — re-verify, don't trust)
 
+> **Latest (2026-12-31 — Dustin's three tolerance-quirk files reviewed;
+> pcurve-heal proposal DEFERRED by Dustin's `d5190e1`; main kept GREEN):**
+> Pulled `9ce4744..d5190e1`. Dustin added `work/OCCT_TOLERANCE_QUIRK.md`
+> (in-memory vs STEP-reload tolerance observation),
+> `work/OCCT_TOLERANCE_FIX_HANDOFF.md` (drop-in in-memory heal for Grok),
+> and `work/test_pcurve_heal.py` (its test), + a docstring pointer in
+> `tilted_features.py`; then `d5190e1` recorded his face-diff findings +
+> a Gemini pcurve-heal evaluation. **Main was RED at `44b4314`** (no
+> pytest config → bare `pytest` collects the work/ test; it failed).
+> Quality findings + actions: (1) **two OCP API bugs fixed** —
+> `BRep_Tool.Curve_s` (needs output args) → `BRepAdaptor_Curve`, and
+> `TopTools_ListOfShape.cbegin()` (absent in this OCP build) → plain
+> iteration — in the test + the handoff doc (matches Dustin's own
+> Findings); the test now runs cleanly and fails only at its tolerance
+> assertion. (2) The documented heal is **circular** (`FixAddCurve3d`
+> rebuilds from the pcurves just removed) and **cannot lower tolerance in
+> place** (`BRep_Builder.UpdateEdge(E,Tol)` only raises) — probed. (3)
+> **Dustin's `d5190e1` defers the proposal**: on the real Chair Tray solid
+> all 20 loose CIRCLE edges (on CYLINDER faces, where pcurve
+> re-projection is a no-op) stay loose and the 3 mm cut still fails; the
+> synthetic fixture does not reproduce that defect. **I reverted my own
+> candidate rewrite** (a synthetic-only pass must not resurrect a deferred
+> spec) and instead recorded a **CANDIDATE** sequence — strip →
+> `BuildPCurveForEdgeOnPlane` → `ShapeFix_Shape` →
+> `ShapeFix_ShapeTolerance.SetTolerance` → safety gate (passes all 7
+> synthetic assertions, max_tol 0.21→1e-4) — in
+> **`work/pcurve_heal_candidate_20261231.md`**, clearly marked
+> synthetic-verified ONLY / NOT real-solid-verified / in-place-mutation
+> caveat / required verification spelled out. NOT wired into production.
+> (4) **Main kept green (Dustin's call, "Option 2"): renamed out of
+> default collection** — `work/test_pcurve_heal.py` →
+> `work/pcurve_heal_proposal.py` (git mv, history kept) + docstring
+> banner explaining the deferral; the dormant xfail marker stays inside
+> (fires honestly if ever renamed back). It was the only `test_*.py`
+> under `work/`, so the "bare pytest collects work/" hazard is closed.
+> Path pointers updated across the QUIRK doc, FIX_HANDOFF banner, and
+> candidate doc. **Full pytest at `d5190e1` + this docs commit: 349
+> passed / 2 skipped (351 collected), exit 0 — main GREEN**, matching the
+> `9362f5c` baseline once the 2 proposal tests leave collection.
+> **Mid-suite updates from Dustin (merged ff `d5190e1..17eba02`,
+> docs-only; the green result above stands — no Python changed):**
+> `ee266ed` appends Gemini follow-up ideas to the FIX_HANDOFF doc —
+> including a second **untested** prototype `heal_solid_in_memory_v2`
+> (deep copy first, `ConvertToRevolution_s`, targeted `ShapeFix_Wire`,
+> `LimitTolerance`, strict gates) and an `inspect_solid_quirk`
+> diagnostic. `17eba02` adds `work/OCCT_TOLERANCE_TRACE_20261231.md`:
+> an instrumented end-to-end run localizes the **first** loose-tolerance
+> source to `recover_pocket_floor_fillets()` fillet build #3 (floor
+> index 2: max tol 5.1e-6 → 0.1615 mm, 18 loose edges; cap-rim later
+> reaches 0.20841 mm), recommends keeping the STEP fallback, and
+> prescribes capturing a BREP pair at that fillet + topology/geometry
+> diffs + ablations before any repair. Both align with the deferral;
+> neither is verified repair behavior.
+> **Next:** Dustin/Grok may evaluate the candidate (or Dustin's v2) on
+> the captured pre-cut Chair Tray solid (candidate doc §Required
+> verification; trace doc §Recommended next investigation) before any
+> adoption; the trace suggests floor fillet #3 is the better diagnostic
+> focus (source, not symptom). The heal still lives only in the proposal
+> file + doc (move to a production module if adopted).
+> `_roundtrip_step_solid` stays the production mitigation regardless.
+>
 > **Latest (2026-12-31 — bf4f4da regression FIXED by Grok (`9362f5c`,
 > cut-and-verify per dossier §9); planar-decimation feature COMPLETE,
 > pushed as `42e2ed7`; main green):** Grok's fix landed on origin/main

@@ -77,7 +77,8 @@ round-trip, faces matched by centroid:
   brings them to 0.0006..0.018.
 
 **Gemini in-memory pcurve heal** (`work/OCCT_TOLERANCE_FIX_HANDOFF.md`,
-`work/test_pcurve_heal.py`): **deferred.**
+`work/pcurve_heal_proposal.py`, renamed from `test_pcurve_heal.py`
+2026-12-31): **deferred.**
 - As written, it crashes on OCP 7.9.3.1: `TopTools_ListOfShape` has no
   `cbegin`, and `BRep_Tool.Curve_s` needs output arguments.
 - With those patched, on the real solid it leaves all 20 edges loose (max

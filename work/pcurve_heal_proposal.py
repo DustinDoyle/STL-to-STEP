@@ -1,9 +1,20 @@
-"""Unit tests for in-memory OCCT pcurve rebuilding and tolerance healing."""
+"""Harness for the DEFERRED in-memory OCCT pcurve-heal proposal.
+
+NOT collected by pytest: renamed from ``test_pcurve_heal.py`` on
+2026-12-31 (Dustin's call) because the proposal it tests is deferred
+(see ``work/OCCT_TOLERANCE_QUIRK.md`` Findings) and its synthetic
+fixture does not reproduce the production defect. Kept for reference
+and for the candidate-sequence evaluation described in
+``work/pcurve_heal_candidate_20261231.md``. The xfail marker below is
+dormant while the file is uncollected; it fires honestly if the file is
+ever renamed back.
+"""
 
 from __future__ import annotations
 
 import pytest
 from OCP.BRep import BRep_Builder, BRep_Tool
+from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepGProp import BRepGProp
@@ -61,11 +72,7 @@ def heal_bloated_pcurves_in_memory(
             continue
 
         face_list = edge_to_faces.FindFromIndex(idx)
-        faces = []
-        it = face_list.cbegin()
-        while it != face_list.cend():
-            faces.append(TopoDS.Face_s(it.Value()))
-            it.Next()
+        faces = [TopoDS.Face_s(f) for f in face_list]
 
         for face in faces:
             sbe.RemovePCurve(edge, face)
@@ -140,7 +147,9 @@ def _build_corrupted_rim_box(bloat_tol: float = 0.21) -> TopoDS_Shape:
         ):
             face_list = edge_to_faces.FindFromIndex(idx)
             first_face = TopoDS.Face_s(face_list.First())
-            _, first_param, last_param = BRep_Tool.Curve_s(edge)
+            adaptor = BRepAdaptor_Curve(edge)
+            first_param, last_param = (adaptor.FirstParameter(),
+                                       adaptor.LastParameter())
 
             # Inject a shifted 2D pcurve offset by 0.20 mm in UV space
             bad_pcurve = Geom2d_Line(gp_Pnt2d(0.20, 10.0), gp_Dir2d(1.0, 0.0))
@@ -165,6 +174,15 @@ def _make_rim_quarter_cylinder_tool() -> TopoDS_Shape:
     return tool
 
 
+@pytest.mark.xfail(
+    reason="Deferred 2026-12-31 (work/OCCT_TOLERANCE_QUIRK.md, Findings): "
+    "with the OCP API bugs patched, the FixAddCurve3d/FixAddPCurve rebuild "
+    "still leaves the real Chair Tray solid's 20 circle edges loose and the "
+    "3 mm cut failing, and this synthetic fixture does not reproduce that "
+    "defect. Candidate replacement sequence: "
+    "work/pcurve_heal_candidate_20261231.md (not yet verified on the real solid).",
+    strict=False,
+)
 def test_heal_bloated_pcurves_restores_tight_tolerance_and_cut() -> None:
     """Verify healing shrinks edge tolerances from >0.20 mm to <1e-3 mm and restores boolean cuts."""
     bloated_solid = _build_corrupted_rim_box(bloat_tol=0.21)
