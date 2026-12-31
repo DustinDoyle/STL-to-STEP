@@ -646,7 +646,7 @@ class STLToSTEPGui:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("STL-to-STEP Batch Test Harness (Windows 11)")
-        self.root.geometry("980x700")
+        self.root.geometry("1080x700")
         self.root.minsize(820, 580)
 
         self.files: list[Path] = []
@@ -976,7 +976,7 @@ class STLToSTEPGui:
             # error-snippet column starts wide enough to read at the
             # default window width (Dustin 2026-12-27); only "note"
             # stretches when the window is resized.
-            "status": ("Status", 75),
+            "status": ("Status", 85),
             "time_s": ("Time", 65),
             "in_kb": ("In (KB)", 65),
             "out_kb": ("Out (KB)", 65),
@@ -1885,7 +1885,10 @@ def _startup_geometry(monitors: list[tuple]) -> tuple:
     if _is_combined_desktop(monitor):
         # The combined output does not reveal individual monitor boundaries.
         mw, mh = min(mw, 1920), min(mh, 1080)
-    width = min(980, max(1, mw - 80))
+    # Default window width grew 980 -> 1080 (Dustin 2026-12-30). The
+    # mw - 80 margin keeps the window inside the monitor, so the extra
+    # 100 px only applies on screens wide enough to fit it.
+    width = min(1080, max(1, mw - 80))
     height = min(700, max(1, mh - 120))
 
     def offset(available, size):
