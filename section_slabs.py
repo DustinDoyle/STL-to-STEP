@@ -15,6 +15,9 @@ loss, then translated back to world coordinates.
 import collections
 import numpy as np
 
+# Cross-slab loop canonicalization (see _canonicalize_loop).
+_CANONICALIZE_LOOPS = True
+
 
 def _poly_area_2d(p):
     p = np.asarray(p, dtype=float)
@@ -217,6 +220,43 @@ def _arc_ok(p, tol):
     return fit
 
 
+def _arc_status(p, tol):
+    """Classify a candidate arc run as ("ok", fit), ("short", None) or ("bad", None).
+
+    "short" means the points still lie on a circle but the run is not yet long
+    enough (angular span < 25 deg) or not curved enough (sagitta small) to be
+    accepted as an arc; extending the run may still succeed, so it must not
+    count as an arc failure.  "bad" means the points genuinely leave the circle.
+    """
+    fit = _fit_circle_2d(p)
+    if fit is None:
+        return "short", None
+    c, r, err = fit
+    if err > tol:
+        return "bad", None
+    length = float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
+    if r > max(1000.0, 20.0 * length):
+        return "short", None
+    if r < tol * 2.0:
+        return "bad", None
+    ang = np.unwrap(np.arctan2(p[:, 1] - c[1], p[:, 0] - c[0]))
+    da = np.diff(ang)
+    span = float(ang[-1] - ang[0])
+    if abs(span) > np.radians(350.0):
+        return "bad", None
+    if float(np.sum(np.abs(da))) > abs(span) + np.radians(25.0):
+        return "bad", None
+    if abs(span) < np.radians(25.0):
+        return "short", None
+    chord = p[-1] - p[0]
+    cl = float(np.linalg.norm(chord))
+    if cl > 1e-9:
+        n = np.array([-chord[1], chord[0]]) / cl
+        if float(np.max(np.abs((p - p[0]) @ n))) < tol * 1.5:
+            return "short", None
+    return "ok", fit
+
+
 def _segment_contour(p, tol):
     """Minimum-segment decomposition of a closed 2D contour into lines and arcs."""
     p = np.asarray(p, dtype=float)
@@ -278,11 +318,12 @@ def _segment_contour(p, tol):
                 else:
                     typ = None
                     if arc_alive and (j - i) >= 3:
-                        if _arc_ok(s, tol) is not None:
+                        status, _ = _arc_status(s, tol)
+                        if status == "ok":
                             typ = "arc"
                             penalty = 1.15
                             arc_fail = 0
-                        else:
+                        elif status == "bad":
                             arc_fail += 1
                             if (j - i) > 5 and arc_fail >= 3:
                                 arc_alive = False
@@ -346,6 +387,27 @@ def _seg_intersections(a, b):
     n = np.array([-e[1], e[0]])
     h = float(np.sqrt(h2))
     return [mid + s * h * n for s in (-1.0, 1.0)]
+
+
+def _arc_within_samples(edge, s, axis, margin=0.35):
+    """True unless an arc edge bulges outside the bounding box of its samples.
+
+    A three-point arc built from joints that were moved by intersection can
+    take the complementary (long) way round and extend far beyond the contour.
+    """
+    try:
+        bb = edge.BoundingBox()
+    except Exception:
+        return True
+    dims = [d for d in range(3) if d != axis]
+    lo = (bb.xmin, bb.ymin, bb.zmin)
+    hi = (bb.xmax, bb.ymax, bb.zmax)
+    s_lo = s.min(axis=0)
+    s_hi = s.max(axis=0)
+    for k, d in enumerate(dims):
+        if lo[d] < s_lo[k] - margin or hi[d] > s_hi[k] + margin:
+            return False
+    return True
 
 
 def _make_wire(p, axis, level, tol=0.04):
@@ -440,7 +502,11 @@ def _make_wire(p, axis, level, tol=0.04):
                     n_ch = np.array([-chord_d[1], chord_d[0]]) / cl
                     sag = abs(float(np.dot(mm - a, n_ch)))
                     if sag > 1e-4 and float(np.linalg.norm(mm - a)) < cl and float(np.linalg.norm(mm - b)) < cl:
-                        edges.append(cq.Edge.makeThreePointArc(vec(a), vec(mm), vec(b)))
+                        arc_e = cq.Edge.makeThreePointArc(vec(a), vec(mm), vec(b))
+                        if _arc_within_samples(arc_e, s, axis):
+                            edges.append(arc_e)
+                        else:
+                            edges.append(cq.Edge.makeLine(vec(a), vec(b)))
                     else:
                         edges.append(cq.Edge.makeLine(vec(a), vec(b)))
                 else:
@@ -448,7 +514,11 @@ def _make_wire(p, axis, level, tol=0.04):
             else:
                 am = aa + 0.5 * span
                 mm = c + r * np.array([np.cos(am), np.sin(am)])
-                edges.append(cq.Edge.makeThreePointArc(vec(a), vec(mm), vec(b)))
+                arc_e = cq.Edge.makeThreePointArc(vec(a), vec(mm), vec(b))
+                if _arc_within_samples(arc_e, s, axis):
+                    edges.append(arc_e)
+                else:
+                    edges.append(cq.Edge.makeLine(vec(a), vec(b)))
     return cq.Wire.assembleEdges(edges)
 
 
@@ -504,7 +574,36 @@ def _build_validated_face(p_outer, p_inners, axis, low, tol):
     return None
 
 
-def _extrude_section(body, axis, level, low, high, tol=0.04):
+def _canonicalize_loop(poly, registry):
+    """Reuse an earlier slab's loop when this loop is the same contour.
+
+    Adjacent slabs are sliced and fitted independently, so a wall that runs
+    straight through a slab boundary can come out a few 1e-3 mm different on
+    each side; fusing those near-coincident faces leaves slivers or invalid
+    solids.  Two loops are the same contour when their areas agree within
+    0.5 %, their bounding boxes within 0.08 mm and their vertex Hausdorff
+    distance is below 0.25 mm.
+    """
+    if registry is None:
+        return poly
+    p = np.asarray(poly, dtype=float)
+    a = abs(_poly_area_2d(p))
+    lo = p.min(axis=0)
+    hi = p.max(axis=0)
+    for cp, ca, clo, chi in registry:
+        if abs(a - ca) > max(0.05, 0.005 * max(a, ca)):
+            continue
+        if np.max(np.abs(lo - clo)) >= 0.08 or np.max(np.abs(hi - chi)) >= 0.08:
+            continue
+        d1 = np.sqrt(((p[:, None, :] - cp[None, :, :]) ** 2).sum(-1)).min(axis=1).max()
+        d2 = np.sqrt(((cp[:, None, :] - p[None, :, :]) ** 2).sum(-1)).min(axis=1).max()
+        if max(d1, d2) < 0.25:
+            return cp
+    registry.append((p, a, lo, hi))
+    return p
+
+
+def _extrude_section(body, axis, level, low, high, tol=0.04, registry=None):
     import cadquery as cq
 
     loops = _slice_sections(body, axis, level)
@@ -531,8 +630,9 @@ def _extrude_section(body, axis, level, low, high, tol=0.04):
             if parents:
                 continue
             from contour_cleanup import clean_loop
-            inner_loops.append(clean_loop(q))
-        face = _build_validated_face(p, inner_loops, axis, low, tol)
+            inner_loops.append(_canonicalize_loop(clean_loop(q), registry))
+        face = _build_validated_face(
+            _canonicalize_loop(p, registry), inner_loops, axis, low, tol)
         if face is None:
             return None
         ext = np.zeros(3)
@@ -603,6 +703,18 @@ def _fuse_shapes(shapes):
     shapes = [s for s in shapes if s is not None]
     if not shapes:
         return None
+    if len(shapes) == 1:
+        return shapes[0]
+    # A slab built from several disjoint islands is a Compound; unpack it so
+    # every island takes part in the fuse.
+    flat = []
+    for sh in shapes:
+        subs = sh.Solids()
+        if len(subs) > 1:
+            flat.extend(subs)
+        else:
+            flat.append(sh)
+    shapes = flat
     if len(shapes) == 1:
         return shapes[0]
     sol = shapes[0].fuse(*shapes[1:])
@@ -700,9 +812,10 @@ def _build_along_axis(body, axis, cones=None, max_depth=1):
         if len(ls) - 1 > 16:
             return None, ls
     parts = []
+    registry = [] if _CANONICALIZE_LOOPS else None
     for lo, hi in zip(ls[:-1], ls[1:]):
         mid = 0.5 * (lo + hi)
-        s = _extrude_section(body, axis, mid, lo, hi)
+        s = _extrude_section(body, axis, mid, lo, hi, registry=registry)
         if s is None:
             return None, ls
         parts.append(s)
