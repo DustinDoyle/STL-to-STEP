@@ -17,10 +17,14 @@ Measured history (cadquery 2.8.0 / OCP, deterministic):
                             output vol  83986.451 mm^3 (euler -68)
                             0.354% volume error, deviation max 6.911 mm
 
-2026-12-31 parametric slab + chamfer-band draft (work/SPRING_WINDER_PARAMETRIC_20261231.md):
+2026-12-31 parametric slab + chamfer-band draft + oblique-plane cutter + hygiene
+(work/SPRING_WINDER_PARAMETRIC_20261231.md):
   - section_slabs fixes: short-vs-bad arc status, arc bbox guard in _make_wire,
-    compound unpacking in _fuse_shapes, cross-slab loop canonicalization, and
-    gated outer-rim chamfer-band DraftAngle with mesh-derived angle.
+    compound unpacking in _fuse_shapes, cross-slab loop canonicalization,
+    gated outer-rim chamfer-band DraftAngle, and gated cluster-bounded
+    oblique-plane half-space cutter (with concave pair intersection).
+  - mesh_hygiene: conservative removal of Top's stray 10-face inverted sliver
+    so cleaned input Euler is -66 (genus 34).
   Spring Winder Bottom.stl  rc=0 (EXIT_OK)
                             input vol  64120.137 mm^3 (CAD spec 64113.026)
                             output vol 64112.553 mm^3 (error 0.012% vs mesh,
@@ -28,12 +32,15 @@ Measured history (cadquery 2.8.0 / OCP, deterministic):
                             deviation max 0.0221 mm (in->out 0.0201, out->in
                             0.0221, limit 0.5931 mm), 122 analytic faces
                             (68 plane, 49 cylinder, 5 cone, 0 B-splines).
-  Spring Winder Top.stl     rc=4 (EXIT_FIDELITY; oblique roof/underside cuts,
-                            stray-sliver hygiene, and 1.00 mm engraved back-wall
-                            text remain open)
-                            output vol 83280.416 mm^3 (error 1.192%),
-                            Euler -65 -> -68, deviation max 8.206 mm,
-                            364 analytic faces (270 plane, 94 cylinder, 0 B-splines).
+  Spring Winder Top.stl     rc=4 (EXIT_FIDELITY; reason=deviation only --
+                            topology now matches Euler -66 -> -66, genus 34;
+                            remaining deviation is local curved transitions +
+                            1.00 mm engraved back-wall text)
+                            output vol 84070.381 mm^3 (error 0.254% vs mesh,
+                            0.219% vs spec), Euler -66 -> -66 (match),
+                            deviation max 2.492 mm (in->out 2.492, out->in
+                            1.710, limit 0.7497 mm), 259 analytic faces
+                            (184 plane, 75 cylinder, 0 B-splines).
 
 Dustin's CAD specs (volume 84254.939 / 64113.026 mm^3 at density
 0.00785 g/mm^3) match the STL inputs within tessellation tolerance and
@@ -51,24 +58,24 @@ if REPO not in sys.path:
 
 import fidelity
 import main as main_mod
+import mesh_hygiene
 from reconstruct import check_manifold
 
 FIXTURE_DIR = os.path.join(REPO, "fixtures", "stl")
 
-# (fixture, dustin_spec_volume, expected_rc, pinned_output_volume, output_euler, expect_euler_match)
+# (fixture, dustin_spec_volume, expected_rc, pinned_output_volume, output_euler)
 CASES = [
-    ("Spring Winder Bottom.stl", 64113.026, main_mod.EXIT_OK, 64112.5528, -10, True),
-    ("Spring Winder Top.stl", 84254.939, main_mod.EXIT_FIDELITY, 83280.4155, -68, False),
+    ("Spring Winder Bottom.stl", 64113.026, main_mod.EXIT_OK, 64112.5528, -10),
+    ("Spring Winder Top.stl", 84254.939, main_mod.EXIT_FIDELITY, 84070.3812, -66),
 ]
 
 
 @pytest.mark.parametrize(
-    "name,spec_volume,expected_rc,out_volume,out_euler,expect_euler_match",
+    "name,spec_volume,expected_rc,out_volume,out_euler",
     CASES,
 )
 def test_spring_winder_pipeline_fidelity_pinned(
-    name, spec_volume, expected_rc, out_volume, out_euler, expect_euler_match,
-    tmp_path,
+    name, spec_volume, expected_rc, out_volume, out_euler, tmp_path,
 ):
     stl = os.path.join(FIXTURE_DIR, name)
     if not os.path.isfile(stl):
@@ -77,6 +84,13 @@ def test_spring_winder_pipeline_fidelity_pinned(
     # The STL input matches Dustin's CAD spec within tessellation tolerance.
     in_body = fidelity._load_input(stl)[0]
     assert in_body["volume"] == pytest.approx(spec_volume, rel=1e-3)
+
+    # Hygiene-cleaned input topology (what main.py checks against).
+    rv, rf = mesh_hygiene.load_stl(stl)
+    cv, cf, _ = mesh_hygiene.strip_stray_components(rv, rf)
+    mv, mf = mesh_hygiene.merge_vertices(cv, cf)
+    import trimesh
+    clean_euler = int(trimesh.Trimesh(vertices=mv, faces=mf, process=False).euler_number)
 
     out = str(tmp_path / name.replace(".stl", ".step"))
     rc = main_mod.run(stl, out)
@@ -94,10 +108,6 @@ def test_spring_winder_pipeline_fidelity_pinned(
     )
 
     out_body = fidelity._solid_body(s)
-    rel_tol = 0.005 if expected_rc == main_mod.EXIT_OK else 0.02
-    assert out_body["volume"] == pytest.approx(out_volume, rel=rel_tol)
+    assert out_body["volume"] == pytest.approx(out_volume, rel=0.005)
     assert out_body["euler"] == out_euler
-    if expect_euler_match:
-        assert out_body["euler"] == in_body["euler"]
-    else:
-        assert out_body["euler"] != in_body["euler"]
+    assert out_body["euler"] == clean_euler

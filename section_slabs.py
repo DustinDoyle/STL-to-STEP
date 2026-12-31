@@ -1096,6 +1096,298 @@ def _build_along_axis_drafted(body, axis, bands, cones=None):
     return sol, ls
 
 
+
+def _find_oblique_planes(body, axis, min_area=None):
+    """Find connected coplanar oblique triangle patches along axis.
+
+    Returns a list of dicts {area, n, d, pmin, pmax, pts} sorted by descending
+    area, where n is the outward unit normal and d = n . c is the plane offset.
+    """
+    tri, N, A = _face_normals_areas(body)
+    if min_area is None:
+        min_area = max(35.0, 0.002 * body["diag"] ** 2)
+    na = np.abs(N[:, axis])
+    idxs = np.where((na > 0.05) & (na < 0.99))[0]
+    if len(idxs) == 0:
+        return []
+    fc = tri[idxs].mean(axis=1)
+    fn = N[idxs]
+    fa = A[idxs]
+    # Face adjacency among oblique triangles via quantized shared edges
+    v_all = np.round(tri[idxs] * 1e4).astype(np.int64)
+    edge_map = {}
+    adj = [[] for _ in range(len(idxs))]
+    for li in range(len(idxs)):
+        pts = [tuple(v_all[li, k]) for k in range(3)]
+        for a, b in ((pts[0], pts[1]), (pts[1], pts[2]), (pts[2], pts[0])):
+            ek = (a, b) if a < b else (b, a)
+            prev = edge_map.get(ek)
+            if prev is None:
+                edge_map[ek] = li
+            else:
+                adj[li].append(prev)
+                adj[prev].append(li)
+    visited = np.zeros(len(idxs), dtype=bool)
+    planes = []
+    for seed in np.argsort(-fa):
+        if visited[seed]:
+            continue
+        n0 = fn[seed]
+        d0 = float(np.dot(n0, fc[seed]))
+        stack = [int(seed)]
+        visited[seed] = True
+        comp = []
+        while stack:
+            u = stack.pop()
+            comp.append(u)
+            for nb in adj[u]:
+                if (not visited[nb]
+                        and float(np.dot(fn[nb], n0)) > 0.9985
+                        and abs(float(np.dot(fc[nb], n0)) - d0) < 0.2):
+                    visited[nb] = True
+                    stack.append(nb)
+        sub = np.asarray(comp, dtype=int)
+        a_tot = float(fa[sub].sum())
+        if a_tot < min_area:
+            continue
+        n_avg = (fn[sub] * fa[sub, None]).sum(axis=0)
+        n_len = float(np.linalg.norm(n_avg))
+        if n_len < 1e-9:
+            continue
+        n_avg = n_avg / n_len
+        d_avg = float(((fc[sub] @ n_avg) * fa[sub]).sum() / a_tot)
+        sub_tri = tri[idxs[sub]].reshape(-1, 3)
+        planes.append({
+            "area": a_tot,
+            "n": n_avg,
+            "d": d_avg,
+            "pmin": sub_tri.min(axis=0),
+            "pmax": sub_tri.max(axis=0),
+            "pts": sub_tri,
+        })
+    planes.sort(key=lambda p: -p["area"])
+    return planes
+
+
+def _make_halfspace_solid(n, d, size):
+    import cadquery as cq
+    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeHalfSpace
+
+    pt = n * d
+    pln = gp_Pln(
+        gp_Pnt(float(pt[0]), float(pt[1]), float(pt[2])),
+        gp_Dir(float(n[0]), float(n[1]), float(n[2])),
+    )
+    face = BRepBuilderAPI_MakeFace(pln, -size, size, -size, size).Face()
+    ref = pt + n * max(5.0, 0.05 * size)
+    return cq.Solid(
+        BRepPrimAPI_MakeHalfSpace(
+            face, gp_Pnt(float(ref[0]), float(ref[1]), float(ref[2]))
+        ).Solid()
+    )
+
+
+def _make_oblique_cut_box(pmin, pmax, ns, axis, body, is_large, pad_tan=0.25):
+    import cadquery as cq
+
+    lo = pmin.copy() - pad_tan
+    hi = pmax.copy() + pad_tan
+    span = body["hi"] - body["lo"]
+    if is_large:
+        for k in range(3):
+            edge_tol = min(2.5, 0.04 * float(span[k]))
+            if pmin[k] - float(body["lo"][k]) <= edge_tol:
+                lo[k] = float(body["lo"][k]) - 5.0
+            if float(body["hi"][k]) - pmax[k] <= edge_tol:
+                hi[k] = float(body["hi"][k]) + 5.0
+    for n in ns:
+        for k in range(3):
+            if k == axis:
+                if n[k] > 0.05:
+                    hi[k] = max(hi[k], float(body["hi"][k]) + 5.0) if is_large else (hi[k] + 4.0)
+                elif n[k] < -0.05:
+                    lo[k] = min(lo[k], float(body["lo"][k]) - 5.0) if is_large else (lo[k] - 4.0)
+            elif not is_large:
+                if n[k] > 0.05:
+                    hi[k] += 4.0
+                elif n[k] < -0.05:
+                    lo[k] -= 4.0
+    sz = hi - lo
+    if np.any(sz <= 0.05):
+        return None
+    return cq.Solid.makeBox(
+        float(sz[0]), float(sz[1]), float(sz[2]),
+        cq.Vector(float(lo[0]), float(lo[1]), float(lo[2])),
+    )
+
+
+def _build_oblique_cut_tools(planes, axis, body):
+    """Build cluster-bounded half-space tools, intersecting concave plane pairs."""
+    large_thr = max(100.0, 0.004 * body["diag"] ** 2)
+    large = [i for i, p in enumerate(planes) if p["area"] >= large_thr]
+    if not large:
+        return []
+    hs_size = max(500.0, 4.0 * float(body["diag"]))
+    concave_with = {i: [] for i in large}
+    for ai in range(len(large)):
+        i = large[ai]
+        pi = planes[i]
+        for bi in range(ai + 1, len(large)):
+            j = large[bi]
+            pj = planes[j]
+            if (np.any(pi["pmin"] > pj["pmax"] + 2.0)
+                    or np.any(pj["pmin"] > pi["pmax"] + 2.0)):
+                continue
+            vi_in_j = float((pi["pts"] @ pj["n"] - pj["d"]).max())
+            vj_in_i = float((pj["pts"] @ pi["n"] - pi["d"]).max())
+            if vi_in_j > 0.5 and vj_in_i > 0.5:
+                concave_with[i].append(j)
+                concave_with[j].append(i)
+
+    seen = set()
+    tools = []
+    for i in large:
+        if i in seen:
+            continue
+        if concave_with[i]:
+            comp = []
+            st = [i]
+            seen.add(i)
+            while st:
+                u = st.pop()
+                comp.append(u)
+                for nb in concave_with[u]:
+                    if nb not in seen:
+                        seen.add(nb)
+                        st.append(nb)
+            uniq = []
+            for idx in comp:
+                p = planes[idx]
+                if not any(
+                    float(np.dot(p["n"], q["n"])) > 0.999 and abs(p["d"] - q["d"]) < 0.15
+                    for q in uniq
+                ):
+                    uniq.append(p)
+            pmin = np.min([planes[idx]["pmin"] for idx in comp], axis=0)
+            pmax = np.max([planes[idx]["pmax"] for idx in comp], axis=0)
+            box = _make_oblique_cut_box(
+                pmin, pmax, [p["n"] for p in uniq], axis, body, is_large=True
+            )
+            if box is None:
+                continue
+            hs = _make_halfspace_solid(uniq[0]["n"], uniq[0]["d"], hs_size)
+            for p in uniq[1:]:
+                hs = hs.intersect(_make_halfspace_solid(p["n"], p["d"], hs_size))
+            tools.append((sum(planes[idx]["area"] for idx in comp), hs.intersect(box)))
+        else:
+            seen.add(i)
+            p = planes[i]
+            box = _make_oblique_cut_box(
+                p["pmin"], p["pmax"], [p["n"]], axis, body, is_large=True
+            )
+            if box is not None:
+                hs = _make_halfspace_solid(p["n"], p["d"], hs_size).intersect(box)
+                tools.append((p["area"], hs))
+    for i, p in enumerate(planes):
+        if i in seen:
+            continue
+        box = _make_oblique_cut_box(
+            p["pmin"], p["pmax"], [p["n"]], axis, body, is_large=False
+        )
+        if box is not None:
+            hs = _make_halfspace_solid(p["n"], p["d"], hs_size).intersect(box)
+            tools.append((p["area"], hs))
+    tools.sort(key=lambda x: -x[0])
+    return [t for _, t in tools]
+
+
+def _build_along_axis_oblique(body, axis, planes, cones=None):
+    """Build slabs with multi-height sampling and cluster-bounded oblique cuts."""
+    from reconstruct import check_manifold
+
+    tools = _build_oblique_cut_tools(planes, axis, body)
+    if not tools:
+        return None, []
+    # Tight planar-level threshold (0.999) avoids spurious cylinder-tangent
+    # levels while keeping genuine small planar steps.
+    tri, N, A = _face_normals_areas(body)
+    mask = np.abs(N[:, axis]) > 0.999
+    cs = tri[mask, :, axis].mean(axis=1)
+    aa = A[mask]
+    order = np.argsort(cs)
+    groups = []
+    for k in order:
+        c = float(cs[k])
+        a = float(aa[k])
+        if groups and abs(c - groups[-1][0] / groups[-1][1]) <= 0.15:
+            groups[-1][0] += c * a
+            groups[-1][1] += a
+        else:
+            groups.append([c * a, a])
+    lo_b = float(body["lo"][axis])
+    hi_b = float(body["hi"][axis])
+    min_area = max(2.0, min(6.0, 0.003 * body["diag"] ** 2))
+    ls = [lo_b]
+    for ca, a in groups:
+        c = ca / a
+        if a >= min_area and (c - lo_b) > 0.15 and (hi_b - c) > 0.15:
+            ls.append(c)
+    ls.append(hi_b)
+    if len(ls) - 1 > 16:
+        return None, ls
+
+    registry = [] if _CANONICALIZE_LOOPS else None
+    parts = []
+    for lo, hi in zip(ls[:-1], ls[1:]):
+        h = hi - lo
+        eps = min(0.3, 0.1 * h)
+        cands = [lo + eps, lo + 0.25 * h, 0.5 * (lo + hi), hi - 0.25 * h, hi - eps]
+        scored = [(_section_net_area(body, axis, lv)[0], lv) for lv in cands]
+        a_min = min(x[0] for x in scored)
+        a_max = max(x[0] for x in scored)
+        if a_max > 1.08 * max(a_min, 1e-6):
+            sample = max(scored, key=lambda x: x[0])[1]
+        else:
+            sample = 0.5 * (lo + hi)
+        s = _extrude_section(body, axis, sample, lo, hi, registry=registry)
+        if s is None:
+            return None, ls
+        parts.append(s)
+
+    sol = _fuse_shapes(parts)
+    if sol is None:
+        return None, ls
+    ss = sol.Solids()
+    if len(ss) != 1 or not ss[0].isValid() or check_manifold(ss[0]) != 0:
+        return None, ls
+    cur = ss[0]
+    any_cut = False
+    for tool in tools:
+        try:
+            cand = cur.cut(tool)
+            try:
+                cand = cand.clean()
+            except Exception:
+                pass
+            css = cand.Solids()
+            if (len(css) == 1 and css[0].isValid()
+                    and check_manifold(css[0]) == 0
+                    and css[0].Volume() < cur.Volume() - 1e-2):
+                cur = css[0]
+                any_cut = True
+        except Exception:
+            continue
+    if not any_cut:
+        return None, ls
+    if cones:
+        cur = _cut_local_cones(cur, body, cones)
+    if any(f.Area() < 1e-6 for f in cur.Faces()):
+        return None, ls
+    return cur, ls
+
+
 def _build_along_axis(body, axis, cones=None, max_depth=1):
     from reconstruct import check_manifold
 
@@ -1237,6 +1529,58 @@ def recover_component(T, cones=None):
                                 best = (dkey, dwsol, dinfo)
                             if dcmp["passed"]:
                                 return dwsol, dinfo
+            # Gated oblique-plane half-space cutter: only run when the undrafted
+            # slab candidate did not pass and large oblique planar clusters exist.
+            oplanes = _find_oblique_planes(body, axis)
+            if oplanes:
+                try:
+                    osol, ols = _build_along_axis_oblique(
+                        body, axis, oplanes, cones=cones
+                    )
+                except Exception:
+                    osol, ols = None, []
+                if (osol is not None
+                        and not any(
+                            f.geomType() in ("BSPLINE", "BEZIER", "OTHER")
+                            for f in osol.Faces()
+                        )):
+                    owsol = osol.translate(
+                        cq.Vector(float(origin[0]), float(origin[1]), float(origin[2]))
+                    )
+                    try:
+                        ocmp = revolved.compare(T, owsol)
+                    except Exception:
+                        ocmp = None
+                    if ocmp is not None:
+                        oeul = _solid_euler(owsol)
+                        oeul_ok = oeul == body["euler"]
+                        beul_err = abs(_solid_euler(world_sol) - body["euler"])
+                        oeul_err = abs(oeul - body["euler"])
+                        oimproved = (
+                            ocmp["passed"]
+                            or (
+                                ocmp["deviation"] < cmp["deviation"]
+                                and ocmp["volume_error"] <= cmp["volume_error"] + 0.01
+                            )
+                            or (oeul_ok and not euler_ok and ocmp["deviation"] < cmp["deviation"])
+                        )
+                        if oeul_err <= beul_err and oimproved:
+                            okey = (
+                                0 if ocmp["passed"] else 1,
+                                0 if oeul_ok else 1,
+                                round(ocmp["volume_error"], 4)
+                                + 0.5 * (ocmp["deviation"] / max(body["diag"], 1e-6)),
+                            )
+                            oinfo = {
+                                "axis": axis,
+                                "n_slabs": len(ols) - 1,
+                                "compare": ocmp,
+                                "euler_match": oeul_ok,
+                            }
+                            if best is None or okey < best[0]:
+                                best = (okey, owsol, oinfo)
+                            if ocmp["passed"]:
+                                return owsol, oinfo
             if euler_ok and cmp["volume_error"] < 0.03:
                 break
         if best is not None and best[2]["euler_match"] and best[2]["compare"]["volume_error"] < 0.03:
