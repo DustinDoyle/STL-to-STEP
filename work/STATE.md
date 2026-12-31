@@ -5,6 +5,35 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-31 night III (documentation session — two consolidation docs,
+LOCAL ONLY on `diagnose/spring-winder-quality`, NOT pushed):_
+- **Task:** Dustin asked for (1) a brief for Grok documenting EVERY issue
+  found getting Spring Winder Top/Bottom to exit 0, so Grok can attempt a
+  FULLY PARAMETRIC, non-triangulated model (the current exit-0 on branch
+  `fix/spring-winder-exit0` @ `fa9475b`, worktree `/tmp/opencode/cadrev-sw`,
+  is a mesh/decimation fallback — NOT parametric; the parametric route is
+  still rc=4 on every branch); and (2) a single consolidated sweep of every
+  still-relevant question and decision for Dustin from every work branch
+  and every document.
+- **Delivered (both committed on this branch, `b920dd3` + docs commit):**
+  `work/GROK_BRIEF_spring_winder_parametric_20261231.md` — mission + fixture
+  facts/GT + every issue chronologically (Issues 1.1–4.1: Top sliver, face
+  #5 mesher refusal, silent slab drop → bbox fallback, Bottom 71.8% curved
+  vs line+arc slabs + adoption gate, tolerance quirk, decimation-fallback
+  route, `snap_near_collinear` dead end) + acceptance criteria + standing
+  constraints + repro/branch state + triage directions 1–6.
+  `work/OPEN_QUESTIONS_AND_DECISIONS_20261231.md` — Q1–Q29 with doc + line
+  refs swept across all 4 branches (`main` `bdeba26`, `diagnose/...`
+  `b920dd3`, `feature/planar-decimation` `42e2ed7` pushed,
+  `fix/spring-winder-exit0` `fa9475b`) + the golden-ledger (A)/(B)/(C)
+  decision + push go-aheads + tier medium/full + the branch integration
+  plan + closed-items context. Pointer bullet added to
+  `work/CURRENT_HANDOFF.md` §3.
+- **Verified:** every citation re-checked against the files 2026-12-31
+  (line anchors, branch tips, test numbers 414/10/0 + 353/2, `.git` size
+  79 MB vs the 200 MB LFS trigger). No code changed on any branch; no
+  pushes.
+
 _2026-12-31 night (Spring Winder Top/Bottom quality session — root cause +
 general-purpose tessellation fix on branch `diagnose/spring-winder-quality`;
 LOCAL ONLY, NOT pushed — Dustin's morning go-ahead required; main untouched

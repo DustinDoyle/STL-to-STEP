@@ -970,6 +970,18 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 - Promised shape batch: cylinders, cubes, cones, tetris blocks, pill,
   football with real dimensions — Dustin supplies files.
 - Solution ideas per todo: `work/TODO_ANALYSIS_20261228.md` (kept live).
+- **NEW 2026-12-31 (night III, docs session):** two consolidation docs on
+  this branch (local-only, NOT pushed):
+  `work/GROK_BRIEF_spring_winder_parametric_20261231.md` — the complete
+  issue inventory + mission brief for the Grok assignment "fully parametric
+  non-triangulated Spring Winder model" (the current exit-0 on
+  `fix/spring-winder-exit0` @ `fa9475b` is a decimation/mesh fallback, NOT
+  parametric; parametric is still rc=4 on every branch).
+  `work/OPEN_QUESTIONS_AND_DECISIONS_20261231.md` — the single consolidated
+  sweep of EVERY still-relevant question/decision for Dustin from every
+  work branch and document (Q1–Q29 with doc + line refs, incl. the golden
+  ledger (A)/(B)/(C) decision, push go-aheads, and the branch integration
+  plan). Read that doc first for the morning rulings.
 
 ## 4. Dustin's multi-tier harness (his `8a2fb30`; verified working)
 
