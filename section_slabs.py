@@ -1223,6 +1223,77 @@ def _make_oblique_cut_box(pmin, pmax, ns, axis, body, is_large, pad_tan=0.25):
     )
 
 
+
+def _make_oblique_cut_prism(pts, pmin, pmax, ns, axis, body, is_large, pad_tan=0.25):
+    """Build a cluster-bounded cut volume along axis.
+
+    When a large oblique planar cluster has a non-rectangular 2D footprint in
+    the cross-sectional plane (convex-hull area < 88% of 2D bbox area), extrude
+    its snapped 2D convex hull along axis instead of an axis-aligned box so the
+    cut does not over-trim adjacent curved blends or walls.  Pure analytic
+    planar faces (0 BSplines); falls back to _make_oblique_cut_box otherwise.
+    """
+    import cadquery as cq
+
+    u, v_ax = [k for k in range(3) if k != axis]
+    pts2 = pts[:, [u, v_ax]]
+    bbox_a = float((pmax[u] - pmin[u]) * (pmax[v_ax] - pmin[v_ax]))
+    use_hull = False
+    hull = None
+    if is_large and len(pts2) >= 6 and bbox_a > 1e-3:
+        try:
+            from scipy.spatial import ConvexHull
+            hull = ConvexHull(pts2)
+            if hull.volume < 0.88 * bbox_a:
+                use_hull = True
+        except Exception:
+            use_hull = False
+    if not use_hull or hull is None:
+        return _make_oblique_cut_box(pmin, pmax, ns, axis, body, is_large, pad_tan)
+
+    try:
+        from scipy.spatial import ConvexHull
+        span = body["hi"] - body["lo"]
+        hp = pts2[hull.vertices]
+        edge_tol_u = min(2.5, 0.04 * float(span[u]))
+        edge_tol_v = min(2.5, 0.04 * float(span[v_ax]))
+        hp_out = hp.copy()
+        cen2 = hp.mean(axis=0)
+        for k in range(len(hp_out)):
+            d = hp_out[k] - cen2
+            dl = float(np.linalg.norm(d))
+            if dl > 1e-9:
+                hp_out[k] = hp_out[k] + pad_tan * (d / dl)
+            if hp[k, 0] - float(body["lo"][u]) <= edge_tol_u:
+                hp_out[k, 0] = float(body["lo"][u]) - 5.0
+            elif float(body["hi"][u]) - hp[k, 0] <= edge_tol_u:
+                hp_out[k, 0] = float(body["hi"][u]) + 5.0
+            if hp[k, 1] - float(body["lo"][v_ax]) <= edge_tol_v:
+                hp_out[k, 1] = float(body["lo"][v_ax]) - 5.0
+            elif float(body["hi"][v_ax]) - hp[k, 1] <= edge_tol_v:
+                hp_out[k, 1] = float(body["hi"][v_ax]) + 5.0
+        hp_final = hp_out[ConvexHull(hp_out).vertices]
+
+        ax_lo = float(pmin[axis]) - pad_tan
+        ax_hi = float(pmax[axis]) + pad_tan
+        edge_tol_a = min(2.5, 0.04 * float(span[axis]))
+        if float(pmin[axis]) - float(body["lo"][axis]) <= edge_tol_a:
+            ax_lo = float(body["lo"][axis]) - 5.0
+        if float(body["hi"][axis]) - float(pmax[axis]) <= edge_tol_a:
+            ax_hi = float(body["hi"][axis]) + 5.0
+        for n in ns:
+            if n[axis] > 0.05:
+                ax_hi = max(ax_hi, float(body["hi"][axis]) + 5.0)
+            elif n[axis] < -0.05:
+                ax_lo = min(ax_lo, float(body["lo"][axis]) - 5.0)
+
+        wire = _make_poly_wire(hp_final, axis, ax_lo)
+        face = cq.Face.makeFromWires(wire, [])
+        return _extrude_face_along_axis(face, axis, ax_lo, ax_hi)
+    except Exception:
+        return _make_oblique_cut_box(pmin, pmax, ns, axis, body, is_large, pad_tan)
+
+
 def _build_oblique_cut_tools(planes, axis, body):
     """Build cluster-bounded half-space tools, intersecting concave plane pairs."""
     large_thr = max(100.0, 0.004 * body["diag"] ** 2)
@@ -1272,8 +1343,9 @@ def _build_oblique_cut_tools(planes, axis, body):
                     uniq.append(p)
             pmin = np.min([planes[idx]["pmin"] for idx in comp], axis=0)
             pmax = np.max([planes[idx]["pmax"] for idx in comp], axis=0)
-            box = _make_oblique_cut_box(
-                pmin, pmax, [p["n"] for p in uniq], axis, body, is_large=True
+            c_pts = np.vstack([planes[idx]["pts"] for idx in comp])
+            box = _make_oblique_cut_prism(
+                c_pts, pmin, pmax, [p["n"] for p in uniq], axis, body, is_large=True
             )
             if box is None:
                 continue
@@ -1284,8 +1356,8 @@ def _build_oblique_cut_tools(planes, axis, body):
         else:
             seen.add(i)
             p = planes[i]
-            box = _make_oblique_cut_box(
-                p["pmin"], p["pmax"], [p["n"]], axis, body, is_large=True
+            box = _make_oblique_cut_prism(
+                p["pts"], p["pmin"], p["pmax"], [p["n"]], axis, body, is_large=True
             )
             if box is not None:
                 hs = _make_halfspace_solid(p["n"], p["d"], hs_size).intersect(box)
