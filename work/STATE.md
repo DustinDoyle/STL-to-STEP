@@ -5,12 +5,16 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
-_2026-12-31 parametric Spring Winder landing (branch `grok/spring-winder-parametric`, LOCAL ONLY — NOT pushed; `main` untouched):_
-- **Landed (`section_slabs.py`):**
-  1. `26533c6` — general slab fixes: `_arc_status` (short-vs-bad arc run), `_arc_within_samples` bbox guard in `_make_wire`, `Compound` unpacking in `_fuse_shapes`, and cross-slab `_canonicalize_loop`. (`0.999` planar-level threshold deferred: regresses Top deviation `8.21 -> 14.37 mm` without oblique cutter.)
-  2. `56d530b` — gated outer-rim chamfer-band `BRepOffsetAPI_DraftAngle` recovery (`_find_chamfer_bands`, `_build_drafted_band`, `_build_along_axis_drafted`) with mesh-derived angle, cone exclusion, and adjacent-boss overlap. Re-pinned `tests/test_spring_winder_fixes.py` (2/2 PASS).
-- **Results:** **Spring Winder Bottom** now passes `main.py` at **exit 0**: 122 pure-analytic faces (`68P, 49Cy, 5Co`, 0 B-splines), volume `64,112.55 mm³` (-0.012% vs mesh, -0.0007% vs CAD spec), Euler `-10 -> -10` (match), max deviation `0.0221 mm` (limit `0.5931 mm`). **Spring Winder Top** remains exit 4 (364 analytic faces, 0 B-splines, vol `83,280.42 mm³`, Euler `-65 -> -68`, max dev `8.2057 mm`) pending general oblique-plane half-space cutter, stray-sliver hygiene, and Dustin's decision on the ~1.00 mm back-wall engraved text.
-- **Regressions:** Chair Tray, Part_Holder, 4_Squares, and all 62 goldens match baseline (0 diffs vs `golden_baseline.log`). Full note: `work/SPRING_WINDER_PARAMETRIC_20261231.md`.
+_2026-12-31 parametric Spring Winder landing (branch `grok/spring-winder-parametric`; `0c4a471` pushed, Stage C commits `0af1a39`/`5845288`+docs LOCAL ONLY — NOT pushed; `main` untouched):_
+- **Landed:**
+  1. `26533c6` — `section_slabs.py`: `_arc_status` (short-vs-bad), `_arc_within_samples` bbox guard, `Compound` unpacking in `_fuse_shapes`, cross-slab `_canonicalize_loop`.
+  2. `56d530b` — `section_slabs.py`: gated outer-rim chamfer-band `BRepOffsetAPI_DraftAngle` recovery (`_find_chamfer_bands`, `_build_drafted_band`, `_build_along_axis_drafted`) with mesh-derived angle, cone exclusion, and adjacent-boss overlap.
+  3. `0af1a39` — `mesh_hygiene.py` + `tests/test_mesh_hygiene.py` (10/10 PASS) + 14-line pre-pass in `main.py`: conservative removal of tiny face-disconnected degenerate stray shells (no decimation fallback). Removes Top's 10-face inverted sliver so cleaned input Euler is `-66`.
+  4. `5845288` — `section_slabs.py`: gated cluster-bounded oblique-plane half-space cutter (`_find_oblique_planes`, `_build_oblique_cut_tools`, `_build_along_axis_oblique`) with concave-pair intersection, extrusion-axis-bounded cluster boxes, `0.999` planar levels inside the oblique path, and multi-height slab sampling. Re-pinned `tests/test_spring_winder_fixes.py` (12/12 PASS with `test_mesh_hygiene.py`).
+- **Results (through `main.py`):**
+  - **Spring Winder Bottom:** **exit 0** — 122 pure-analytic faces (`68P, 49Cy, 5Co`, 0 B-splines), vol `64,112.55 mm³` (-0.012% vs mesh, -0.0007% vs spec), Euler `-10 -> -10` (match), max dev `0.0221 mm` (limit `0.5931 mm`).
+  - **Spring Winder Top:** **exit 4** (`reason=deviation` only) — 259 pure-analytic faces (`184P, 75Cy`, 0 B-splines; down from 1,144), vol `84,070.38 mm³` (-0.254% vs mesh, -0.219% vs spec), **Euler `-66 -> -66` (genus 34 match!)**, max dev `2.4920 mm` (`in->out 2.4920`, `out->in 1.7100`, p95 `0.2536 / 0.3220`, limit `0.7497 mm`). Excluding the `1.00 mm` back-wall engraved text leaves ~1.3% of surface > 0.75 mm (two local transitions at `2.0–2.8 mm`); engraving region itself hits `1.0007 mm` max.
+- **Regressions:** Chair Tray, Part_Holder, 4_Squares, Bottom, and all 62 goldens match baseline (0 diffs vs `golden_baseline.log`). Full note: `work/SPRING_WINDER_PARAMETRIC_20261231.md`.
 
 _2026-12-31 night III (documentation session — two consolidation docs on
 `diagnose/spring-winder-quality`; PUSHED 2026-12-31 per Dustin's go-ahead

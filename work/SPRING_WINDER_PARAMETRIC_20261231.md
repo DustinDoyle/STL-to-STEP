@@ -1,6 +1,6 @@
 # Spring Winder Parametric Reconstruction (2026-12-31)
 
-Branch: `grok/spring-winder-parametric` (branched from `origin/diagnose/spring-winder-quality` @ `f637d4d`; local commits only, not pushed).
+Branch: `grok/spring-winder-parametric` (branched from `origin/diagnose/spring-winder-quality` @ `f637d4d`; commits `0af1a39`, `5845288`, and docs are local, not yet pushed).
 
 ## 1. Diagnosis
 
@@ -10,27 +10,34 @@ Neither Spring Winder part is helical. Both are **Y-axis stepped extrusions** wi
   - 96.0% of surface area is Y-planes and Y-aligned walls; the remaining ~3.9% is 45° cones/planes (two countersinks plus a 2.0 mm × 45° outer-rim chamfer band at local `y ∈ [8.0, 10.0]`).
   - Previously failed on axis=1 because: (a) `_segment_contour` treated short-span (`< 25°`) circular runs as arc failures, shattering large-radius finely tessellated arcs; (b) three-point arcs in `_make_wire` could take the complementary long way round; (c) independently fitted adjacent slabs had `~1e-3 mm` seam mismatches that made the axis=1 fuse invalid; (d) `_fuse_shapes` did not unpack multi-island `Compound` slabs; and (e) the 45° outer-rim chamfer band had no tapered-band recovery.
 
-- **Spring Winder Top** (raw mesh volume `84,284.7825 mm³`, CAD spec `84,254.939 mm³`, raw Euler `-65` due to a stray 10-face negative-volume sliver; cleaned Euler `-66`, deviation limit `0.7497 mm`):
+- **Spring Winder Top** (raw mesh volume `84,284.7825 mm³`, CAD spec `84,254.939 mm³`, raw Euler `-65` due to a stray 10-face negative-volume sliver; hygiene-cleaned volume `84,284.7879 mm³`, cleaned Euler `-66`, genus `34`, deviation limit `0.7497 mm`):
   - 80.9% of surface area is Y-planes and Y-walls.
-  - Remaining major features are **three large oblique planar faces** (40° roof `n=(0, +0.7660, +0.6428)` area `3,080.9 mm²`, 30° underside `n=(0, -0.8660, -0.5000)` area `479.2 mm²`, 30° transition roof `n=(0, +0.8660, +0.5000)` area `380.8 mm²`, where the two roof planes form a concave corner) plus 45° edge chamfers.
-  - **Engraved-text issue on Top:** The curved back wall (`R=52`, `Y ∈ [8, 18]`, `|X| < 12`, `Z ≈ -51..-52`) carries ~`1.00 mm` deep engraved text (`R=51` vs `52`), which exceeds the `0.7497 mm` per-fixture deviation limit even with a faithful analytic body. This is a product/gate decision for Dustin once the oblique cutter lands.
+  - Major non-Y features are **three large oblique planar faces** (40° roof `n=(0, +0.7660, +0.6428)` area `3,080.2 mm²`, 30° underside `n=(0, -0.8660, -0.5000)` area `479.2 mm²`, 30° transition roof `n=(0, +0.8660, +0.5000)` area `382.8 mm²` split across the center slot, where the two roof planes form a concave corner) plus 45° edge chamfers.
+  - **Why Stage A alone made Top's undrafted slab look worse (`-0.35% -> -1.19%`, `6.91 -> 8.21 mm`):** before Stage A, `_make_wire` emitted bulging complementary arcs (e.g., loop 1 at `y=7.75` had wire face area `1,300.38` vs true polygon area `1,245.32`, inflating slab volumes up to `+2.3%`), which accidentally masked the missing volume of the un-cut oblique roof. Fixing the bulging arcs made each slab contour faithful (and dropped faces from `1,144` to `364`), exposing the true error of flat-slab approximation until the oblique cutter landed.
+  - **Engraved-text issue on Top:** The curved back wall (`R=52`, `|X| < 12.5`, `Y ∈ [7.5, 18.5]`, `Z < -49`) carries ~`1.00 mm` deep engraved text (`R=51` vs `52`), which reaches `1.0007 mm` deviation (`25.7%` of engraving-region points `> 0.75 mm`), exceeding the `0.7497 mm` limit even on an otherwise faithful analytic body.
 
 ## 2. What Landed
 
 ### Commit `26533c6` — `section_slabs: robust arcs, seam canonicalization, island fuse`
-Four small, general fixes in `section_slabs.py`:
 1. `_arc_status(p, tol)`: distinguishes `"short"` (still on a circle, span `< 25°` or small sagitta) from `"bad"` (leaves circle / non-monotonic); `_segment_contour` only increments `arc_fail` on `"bad"`.
 2. `_arc_within_samples(edge, s, axis, margin=0.35)` in `_make_wire`: falls back to a line if a three-point arc bulges outside its sample bounding box by `> 0.35 mm`.
-3. `_fuse_shapes`: unpacks multi-solid `Compound` slabs (`len(sh.Solids()) > 1`) before fusing so disjoint islands are preserved.
-4. `_canonicalize_loop(poly, registry)`: reuses an earlier slab's 2D contour when area agrees within 0.5%, bbox within 0.08 mm, and vertex Hausdorff distance `< 0.25 mm`, eliminating cross-slab seam slivers.
-- **Deferred:** raising `_planar_levels` from `0.995` to `0.999` was tested and deferred because without the oblique cutter it regresses Top's deviation from `8.21 mm` to `14.37 mm` (and Euler `-68 -> -70`).
+3. `_fuse_shapes`: unpacks multi-solid `Compound` slabs before fusing so disjoint islands are preserved.
+4. `_canonicalize_loop(poly, registry)`: reuses an earlier slab's 2D contour when area agrees within 0.5%, bbox within 0.08 mm, and vertex Hausdorff distance `< 0.25 mm`.
 
 ### Commit `56d530b` — `section_slabs: gated chamfer-band DraftAngle (Spring Winder Bottom exit 0)`
-General tapered/chamfered slab-band recovery in `section_slabs.py` (no fixture-specific constants):
-1. `_find_chamfer_bands(body, axis, cones)`: clusters sloped triangles (`0.15 < |n_axis| < 0.95`) by axial span, excluding triangles on small detected local cones (countersinks), and keeps consistent-angle bands (`≥ 85%` within 5° of median, `5° < angle < 85°`) with the draft angle taken directly from the mesh.
-2. `_build_drafted_band` / `_build_along_axis_drafted`: samples the wide section from the adjacent wider slab's midpoint (outside the chamfer), selects outer wall faces whose neutral-edge p80 inset to the narrow end matches `band_h * tan(angle)`, drafts them inward with `BRepOffsetAPI_DraftAngle` (testing both signs and keeping the valid inward solid), cuts canonicalized hole loops, and extends the adjacent narrower slab across the band so any boss sitting on top of the chamfered flange restores its unchamfered wall.
-3. **Gate:** only runs when the undrafted slab candidate does not pass `revolved.compare`, and is adopted only if valid, watertight manifold, 0 B-splines, Euler error not worse than undrafted, and global fit improves (`passed` or lower deviation with volume error within +0.5%).
-4. Re-pinned `tests/test_spring_winder_fixes.py` with evidence (Bottom -> `EXIT_OK`, Euler `-10 == -10`, 0 B-splines; Top remains `EXIT_FIDELITY`).
+1. `_find_chamfer_bands(body, axis, cones)`: detects outer-rim sloped bands with consistent mesh-derived angle (`≥ 85%` within 5° of median), excluding triangles on small detected local cones (countersinks).
+2. `_build_drafted_band` / `_build_along_axis_drafted`: samples the wide section from the adjacent wider slab's midpoint, selects outer walls by p80 neutral-edge inset vs `band_h * tan(angle)`, drafts inward with `BRepOffsetAPI_DraftAngle`, cuts hole loops, and extends the adjacent narrower slab across the band so any boss on top of the chamfered flange restores its unchamfered wall.
+3. **Gate:** runs only when the undrafted slab fails `revolved.compare`, adopted only if valid, manifold, 0 B-splines, Euler error not worse, and global fit improves.
+
+### Commit `0af1a39` — `mesh_hygiene: conservative stray-sliver removal before reconstruction`
+Ported `mesh_hygiene.py` + `tests/test_mesh_hygiene.py` (10/10 PASS) from `origin/fix/spring-winder-exit0` and wired a 14-line pre-pass in `main.py` (no decimation fallback). Removes only face-disconnected, `< 1%` face-count, degenerate (negative-volume, open, or zero-volume) shells before segmentation and fidelity checking; original file is untouched. On Top, removes the 10-face `-0.0054 mm³` inverted sliver so cleaned input Euler is `-66`.
+
+### Commit `5845288` — `section_slabs: gated cluster-bounded oblique-plane cutter (Top Euler -66 match, 2.49 mm dev)`
+1. `_find_oblique_planes(body, axis)`: flood-fills face-connected coplanar oblique triangle patches (`0.05 < |n_axis| < 0.99`, `n·n0 > 0.9985`, `|c·n0 - d0| < 0.2 mm`), so disconnected coplanar patches get their own tight bounding boxes.
+2. `_build_oblique_cut_tools(planes, axis, body)`: detects concave pairs among large patches (`area ≥ max(100, 0.004*diag²)`, bboxes within 2 mm, each cluster extending `> 0.5 mm` into the other's positive half-space) and intersects their positive half-spaces; bounds each cut box to the cluster's own cross-sectional extent (snapping only edges already within `min(2.5, 4% span)` of the outer body boundary) extended along the extrusion axis.
+3. `_build_along_axis_oblique`: uses the `0.999` planar-level threshold (avoiding spurious cylinder tangents while keeping small planar landings; standard `_planar_levels` stays at `0.995` so non-oblique fixtures are untouched), multi-height slab sampling (picking max-area height when area varies `> 8%` across a slab), and applies cluster-bounded oblique cuts.
+4. **Gate:** runs only when the undrafted slab fails `revolved.compare` and large oblique patches exist; adopted only if valid, manifold, 0 B-splines, Euler error not worse, and global fit improves.
+5. Re-pinned `tests/test_spring_winder_fixes.py` (Bottom `EXIT_OK`, Euler `-10`; Top `EXIT_FIDELITY` `reason=deviation` only, Euler `-66 == -66`, vol `84,070.38`).
 
 ## 3. Before / After Numbers (through `main.py`)
 
@@ -38,21 +45,28 @@ General tapered/chamfered slab-band recovery in `section_slabs.py` (no fixture-s
 |---|---|---:|---:|---:|---:|---:|---:|---|
 | **Bottom** | Baseline (`f637d4d`) | 4 | 64,460.04 | +0.530% / +0.541% | -10 -> -8 (MISMATCH) | 6.5587 max (0.5931) | — | 164: 159P, 3Co, 2Cy (0) |
 | **Bottom** | Stage A (`26533c6`) | 4 | 64,515.31 | +0.616% / +0.627% | -10 -> -10 (MATCH) | 0.9876 / 1.6658 (0.5931) | — | 115: 64P, 49Cy, 2Co (0) |
-| **Bottom** | **Stage B (`56d530b`)** | **0** | **64,112.55** | **-0.012% / -0.0007%** | **-10 -> -10 (MATCH)** | **0.0201 / 0.0221 (0.5931)** | **0.0081 / 0.0076** | **122: 68P, 49Cy, 5Co (0)** |
+| **Bottom** | **Stage B/C (`5845288`)** | **0** | **64,112.55** | **-0.012% / -0.0007%** | **-10 -> -10 (MATCH)** | **0.0201 / 0.0221 (0.5931)** | **0.0081 / 0.0076** | **122: 68P, 49Cy, 5Co (0)** |
 | **Top** | Baseline (`f637d4d`) | 4 | 83,986.45 | -0.354% / -0.319% | -65 -> -68 (MISMATCH) | 6.911 max (0.7497) | — | 1,144: 927P, 217Cy (0) |
 | **Top** | Stage A/B (`56d530b`) | 4 | 83,280.42 | -1.192% / -1.157% | -65 -> -68 (MISMATCH) | 5.5158 / 8.2057 (0.7497) | 2.5093 / 4.2456 | 364: 270P, 94Cy (0) |
+| **Top** | **Stage C (`5845288`)** | **4** | **84,070.38** | **-0.254% / -0.219%** | **-66 -> -66 (MATCH)** | **2.4920 / 1.7100 (0.7497)** | **0.2536 / 0.3220** | **259: 184P, 75Cy (0)** |
 
-## 4. Regression & Golden Results
+### Top Deviation Breakdown (16,000-sample measurement on `c1_Top.step`)
+- **All surface:** `in->out` p50 `0.0010`, p95 `0.2536`, p99 `0.9001`, max `2.5187 mm` (`1.59%` > 0.75 mm); `out->in` p50 `0.0010`, p95 `0.3220`, p99 `0.8866`, max `2.7717 mm` (`1.39%` > 0.75 mm).
+- **Excluding back-wall engraving (`|X|<12.5, Y∈[7.5,18.5], Z<-49`):** `in->out` p95 `0.2365`, p99 `0.8179`, max `2.5187 mm` (`1.31%` > 0.75 mm); `out->in` p95 `0.3111`, p99 `0.8813`, max `2.7717 mm` (`1.36%` > 0.75 mm).
+- **Engraving region only:** `in->out` p95 `0.9976`, max `1.0007 mm` (`25.70%` > 0.75 mm); `out->in` p95 `0.7377`, max `0.9604 mm` (`4.73%` > 0.75 mm).
+- **Remaining non-engraving hotspots (> 0.75 mm):** (1) `[-4, -2, -51]` (`~2.5 mm`) where the 30° underside plane meets the curved back wall; (2) `[-17, -4.3, 47]` (`~2.0–2.8 mm`) a local fillet/step on the `Y=-4.3` (`local Y=3.0`) flange.
 
-- **Chair Tray:** exit 0, 172 faces (`95P, 52Cy, 20T, 5Co`), volume `759,115.9948 mm³` (+0.040%), Euler `-6` — exact baseline (verified on Stage A and Stage B).
-- **Part_Holder:** exit 0, 1,873 faces (`1819P, 54Cy`), volume `295,415.6595 mm³` (-0.274%), Euler `-22` — exact baseline (verified on Stage A; Part_Holder uses outer-contour base and does not invoke `section_slabs`).
-- **4_Squares_Medium_Difficulty.3mf:** exit 0, 4 solids, 50 faces, volume `708,446.7136 mm³` — exact baseline (verified on Stage A and Stage B).
-- **`tests/test_spring_winder_fixes.py`:** 2/2 PASS on Stage B.
-- **Golden suite (`/workspace/gr28-logs/golden_all.py`, 62 fixtures):** **0 changes vs `golden_baseline.log`** on both Stage A and Stage B (only the 4 pre-existing ledger diffs remain: `inbox/Shoulder_Pad.stl`, `inbox/Funnel_Cake_Hard_Difficulty.stl`, `inbox/Funnel_Cake_Medium_Difficulty.stl`, `fixtures/stl/Filament_Feeder_Meshbody.stl`).
+## 4. Regression & Golden Results (all verified on Stage C `5845288`)
+
+- **Chair Tray:** exit 0, 172 faces (`95P, 52Cy, 20T, 5Co`), volume `759,115.9948 mm³` (+0.040%), Euler `-6` — exact baseline.
+- **Part_Holder:** exit 0, 1,873 faces (`1819P, 54Cy`), volume `295,415.6595 mm³` (-0.274%), Euler `-22` — exact baseline.
+- **4_Squares_Medium_Difficulty.3mf:** exit 0, 4 solids, 50 faces, volume `708,446.7136 mm³` — exact baseline.
+- **Spring Winder Bottom:** exit 0, 122 faces, volume `64,112.5528 mm³` (-0.012%), Euler `-10`, max dev `0.0221 mm`.
+- **`tests/test_spring_winder_fixes.py` + `tests/test_mesh_hygiene.py`:** 12/12 PASS.
+- **Golden suite (`/workspace/gr28-logs/golden_all.py`, 62 fixtures):** **0 changes vs `golden_baseline.log`** (only the 4 pre-existing ledger diffs remain).
 
 ## 5. Remaining Next Steps
 
-1. **General oblique-plane half-space cutter** in `section_slabs.py`: detect large oblique planar triangle clusters from the mesh, derive cut bounds strictly from each cluster's own extent (and intersect concave roof half-spaces), gated on validity + Euler + global fit improvement. Revisit the `0.999` planar-level threshold once oblique cutting is in place.
-2. **Conservative stray-sliver hygiene** (porting the small face-disconnected degenerate-component filter from `origin/fix/spring-winder-exit0`) so Top's input Euler matches `-66`.
-3. **Top engraved-text decision:** once Top's oblique cuts and hygiene land, measure deviation with and without the ~`1.00 mm` back-wall engraving region excluded and bring the gate/fallback decision to Dustin.
-4. **Slab adoption gate in `assemble.py`:** tighten so a failed slab candidate is not adopted merely for beating the bbox, without regressing existing fixtures.
+1. **Top non-engraving hotspots (~1.3% of surface > 0.75 mm):** address the local `Y=3.0` flange step/fillet (`[-17, -4.3, 47]`) and the underside-to-back-wall transition (`[-4, -2, -51]`).
+2. **Top engraved-text gate decision (for Dustin):** the `1.00 mm` deep back-wall text exceeds the `0.7497 mm` fidelity limit (`1.0007 mm` max) even with a faithful analytic body; decide whether to keep exit 4, allow documented exit 5 (approximated), or recover engraved pockets.
+3. **Slab adoption gate in `assemble.py`:** tighten so a failed slab candidate is not adopted merely for beating the bbox, without regressing existing fixtures.
