@@ -802,6 +802,300 @@ def _score_axis_fast(body, axis):
     return (hole_penalty, rel_err)
 
 
+
+def _dist_to_poly_2d(pt, poly):
+    """Minimum Euclidean distance from 2D point pt to closed 2D polygon poly."""
+    p = np.asarray(poly, dtype=float)
+    b = np.roll(p, -1, axis=0)
+    ab = b - p
+    t = np.clip(
+        ((pt - p) * ab).sum(axis=1) / np.maximum((ab * ab).sum(axis=1), 1e-18),
+        0.0, 1.0,
+    )
+    proj = p + t[:, None] * ab
+    return float(np.sqrt(((proj - pt) ** 2).sum(axis=1)).min())
+
+
+def _find_chamfer_bands(body, axis, cones=None):
+    """Detect outer-rim sloped bands [(y0, y1, angle_deg), ...] along axis.
+
+    Excludes triangles lying on small detected local cones (e.g. countersinks)
+    so internal conical cuts are not mistaken for outer-rim chamfer bands.
+    """
+    tri, N, A = _face_normals_areas(body)
+    na = np.abs(N[:, axis])
+    ids = np.where((na > 0.15) & (na < 0.95))[0]
+    if len(ids) == 0:
+        return []
+    origin = body["origin"]
+    cen = tri[ids].mean(axis=1)
+    keep = np.ones(len(ids), dtype=bool)
+    if cones:
+        for c in cones:
+            pt = np.asarray(c["point"], dtype=float) - origin
+            ax = np.asarray(c["axis"], dtype=float)
+            aln = float(np.linalg.norm(ax))
+            if aln < 1e-9:
+                continue
+            ax = ax / aln
+            s0, s1 = float(c["axial_span"][0]), float(c["axial_span"][1])
+            r0, r1 = float(c["radius_start"]), float(c["radius_end"])
+            if max(r0, r1) > 0.25 * body["diag"]:
+                continue
+            d = cen - pt
+            s = d @ ax
+            rad = np.sqrt(np.maximum(0.0, (d * d).sum(axis=1) - s * s))
+            t = np.clip((s - s0) / max(s1 - s0, 1e-9), 0.0, 1.0)
+            rexp = r0 + t * (r1 - r0)
+            on_cone = (s >= s0 - 0.2) & (s <= s1 + 0.2) & (np.abs(rad - rexp) < 0.35)
+            keep &= ~on_cone
+    ids = ids[keep]
+    if len(ids) == 0:
+        return []
+    groups = {}
+    for i in ids:
+        y0 = float(tri[i][:, axis].min())
+        y1 = float(tri[i][:, axis].max())
+        key = (round(y0, 1), round(y1, 1))
+        g = groups.setdefault(key, [0.0, [], [], []])
+        g[0] += float(A[i])
+        g[1].append(y0)
+        g[2].append(y1)
+        g[3].append(float(np.degrees(np.arcsin(min(1.0, float(na[i]))))))
+    min_band_area = max(20.0, 0.003 * body["diag"] ** 2)
+    max_band_h = min(6.0, 0.25 * float(body["hi"][axis] - body["lo"][axis]))
+    out = []
+    for _, (a, y0s, y1s, angs) in groups.items():
+        y0 = float(np.median(y0s))
+        y1 = float(np.median(y1s))
+        h = y1 - y0
+        if a < min_band_area or h < 0.3 or h > max_band_h:
+            continue
+        ang_med = float(np.median(angs))
+        ang_frac = float(np.mean(np.abs(np.asarray(angs) - ang_med) < 5.0))
+        if ang_frac >= 0.85 and 5.0 < ang_med < 85.0:
+            out.append((y0, y1, ang_med))
+    return sorted(out)
+
+
+def _split_section_loops(body, axis, level, registry=None):
+    """Return (outer_loops, inner_hole_loops) sliced at level and canonicalized."""
+    from contour_cleanup import clean_loop
+
+    loops = _slice_sections(body, axis, level)
+    if not loops:
+        return [], []
+    depths = [
+        sum(_point_in_poly_2d(p[0], q) for q in loops[:i])
+        for i, p in enumerate(loops)
+    ]
+    outers = []
+    holes = []
+    for i, p in enumerate(loops):
+        if depths[i] % 2:
+            continue
+        inner = []
+        for j, q in enumerate(loops):
+            if depths[j] != depths[i] + 1:
+                continue
+            if not _point_in_poly_2d(q[0], p):
+                continue
+            if any(
+                depths[k] == depths[i] and _point_in_poly_2d(q[0], loops[k])
+                for k in range(i + 1, j)
+            ):
+                continue
+            inner.append(_canonicalize_loop(clean_loop(q), registry))
+        outers.append(_canonicalize_loop(p, registry))
+        holes.extend(inner)
+    return outers, holes
+
+
+def _extrude_face_along_axis(face, axis, lo, hi):
+    import cadquery as cq
+
+    ext = [0.0, 0.0, 0.0]
+    ext[axis] = float(hi - lo)
+    sol = cq.Solid.extrudeLinear(face, cq.Vector(ext[0], ext[1], ext[2]))
+    if sol.Volume() < 0.0:
+        sol = cq.Solid(sol.wrapped.Reversed())
+    return sol
+
+
+def _build_drafted_band(body, axis, lo, hi, ang_deg, sample_level, wide_lo,
+                        registry=None, tol=0.04):
+    """Build a tapered/chamfered slab on [lo, hi] via BRepOffsetAPI_DraftAngle.
+
+    Extrudes the outer contour sampled at sample_level, selects outer wall faces
+    whose neutral-end edge inset to the narrow end matches (hi-lo)*tan(ang),
+    drafts those faces inward, then cuts the band's inner hole loops.
+    """
+    import math
+    import cadquery as cq
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_DraftAngle
+    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+
+    eps = min(0.05, 0.1 * (hi - lo))
+    neutral = lo if wide_lo else hi
+    narrow_lv = hi - eps if wide_lo else lo + eps
+    outers, holes = _split_section_loops(body, axis, sample_level, registry=registry)
+    narrows, _ = _split_section_loops(body, axis, narrow_lv, registry=None)
+    if len(outers) != 1 or not narrows:
+        return None
+    face = _build_validated_face(outers[0], [], axis, lo, tol)
+    if face is None:
+        return None
+    raw = _extrude_face_along_axis(face, axis, lo, hi)
+    expected = (hi - lo) * math.tan(math.radians(ang_deg))
+    u, v = [k for k in range(3) if k != axis]
+    walls = []
+    for f in raw.Faces():
+        fb = f.BoundingBox()
+        fspan = [fb.xmax, fb.ymax, fb.zmax][axis] - [fb.xmin, fb.ymin, fb.zmin][axis]
+        if fspan < 1e-6:
+            continue
+        pts = []
+        for e in f.Edges():
+            eb = e.BoundingBox()
+            el = [eb.xmin, eb.ymin, eb.zmin][axis]
+            eh = [eb.xmax, eb.ymax, eb.zmax][axis]
+            if eh - el < 1e-6 and abs(el - neutral) < 1e-3:
+                for t in np.linspace(0.05, 0.95, 9):
+                    p = e.positionAt(float(t))
+                    pts.append([p.x, p.y, p.z])
+        if not pts:
+            continue
+        ds = [min(_dist_to_poly_2d(np.array(p)[[u, v]], q) for q in narrows) for p in pts]
+        p80 = float(np.percentile(ds, 80))
+        if abs(p80 - expected) < max(0.3, 0.3 * expected):
+            walls.append(f)
+    if not walls:
+        return None
+
+    pd = [0.0, 0.0, 0.0]
+    pd[axis] = 1.0 if wide_lo else -1.0
+    pp = [0.0, 0.0, 0.0]
+    pp[axis] = float(neutral)
+    best = None
+    for sgn in (1.0, -1.0):
+        draft = BRepOffsetAPI_DraftAngle(raw.wrapped)
+        try:
+            for f in walls:
+                draft.Add(
+                    f.wrapped,
+                    gp_Dir(pd[0], pd[1], pd[2]),
+                    sgn * math.radians(ang_deg),
+                    gp_Pln(gp_Pnt(pp[0], pp[1], pp[2]), gp_Dir(pd[0], pd[1], pd[2])),
+                )
+            draft.Build()
+            if not draft.IsDone():
+                continue
+            cand = cq.Shape(draft.Shape()).clean()
+        except Exception:
+            continue
+        if cand.isValid() and cand.Volume() < raw.Volume() - 1e-3:
+            if best is None or cand.Volume() < best.Volume():
+                best = cand
+    if best is None:
+        return None
+    cutters = []
+    for h in holes:
+        hf = _build_validated_face(h, [], axis, lo - 0.5, tol)
+        if hf is not None:
+            cutters.append(_extrude_face_along_axis(hf, axis, lo - 0.5, hi + 0.5))
+    if cutters:
+        try:
+            best = best.cut(*cutters).clean()
+        except Exception:
+            return None
+    ss = best.Solids()
+    if len(ss) != 1 or not ss[0].isValid():
+        return None
+    return ss[0]
+
+
+def _build_along_axis_drafted(body, axis, bands, cones=None):
+    """Build slabs along axis with DraftAngle applied to detected chamfer bands."""
+    from reconstruct import check_manifold
+
+    min_area = max(2.0, min(10.0, 0.005 * body["diag"] ** 2))
+    ls = list(_planar_levels(body, axis, min_area=min_area))
+    for y0, y1, _ in bands:
+        for y in (y0, y1):
+            if all(abs(y - z) > 0.15 for z in ls):
+                ls.append(y)
+    ls = sorted(ls)
+    if len(ls) - 1 > 16:
+        return None, ls
+
+    band_map = {}
+    for idx, (lo, hi) in enumerate(zip(ls[:-1], ls[1:])):
+        for y0, y1, ang in bands:
+            if abs(lo - y0) < 0.2 and abs(hi - y1) < 0.2:
+                eps = min(0.05, 0.1 * (hi - lo))
+                a_lo, _ = _section_net_area(body, axis, lo + eps)
+                a_hi, _ = _section_net_area(body, axis, hi - eps)
+                if abs(a_lo - a_hi) > 0.01 * max(a_lo, a_hi, 1e-6):
+                    band_map[idx] = (ang, a_lo >= a_hi)
+    if not band_map:
+        return None, ls
+
+    # Extend each adjacent narrower slab across the chamfer band so any boss
+    # sitting on top of the chamfered flange restores its unchamfered wall.
+    extend_lo = {}
+    extend_hi = {}
+    for idx, (_, wide_lo) in band_map.items():
+        lo, hi = ls[idx], ls[idx + 1]
+        if wide_lo and idx + 1 < len(ls) - 1:
+            extend_lo[idx + 1] = lo
+        elif not wide_lo and idx - 1 >= 0:
+            extend_hi[idx - 1] = hi
+
+    registry = [] if _CANONICALIZE_LOOPS else None
+    parts = []
+    any_drafted = False
+    for idx, (lo, hi) in enumerate(zip(ls[:-1], ls[1:])):
+        if idx in band_map:
+            ang, wide_lo = band_map[idx]
+            eps = min(0.05, 0.1 * (hi - lo))
+            if wide_lo and idx > 0:
+                sample = 0.5 * (ls[idx - 1] + lo)
+            elif not wide_lo and idx + 2 < len(ls):
+                sample = 0.5 * (hi + ls[idx + 2])
+            else:
+                sample = lo + eps if wide_lo else hi - eps
+            s = _build_drafted_band(
+                body, axis, lo, hi, ang, sample, wide_lo, registry=registry
+            )
+            if s is not None:
+                any_drafted = True
+            else:
+                s = _extrude_section(body, axis, 0.5 * (lo + hi), lo, hi, registry=registry)
+        else:
+            mid = 0.5 * (lo + hi)
+            elo = extend_lo.get(idx, lo)
+            ehi = extend_hi.get(idx, hi)
+            s = _extrude_section(body, axis, mid, elo, ehi, registry=registry)
+        if s is None:
+            return None, ls
+        parts.append(s)
+
+    if not any_drafted:
+        return None, ls
+    sol = _fuse_shapes(parts)
+    if sol is None:
+        return None, ls
+    ss = sol.Solids()
+    if len(ss) != 1 or not ss[0].isValid() or check_manifold(ss[0]) != 0:
+        return None, ls
+    sol = ss[0]
+    if cones:
+        sol = _cut_local_cones(sol, body, cones)
+    if any(f.Area() < 1e-6 for f in sol.Faces()):
+        return None, ls
+    return sol, ls
+
+
 def _build_along_axis(body, axis, cones=None, max_depth=1):
     from reconstruct import check_manifold
 
@@ -891,6 +1185,58 @@ def recover_component(T, cones=None):
                 best = (key, world_sol, info)
             if cmp["passed"]:
                 return world_sol, info
+            # Gated tapered/chamfered slab-band refinement: only run when the
+            # undrafted candidate did not pass, and adopt only if valid, 0
+            # BSplines, Euler not worse, and global fit improves.
+            bands = _find_chamfer_bands(body, axis, cones=cones)
+            if bands:
+                try:
+                    dsol, dls = _build_along_axis_drafted(
+                        body, axis, bands, cones=cones
+                    )
+                except Exception:
+                    dsol, dls = None, []
+                if (dsol is not None
+                        and not any(
+                            f.geomType() in ("BSPLINE", "BEZIER", "OTHER")
+                            for f in dsol.Faces()
+                        )):
+                    dwsol = dsol.translate(
+                        cq.Vector(float(origin[0]), float(origin[1]), float(origin[2]))
+                    )
+                    try:
+                        dcmp = revolved.compare(T, dwsol)
+                    except Exception:
+                        dcmp = None
+                    if dcmp is not None:
+                        deul = _solid_euler(dwsol)
+                        deul_ok = deul == body["euler"]
+                        beul_err = abs(_solid_euler(world_sol) - body["euler"])
+                        deul_err = abs(deul - body["euler"])
+                        improved = (
+                            dcmp["passed"]
+                            or (
+                                dcmp["deviation"] < cmp["deviation"]
+                                and dcmp["volume_error"] <= cmp["volume_error"] + 0.005
+                            )
+                        )
+                        if deul_err <= beul_err and improved:
+                            dkey = (
+                                0 if dcmp["passed"] else 1,
+                                0 if deul_ok else 1,
+                                round(dcmp["volume_error"], 4)
+                                + 0.5 * (dcmp["deviation"] / max(body["diag"], 1e-6)),
+                            )
+                            dinfo = {
+                                "axis": axis,
+                                "n_slabs": len(dls) - 1,
+                                "compare": dcmp,
+                                "euler_match": deul_ok,
+                            }
+                            if best is None or dkey < best[0]:
+                                best = (dkey, dwsol, dinfo)
+                            if dcmp["passed"]:
+                                return dwsol, dinfo
             if euler_ok and cmp["volume_error"] < 0.03:
                 break
         if best is not None and best[2]["euler_match"] and best[2]["compare"]["volume_error"] < 0.03:
