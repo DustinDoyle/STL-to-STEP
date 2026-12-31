@@ -62,8 +62,43 @@ cut itself worked. Cut-and-verify alone fixed it; no save + reload was involved.
 This relies on a side effect of the STEP translator, not on documented OCCT
 behavior. It could change with an OCCT or cadquery upgrade.
 
+## Findings 2026-12-31 (face diff and Gemini proposal)
+
+**Where the difference is.** Comparing the captured pre-cut solid with its STEP
+round-trip, faces matched by centroid:
+- Only two faces change area by more than 0.5 mm2, both large planes. The top
+  cap at z=50, centroid (87.42, -32.57, 50), goes 9675.40 -> 9485.85
+  (-189.55). The bottom at z=0, centroid (159.11, -5.15, 0), goes
+  26989.86 -> 26864.09 (-125.77). Together that is -315.3 of the total
+  -314.7 mm2. About 20 small cylinder faces change by about +0.23 mm2 each.
+- The 20 edges with tolerance above 0.05 (0.08..0.208) are all CIRCLE edges
+  shared by two CYLINDER faces, around x 259..271 and at (78.5 / 162.5,
+  -98.7, 49.7). They are flagged SameParameter=True. The STEP round-trip
+  brings them to 0.0006..0.018.
+
+**Gemini in-memory pcurve heal** (`work/OCCT_TOLERANCE_FIX_HANDOFF.md`,
+`work/test_pcurve_heal.py`): **deferred.**
+- As written, it crashes on OCP 7.9.3.1: `TopTools_ListOfShape` has no
+  `cbegin`, and `BRep_Tool.Curve_s` needs output arguments.
+- With those patched, on the real solid it leaves all 20 edges loose (max
+  0.20841), and the 3 mm step cut still overlaps 0 and comes out invalid.
+  Volume 759329.82 -> 759290.44. The STEP round-trip gets 0.018 and a clean
+  cylinder.
+- It edits its input in place, even when it returns the original as
+  "rejected".
+- Its synthetic test does not reproduce the bug. The corrupted box is
+  invalid with a wrong volume, rather than just making a small cut miss, and
+  the unhealed cut is never checked.
+- Variants that also failed: no final ShapeFix_Shape, SetMaxTolerance(1.0),
+  and BuildCurves3d + SameParameter(1e-4, force), which broke the solid.
+- At the 4_Squares deferred-fillet point all tolerances are at most 0.0013,
+  so it is irrelevant there.
+- Its only advantage is speed: 0.095 s vs 1.8 s for the STEP round-trip.
+
 ## Follow-up items
 
+- [x] Identify the faces whose area changes (see Findings above). Still open:
+      why the STEP translator trims the two big planes differently.
 - [ ] **Investigate which face boundaries are rebuilt.** Diff the in-memory and
       reloaded solids face by face (area, wire/edge count, per-edge tolerance,
       pcurve vs 3D-curve deviation via `BRepLib::CheckSameRange` /
