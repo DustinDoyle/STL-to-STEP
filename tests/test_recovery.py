@@ -157,7 +157,10 @@ def test_simple_approximates_localized_failing_region(tmp_path, capsys):
     src = tmp_path / "pocket.stl"
     _write_pocket_case(src)
     failed = tmp_path / "failed.step"
-    assert main.run(str(src), str(failed)) == 4
+    # This test's reference is the retained PARAMETRIC output; the default
+    # run would exit 0 via the decimation-recovery fallback on this sound
+    # mesh, so request the strict pre-decimation contract explicitly.
+    assert main.run(str(src), str(failed), decimation_recovery=False) == 4
     before = _solids(failed)
     assert len(before) == 1
     out = tmp_path / "simple.step"
@@ -182,7 +185,10 @@ def test_simple_approximates_localized_failing_region(tmp_path, capsys):
 
 def test_simple_keeps_exit_4_when_region_cannot_be_improved(tmp_path, capsys):
     failed = tmp_path / "failed.step"
-    assert main.run(FIDELITY_FAILED, str(failed)) == 4
+    # decimation_recovery=False: the strict contract this test pins (the
+    # default run would exit 0 via the decimation-recovery fallback).
+    assert main.run(FIDELITY_FAILED, str(failed),
+                    decimation_recovery=False) == 4
     out = tmp_path / "simple.step"
     proc = _cli(FIDELITY_FAILED, out, "--recovery=simple", capsys=capsys)
     assert proc.returncode == 4, proc.stdout + proc.stderr
@@ -216,7 +222,10 @@ def _bsplines(solids):
 @pytest.mark.parametrize("mode", ["mix", "best"])
 def test_mix_best_keep_exit_4_without_localized_region(tmp_path, mode, capsys):
     failed = tmp_path / "failed.step"
-    assert main.run(FIDELITY_FAILED, str(failed)) == 4
+    # decimation_recovery=False: the strict contract this test pins (the
+    # default run would exit 0 via the decimation-recovery fallback).
+    assert main.run(FIDELITY_FAILED, str(failed),
+                    decimation_recovery=False) == 4
     out = tmp_path / "out.step"
     proc = _cli(FIDELITY_FAILED, out, f"--recovery={mode}", capsys=capsys)
     assert proc.returncode == 4, proc.stdout + proc.stderr
@@ -285,7 +294,10 @@ def test_mix_rejects_freeform_that_is_not_substantially_better(tmp_path, capsys,
     src = tmp_path / "pocket.stl"
     _write_pocket_case(src)
     failed = tmp_path / "failed.step"
-    assert main.run(str(src), str(failed)) == 4
+    # decimation_recovery=False: the retained parametric output is this
+    # test's reference (the default run would exit 0 via the decimation
+    # recovery fallback on this sound mesh).
+    assert main.run(str(src), str(failed), decimation_recovery=False) == 4
     # a threshold no candidate can meet: the retained output must stay
     monkeypatch.setattr(recovery, "MIX_MAX_SCORE_RATIO", 0.0)
     out = tmp_path / "out.step"

@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-31 → next agent (NEW branch `diagnose/spring-winder-quality`: Spring Winder root cause + tessellation-heal fix, VERIFIED locally, NOT pushed — Dustin's morning go-ahead required; main untouched at `bdeba26`)
+# CURRENT_HANDOFF — 2026-12-31 → next agent (branch `fix/spring-winder-exit0`: Spring Winder Top+Bottom EXIT 0 via decimation-recovery fallback — E2E VERIFIED locally, NOT pushed — Dustin's morning go-ahead + ONE policy decision (§2, §3); main untouched at `bdeba26`)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -65,7 +65,177 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (NEW branch `diagnose/spring-winder-quality` = root-cause doc `611a117` + local tessellation-heal fix, NOT pushed; main untouched at `bdeba26` — re-verify, don't trust)
+## 2. Verified state at handoff (branch `fix/spring-winder-exit0` = both Spring Winder fixtures exit 0 via decimation-recovery fallback, NOT pushed; ONE DECISION NEEDED — default-on policy vs the golden-output ledger, §2/§3 below — re-verify, don't trust)
+
+> **Latest (2026-12-31 night II — Spring Winder EXIT-0 session, branch
+> `fix/spring-winder-exit0` (worktree `/tmp/opencode/cadrev-sw`, base
+> `253a3b8` = `diagnose/spring-winder-quality` @ `b920dd3` + merged
+> `feature/planar-decimation` `42e2ed7`): BOTH fixtures now exit 0
+> end-to-end through `main.run()`; NOT pushed; one POLICY DECISION flagged
+> for Dustin below (§Decision).** Dustin's directive: iterate until both
+> Spring Winder fixtures exit 0, general-purpose only, `assemble.py` /
+> `tilted_features.py` / `section_slabs.py` never touched, no push without
+> his go-ahead; "partial tests on the dev branch are fine".
+>
+> **What shipped (all committed on the branch):**
+> (1) **`mesh_hygiene.py` (new)** — raw STL load (`process=False`),
+> exact-duplicate vertex merge, and `strip_stray_components`: a component
+> is removed only if face-disconnected from the primary (edges shared by
+> exactly two faces), < 1% of faces (`STRAY_FACE_FRACTION`), AND degenerate
+> (negative signed volume, or not watertight, or |vol| < 1e-9× primary);
+> the largest component is never removed. A hygiene hook in `_run` cleans
+> .stl/.3mf inputs after load (original file never modified; cleaned temp
+> `cleaned_input.stl` becomes the work path). Top's inverted 10-face stray
+> fin (−0.0054 mm³, shares one 4-face non-manifold edge) is removed →
+> cleaned euler −65 → −66, matching the STEP the decimation route exports.
+> (2) **Decimation-recovery last resort in `main.py`** — `_recover_decimated`
+> (hygiene → merge → `decimate.decimate_mesh(collapse_degenerate=True)` →
+> `step_export.mesh_to_step` → `verify_step` → fidelity gate against the
+> CLEANED input → copy), wired into `_run_with_fallbacks` AFTER the
+> spheroid branch, gated on `(EXIT_DECLINED, EXIT_FIDELITY)` ×
+> (`.stl`, `.3mf`), with `out_scale` applied UP FRONT so every verified
+> number describes the written file. New `run(..., decimation_recovery=
+> True)` kwarg: default ON (the recorded exit-0 decision), but ALWAYS
+> suppressed when `--recovery` mode is requested — recovery policies own
+> the exit-4/5 baton (this fixed a preemption bug found by
+> `tests/test_recovery.py`).
+> (3) **`fidelity.py` zero-area skip** — a mesher-refused B-Rep face whose
+> area is ≤ `ZERO_AREA_FACE_EPS` (1e-6 mm²) is skipped instead of raising
+> `ValueError`: volume/Euler/closedness are B-Rep-derived
+> (`solid.Volume`, `Vertices/Edges/Faces`, shells) and the deviation
+> sampling is unaffected (a zero-area face's interior lies on its
+> neighbours' boundary edges, which mesh normally). Top's decimated STEP
+> carried two unmeshable needles (areas 8.8e-9 and 5.9e-12 mm² — no OCCT
+> deflection triangulates them; the refinement ladder bottoms out at
+> 1e-7). Smallest healthy face measured on the corpus is ~4.6e-4 mm² —
+> four orders above the gate; a refused face above it STILL raises.
+> (4) **Tests** — `tests/test_mesh_hygiene.py` (10), new
+> `tests/test_fidelity_zero_area.py` (3: skip / raise-above-threshold /
+> measured-needle-areas), `tests/test_spring_winder_fixes.py` re-pinned to
+> EXIT_OK with the E2E numbers below (docstring keeps the full 2026-12-30/
+> 31 history), four `test_recovery.py` setup pins now pass
+> `decimation_recovery=False` (they need the retained parametric output as
+> their reference; comments explain), and four `test_unfilled_volume.py`
+> pins likewise (same rationale: they pin gap diagnostics of the RETAINED
+> parametric output).
+>
+> **Verified E2E (deterministic, full `main.run()`, 2026-12-31):**
+>   Spring Winder Top.stl     rc=0 (133.9 s)  hygiene removed the 10-face
+>                             fin; decimation 26954→26950 tris
+>                             (rel_vol_delta 4.187e-11, watertight); STEP
+>                             1 solid / 15958 faces / vol 84284.7879 /
+>                             euler −66 / valid; fidelity PASS (vol error
+>                             0.000%, dev 0.0000 mm, limit 0.7497; two
+>                             zero-area faces skipped)
+>   Spring Winder Bottom.stl  rc=0 (63.6 s)   decimation 10600→10600 tris
+>                             (rel_vol_delta 9.359e-13); STEP 1 solid /
+>                             5830 faces / vol 64120.1370 / euler −10 /
+>                             valid; fidelity PASS
+> Dustin's CAD specs (84254.939 / 64113.026 mm³) match within rel 3.5e-4 /
+> 1.1e-4. Output euler == cleaned-input euler (−66 / −10) — the
+> decimation path preserves topology exactly.
+>
+> **Dead end recorded (do not retry):** `snap_near_collinear` was
+> implemented in `mesh_hygiene.py` to feed `decimate.collapse_slivers`
+> (snap T-vertices of near-collinear slivers onto their opposite edge),
+> but probe-verified it is a DEAD END: snapping removes 2 clean needles
+> yet leaves 4 exactly-degenerate tris whose vertex links are non-planar
+> (residual 1.3e-6…3.2e-6 mm vs threshold ~1e-7) or SLIT (mutual-deferral
+> deadlock) — both hard guards in the already-merged, tested
+> `decimate.py`. `collapse_slivers` provably cannot remove them; a second
+> `decimate_mesh` pass re-runs the same guards. The zero-area fidelity
+> skip (3) is the correct, general fix. The snap code was REMOVED before
+> commit (keeping it would mislead the handoff).
+>
+> **⚠ DECISION NEEDED (Dustin, morning) — default-on vs the pinned
+> contracts:** the decimation fallback is DEFAULT ON, so for ANY sound
+> .stl/.3mf input whose parametric reconstruction fails fidelity, the run
+> now exits 0 with a faithful decimated STEP instead of retaining the
+> parametric output + exit 4. That inverts two pre-existing pinned
+> contracts:
+> **(1) `tests/test_recovery.py`** (cone/pocket "keep exit 4" pins) —
+> RESOLVED on the branch: recovery MODES are never preempted (hook
+> suppressed when `--recovery` is requested — this fixed a preemption bug
+> found by the suite), and the four affected setup pins explicitly pass
+> `decimation_recovery=False`; suite re-verified 33/33 passed.
+> **(2) `tests/test_golden_outputs.py`** (corpus-wide exit + geometry-hash
+> ledger, `work/golden_outputs.json`, 64 fixtures) — NOT resolved: 2
+> ledger entries flip under default-on. Verified by probe:
+>   cone_R10_H25__coarse.stl      exit 4 -> 0; geometry 2617.9939 (param)
+>                                 -> 2550.2099 (decimated)
+>   Filament_Feeder_Meshbody.stl  exit 4 -> 0; geometry 18 solids /
+>                                 3048.8326 mm^3 (retained parametric,
+>                                 3.5% of input volume — garbage) ->
+>                                 6 solids / 86652.8347 mm^3 (decimated
+>                                 ~= input mesh; arguably MORE faithful)
+>   football_b10_a30__coarse.stl  UNCHANGED (exit 4): the spheroid
+>                                 branch's fidelity failure early-returns
+>                                 BEFORE the hook (pre-existing structure
+>                                 in `_run_with_fallbacks`; the hook sits
+>                                 after the spheroid branch by design).
+>   The 4 other non-zero ledger entries are .step inputs (extension gate
+>   excludes them). Options:
+>   (A) keep default-on + regenerate the 2 ledger entries
+>       (`.venv/bin/python work/gen_golden.py`; the golden test's own
+>       error message documents this path) — NOT done overnight: the
+>       ledger is a pinned corpus contract, regenerating it is Dustin's
+>       call;
+>   (B) default-off: flip the `run()` kwarg default to False and re-pin
+>       tests/test_spring_winder_fixes.py to pass decimation_recovery=True
+>       (fixtures then exit 0 only via the Python API / a future CLI flag);
+>   (C) a narrower gate — no principled mesh-level distinction found: the
+>       fallback's success criterion "decimated STEP ≈ input" holds for
+>       every sound mesh, so cone/Filament_Feeder cannot be excluded
+>       without a policy line.
+> **Until Dustin decides, the opt-in golden check (`CADREV_GOLDEN=1`)
+> mismatches on exactly those 2 entries — EXPECTED, not a regression;
+> the check is skipped by default, so the default suite stays green.**
+>
+> **Hygiene side-effect noted:** the pocket test fixture (a cadquery
+> sphere-cut export) carries one isolated open triangle at the pocket
+> floor (tessellation crack); the stray rule removes it (705→704 faces).
+> The parametric result is unchanged (still fidelity-fails, same volumes);
+> flagged here because it is a behavior change on non-Spring-Winder
+> inputs. The tier suite (`run_local_tests.py`) has NOT been run on this
+> branch — the hygiene hook touches every .stl/.3mf input; that is the
+> main unverified risk area.
+>
+> **Test status at handoff (2026-12-31 night II, all on final code):**
+> - `tests/test_recovery.py` — **33/33 passed** (preemption gate + 4
+>   strict-contract pins).
+> - `tests/test_unfilled_volume.py` — **21/21 passed** (4 strict-contract
+>   pins).
+> - `tests/test_spring_winder_fixes.py` — **2/2 passed** (157 s; E2E
+>   exit-0 re-verified against the final main.py).
+> - `tests/test_mesh_hygiene.py` (10) + `tests/test_fidelity_zero_area.py`
+>   (3) — passed; targeted batch 1 (mesh_hygiene, fidelity_zero_area,
+>   fidelity_reasons, step_export, decimate, decimate_cli,
+>   decimate_spring_winder) — **85 passed**.
+> - Batch-2 clean rerun (pipeline, unfilled_volume, spheroid_recovery,
+>   extruded_profile, tent_frame, recovery, planar_polyhedra,
+>   chair_tray, cap_rim, filename_robustness): 4 failed / 135 passed /
+>   8 skipped — the 4 failures are the STALE collected pre-fix
+>   test_unfilled_volume pins (superseded by the 21/21 rerun above);
+>   the 8 skips are all pre-existing environment skips in test_pipeline
+>   (gitignored `inbox/` stocks, empty `out/`).
+> - Tier smoke (`run_local_tests.py --tier smoke`): **LOCAL TESTS
+>   PASSED** — 353 PASS / 2 SKIP (pytest 343/0F + harness sections;
+>   the 2 skips are the opt-in golden checks).  The harness `real`
+>   section (real-parts pipeline THROUGH the new hygiene hook) passed —
+>   the main unverified risk area is now verified at smoke level.
+> - **Known-expected (opt-in only):** the `CADREV_GOLDEN=1` golden check
+>   mismatches on the 2 ledger entries in the DECISION block above
+>   (pending Dustin).  Default suite: green.
+> - **Full pytest suite on this branch (final code, 2026-12-31):
+>   414 passed / 10 skipped / 0 FAILED (27:16).**  The 10 skips are all
+>   environment/opt-in: 2 × golden opt-in (`CADREV_GOLDEN=1`) + 8 ×
+>   test_pipeline (gitignored `inbox/` stocks, empty parameter sets,
+>   empty `out/`).
+> - NOT run on this branch yet: tier medium/full (smoke passed incl.
+>   the real-parts section) — see risk note above.
+> **Not pushed.** Next: Dustin's (A)/(B)/(C) call; tier medium/full; if
+> adopted, the same integration onto main after his merge of
+> `diagnose/spring-winder-quality` + `feature/planar-decimation`.
 
 > **Latest (2026-12-31 night — Spring Winder Top/Bottom quality session:
 > root cause diagnosed + general-purpose tessellation fix implemented and
@@ -943,6 +1113,18 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
 ## 3. Open items awaiting Dustin (do NOT act unilaterally)
 
+- **Decimation-recovery default-on policy (NEW, branch
+  `fix/spring-winder-exit0`, morning 2027-01-01):** the exit-0 fallback
+  is DEFAULT ON; it inverts the pinned "keep exit 4" behavior for 2
+  golden-output ledger fixtures (cone_R10_H25__coarse,
+  Filament_Feeder_Meshbody — details + options A/B/C in §2 Latest
+  block). `test_golden_default_output_matches_ledger` mismatches on
+  exactly those 2 entries when run opt-in (`CADREV_GOLDEN=1`; skipped by
+  default, so the default suite stays green) until you decide: (A) keep
+  default-on + regenerate the ledger (`work/gen_golden.py`), (B) flip
+  the `run()` kwarg default to False, (C) find a narrower gate (none
+  found — no principled mesh-level distinction exists). Ledger
+  regeneration deliberately NOT done overnight.
 - Shoulder_Pad (new fixture 2026-12-29, `bdb0836`/`a4627c9`): **GT
   skipped** per Dustin 2026-12-29 (no original STEP) — `volume_dustin:
   null`; harness `user_stl_section` patched to skip the volume check on

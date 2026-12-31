@@ -692,7 +692,14 @@ def _apply_skip_chamfers(in_path, out_path, code, fidelity_check=True,
 
 def run(in_path, out_path, min_fam=None, fidelity_check=True,
         in_scale=1.0, out_scale=1.0, skip_fillets=False,
-        skip_chamfers=False, recovery="parametric"):
+        skip_chamfers=False, recovery="parametric",
+        decimation_recovery=True):
+    # decimation_recovery: last-resort mesh->STEP export when parametric
+    # reconstruction declines or fails fidelity (default on).  It never
+    # preempts a --recovery mode: recovery policies own the exit-4/5 baton
+    # in their flows, so the fallback is suppressed unless recovery is
+    # "parametric".  Pass False for the strict pre-decimation contract
+    # (fidelity failure -> retained output + exit 4).
     if recovery not in _RECOVERY_MODES:
         raise ValueError(f"unknown recovery mode {recovery!r}; choose from "
                          + ", ".join(_RECOVERY_MODES))
@@ -725,7 +732,10 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True,
                       "schema declares the length unit (OCCT reads mm)")
         try:
             code = _run_with_fallbacks(effective_in, out_path, min_fam,
-                                       fidelity_check, out_scale=out_scale)
+                                       fidelity_check, out_scale=out_scale,
+                                       decimation_recovery=(
+                                           decimation_recovery
+                                           and recovery == "parametric"))
             if recovery != "parametric":
                 # Recovery policy runs on the parametric result, before the
                 # optional simplification passes, so they see its output.
@@ -757,7 +767,7 @@ def run(in_path, out_path, min_fam=None, fidelity_check=True,
 
 
 def _run_with_fallbacks(in_path, out_path, min_fam=None, fidelity_check=True,
-                        out_scale=1.0):
+                        out_scale=1.0, decimation_recovery=True):
     try:
         code = _run(in_path, out_path, min_fam, fidelity_check,
                     out_scale=out_scale)
@@ -810,6 +820,20 @@ def _run_with_fallbacks(in_path, out_path, min_fam=None, fidelity_check=True,
                       f"solids={len(sph_solids)} volume={vol:.4f} "
                       "(output retained for inspection)")
                 return EXIT_FIDELITY
+    if (decimation_recovery
+            and code in (EXIT_DECLINED, EXIT_FIDELITY)
+            and os.path.splitext(in_path)[1].lower() in (".stl", ".3mf")):
+        # Last resort: decimate the (cleaned) mesh and export it directly
+        # as a STEP solid.  Preserves topology + volume to ~1e-12, so it
+        # exits 0 exactly where parametric reconstruction cannot.  run()
+        # passes decimation_recovery=False when a --recovery mode owns the
+        # exit baton, so this never preempts the recovery policies.
+        try:
+            if _recover_decimated(in_path, out_path, fidelity_check,
+                                  out_scale):
+                return EXIT_OK
+        except Exception as exc:
+            print(f"main: decimation recovery skipped: {exc}")
     return code
 
 
@@ -830,6 +854,96 @@ def _recover_cavities(in_path, out_path, min_fam):
     print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
           f"solids={len(solids)} volume={vol:.4f}")
     return True
+
+
+def _print_stray_report(strays):
+    """One line per removed stray component (mesh_hygiene report dicts)."""
+    for s in strays:
+        print(f"main: hygiene: removed {s['n_faces']}-face stray shell "
+              f"({s['reason']}, volume {s['volume']:.6g} mm^3)")
+
+
+def _recover_decimated(in_path, out_path, fidelity_check=True,
+                       out_scale=1.0):
+    """Last-resort exit-0 route: strip stray artifacts, decimate the mesh
+    to its planar-patch retessellation, and export the cleaned mesh
+    directly as a STEP solid (step_export).
+
+    Parametric reconstruction fails for two unrelated reasons: the
+    template router finds nothing reconstructable (DECLINED), or the
+    reconstructed solid cannot match the input within the fidelity gate
+    (FIDELITY_FAILED -- e.g. Spring Winder Top, whose deviation limit is
+    structurally unreachable by any slab assembly).  Decimation sidesteps
+    both: it preserves the input's topology and volume to ~1e-12
+    relative, so a decimated STEP of a CLEAN mesh passes the same
+    fidelity gate that rejected the parametric result.
+
+    Order matters.  Stray artifact components (inverted / open /
+    zero-volume shells -- mesh_hygiene) are removed FIRST because they
+    (a) break step_export's closed-2-manifold gate and (b) make the
+    fidelity gate unsatisfiable (no valid solid can reproduce an
+    inverted shell); the fidelity check then compares against the
+    cleaned input, not the raw file.  With out_scale != 1.0 the geometry
+    is scaled BEFORE decimation so every verified number below
+    describes the file that is written.
+
+    Returns True only when the STEP was written to out_path, round-trip
+    verified, and fidelity-checked; on any failure out_path is left as-is
+    and False is returned.
+    """
+    import cadquery as cq
+    import decimate
+    import fidelity
+    import mesh_hygiene
+    import numpy as np
+    import shutil
+    import step_export
+    import stl_io
+
+    in_path = os.path.abspath(in_path)
+    ext = os.path.splitext(in_path)[1].lower()
+    if ext == ".3mf":
+        import io3mf
+        verts, faces = io3mf.load(in_path)
+    else:
+        verts, faces = mesh_hygiene.load_stl(in_path)
+    verts = np.asarray(verts, dtype=np.float64)
+    if out_scale != 1.0:
+        verts = verts * out_scale
+    clean_v, clean_f, strays = mesh_hygiene.strip_stray_components(
+        verts, faces)
+    if strays:
+        _print_stray_report(strays)
+    with tempfile.TemporaryDirectory(prefix="cadrev_decimate_") as td:
+        clean_path = os.path.join(td, "cleaned_input.stl")
+        stl_io.write_binary_stl(clean_path, clean_v, clean_f)
+        # decimate_mesh works on indexed meshes: merge exact-duplicate
+        # vertices first (binary STL stores one vertex copy per corner).
+        v, f = mesh_hygiene.merge_vertices(clean_v, clean_f)
+        res = decimate.decimate_mesh(v, f, collapse_degenerate=True)
+        st = res.stats
+        print(f"main: decimation recovery: tris {st['n_tri_in']} -> "
+              f"{st['n_tri_out']} (rel_volume_delta "
+              f"{st['rel_volume_delta']:.3e}, watertight_out="
+              f"{st['watertight_out']})")
+        step_path = os.path.join(td, "decimated.step")
+        step_res = step_export.mesh_to_step(res.verts, res.tris, step_path,
+                                            tol=decimate.DEFAULT_TOL)
+        n_solids = step_res.stats["n_solids"]
+        step_export.verify_step(step_path, solid=step_res.solid,
+                                expected_solids=n_solids)
+        if fidelity_check:
+            solids = cq.importers.importStep(step_path).solids().vals()
+            if not fidelity.check(clean_path, solids):
+                return False
+        shutil.copyfile(step_path, out_path)
+        vol = sum(s.Volume()
+                  for s in cq.importers.importStep(out_path).solids().vals())
+        print(f"main: decimation recovery: STEP solids={n_solids} "
+              f"faces={step_res.stats['n_faces']} volume={vol:.4f}")
+        print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
+              f"solids={n_solids} volume={vol:.4f}")
+        return True
 
 
 def _run(in_path, out_path, min_fam=None, fidelity_check=True,
@@ -879,6 +993,29 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
             stl_io.write_binary_stl(work, verts, faces)
         elif ext == ".stl":
             n_faces = stl_io.count_triangles(in_path)
+        # Hygiene pass: strip stray artifact components (inverted / open /
+        # numerically-zero shells) that make an input topologically
+        # unreconstructable.  Spring Winder Top's 10-face inverted fin
+        # sharing one 4-face edge with the body made the input euler (-65)
+        # unmatchable by ANY valid solid (work/
+        # SPRING_WINDER_ROOT_CAUSE_20261231.md).  The cleaned mesh becomes
+        # `work` so segmentation and the fidelity gate see clean geometry;
+        # the original file is never modified.  Conservative: only tiny,
+        # degenerate, face-disconnected components are removed (see
+        # mesh_hygiene's module docstring for the exact rules).
+        if ext in (".stl", ".3mf"):
+            import mesh_hygiene
+            if ext == ".3mf":
+                cand_v, cand_f = verts, faces
+            else:
+                cand_v, cand_f = mesh_hygiene.load_stl(in_path)
+            clean_v, clean_f, strays = mesh_hygiene.strip_stray_components(
+                cand_v, cand_f)
+            if strays:
+                _print_stray_report(strays)
+                work = os.path.join(td, "cleaned_input.stl")
+                stl_io.write_binary_stl(work, clean_v, clean_f)
+                n_faces = len(clean_f)
         if min_fam is None:  # density heuristic (STATE.md 7 #17)
             if n_faces is not None and n_faces < COARSE_FACE_THRESHOLD:
                 min_fam, fam_src = MIN_FAM_COARSE, f"auto: {n_faces} tris"

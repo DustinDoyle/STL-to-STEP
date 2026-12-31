@@ -100,7 +100,10 @@ def test_final_underfilled_output_reports_gap(tmp_path, monkeypatch, capsys):
         return {"route": "assemble", "reason": "test partial output"}
 
     monkeypatch.setattr(reconstruct, "route_main", partial)
-    assert main.run(CUBE, out) == main.EXIT_FIDELITY
+    # decimation_recovery=False: this test pins the gap diagnostics of the
+    # RETAINED parametric output; the default run would exit 0 via the
+    # decimation-recovery fallback on this sound cube mesh.
+    assert main.run(CUBE, out, decimation_recovery=False) == main.EXIT_FIDELITY
     lines = _gaps(capsys)
     assert len(lines) == 1
     assert "(final output): 2000.0000 mm3 (25.000% of input)" in lines[0]
@@ -116,7 +119,10 @@ def test_final_arc_gap_when_fallback_unavailable(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(assemble, "assemble_main", no_fallback)
     out = str(tmp_path / "arc.step")
-    assert main.run(ARC, out) == main.EXIT_FIDELITY
+    # decimation_recovery=False: pins the gap diagnostics of the RETAINED
+    # parametric output (the default run would exit 0 via the
+    # decimation-recovery fallback on this sound arc mesh).
+    assert main.run(ARC, out, decimation_recovery=False) == main.EXIT_FIDELITY
     lines = _gaps(capsys)
     assert len(lines) == 2
     assert "(additive reconstruction)" in lines[0]
@@ -161,7 +167,10 @@ def test_overfilled_pipeline_failure_is_quiet(tmp_path, monkeypatch, capsys):
         return {"route": "assemble", "reason": "test oversized output"}
 
     monkeypatch.setattr(reconstruct, "route_main", oversized)
-    assert main.run(CUBE, str(tmp_path / "over.step")) == main.EXIT_FIDELITY
+    # decimation_recovery=False: pins the strict retained-output contract
+    # (the default run would exit 0 via the decimation-recovery fallback).
+    assert main.run(CUBE, str(tmp_path / "over.step"),
+                    decimation_recovery=False) == main.EXIT_FIDELITY
     assert _gaps(capsys) == []
 
 
@@ -186,5 +195,9 @@ def test_diagnostic_error_preserves_exit_code(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(reconstruct, "route_main", partial)
     monkeypatch.setattr(fidelity, "final_unfilled_volume_message", broken)
-    assert main.run(CUBE, str(tmp_path / "under.step")) == main.EXIT_FIDELITY
+    # decimation_recovery=False: pins that the exit code survives a
+    # broken diagnostic (the default run would exit 0 via the
+    # decimation-recovery fallback on this sound cube mesh).
+    assert main.run(CUBE, str(tmp_path / "under.step"),
+                    decimation_recovery=False) == main.EXIT_FIDELITY
     assert _gaps(capsys) == []

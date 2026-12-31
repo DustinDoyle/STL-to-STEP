@@ -186,6 +186,31 @@ def _retessellate_face(face, linear):
     return None, None, None
 
 
+# A face the mesher refuses at every deflection whose area is physically zero
+# is a tessellation needle: a triangle whose T-vertex sits ~1e-8 mm off the
+# opposite edge, exported as a zero-width face (Spring Winder Top's decimated
+# STEP carried two, areas 8.8e-9 and 5.9e-12 mm2).  No OCCT deflection can
+# triangulate such a face, but it cannot distort the fidelity verdict either:
+# volume, Euler number and closedness all come from the B-Rep (solid.Volume,
+# Vertices/Edges/Faces, Shells), not the tessellation, and the needle's
+# interior lies on the boundary edge of its neighbouring faces, which mesh
+# normally -- so both deviation samplings are unaffected.  Skipping is gated
+# on area <= ZERO_AREA_FACE_EPS: the smallest healthy face measured on the
+# Spring Winder corpus is ~4.6e-4 mm2, four orders of magnitude above, so
+# real geometry is never skipped -- a refused face above the threshold still
+# raises.
+ZERO_AREA_FACE_EPS = 1e-6      # mm^2
+
+
+def _face_area(face):
+    """Surface area (mm^2) of a B-Rep face."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    props = GProp_GProps()
+    BRepGProp.SurfaceProperties_s(face.wrapped, props)
+    return abs(float(props.Mass()))
+
+
 def _tessellate(solid):
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
 
@@ -199,6 +224,13 @@ def _tessellate(solid):
         if tri is None:
             tri, loc, lin = _retessellate_face(face, linear)
             if tri is None:
+                area = _face_area(face)
+                if area <= ZERO_AREA_FACE_EPS:
+                    print(f"fidelity: skipped unmeshable zero-area face "
+                          f"(area {area:.3e} mm2 <= {ZERO_AREA_FACE_EPS:.0e}); "
+                          f"volume/Euler/closedness are B-Rep-derived and "
+                          f"the deviation sampling is unaffected")
+                    continue
                 raise ValueError("could not tessellate a B-Rep face")
             print(f"fidelity: re-tessellated a face at {lin:.3e} mm "
                   f"deflection (base {linear:.3e})")
