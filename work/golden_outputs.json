@@ -132,24 +132,24 @@
       "sha256": "f28e4c00c26bb3d04219d38cbab7070999bc874b2829997e1d2f588aa4464d68"
     },
     "fixtures/stl/Chair Tray.stl": {
-      "bytes": 625879,
+      "bytes": 860807,
       "exit": 0,
       "fingerprint": {
-        "area": 200235.520804,
-        "faces": 160,
+        "area": 200164.403511,
+        "faces": 180,
         "manifold": true,
         "solids": 1,
         "types": {
           "CONE": 5,
           "CYLINDER": 51,
-          "PLANE": 86,
-          "TORUS": 18
+          "PLANE": 100,
+          "TORUS": 24
         },
-        "volume": 759162.708195
+        "volume": 759113.889991
       },
-      "geometry_hash": "7398fcf072aee43052755ef5518229e306bc64979709c2cd0c6c343e9730adee",
-      "secs": 107.2,
-      "sha256": "04862ccfd420a230ef4c13c6c50a4e07ade6e5dd1e6a90899a0b014734313f80"
+      "geometry_hash": "b437c9cce107169b1d97c97b6acc4147e2bfb32b6adda94b43a746d82e6da59d",
+      "secs": 108.6,
+      "sha256": "b4b54a472ef9fbd21f98b9b99799c938cc39ba953d7c141ce632fb299be4dc0f"
     },
     "fixtures/stl/Filament_Feeder_Meshbody.stl": {
       "bytes": 3383221,

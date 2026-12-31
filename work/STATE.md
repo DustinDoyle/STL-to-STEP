@@ -5,6 +5,27 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (Analytic rim-fillet bridging — `_bridge_cap_rim_gaps` on `gr28-rim-bridge`):_
+- **Behavior (`tilted_features._bridge_cap_rim_gaps`, called at the end of `recover_cap_rim_fillets`):**
+  - Runs strictly AFTER all `BRepFilletAPI_MakeFillet` calls and `deferred_line_cuts` (preserving the ordering rule that prevents OCCT crashes on Boolean-cut solids).
+  - Walks each ordered cap wire (`BRepTools_WireExplorer`), finds contiguous sharp gaps bounded on both sides by recovered analytic fillets (`CYLINDER` / `TORUS`) whose radii agree, confirms a rounded fillet of matching radius in the source mesh (coverage, normal spread, median radius), and attempts:
+    1. **Pure-analytic TORUS bridge** (for curved/ellipse/faceted-arc gaps): fits a cap-normal-axis torus tangent to the cap plane to the source fillet strip, restricts the angular sweep to torus-fit inliers and trims any overshoot past the exact neighbor tangency point, verifies tangent alignment and radial proximity at both ends, and cuts with a revolved analytic torus tool whose lower arc angle matches the wall tilt (`alpha_max + 2 deg`). Works for both concave and convex rims along any `contour_axis`.
+    2. **Pure-analytic tilted-cylinder bridge** (for straight `LINE`+`PLANE` gaps on vertical or tilted walls): verifies tangent alignment with both neighbors and cuts with an exact general-tilt rolling-ball cylinder tool.
+  - Every candidate is gated on single valid watertight manifold solid, zero B-spline/Bezier surfaces, unchanged Euler characteristic, strictly improved local rim deviation (`_local_rim_deviation`), and non-degraded source-vertex fit (`_rim_source_fit_ok`).
+- **Control:** `CADREV_RIM_BRIDGE` = `off` / `conservative` (default) / `aggressive`. `CADREV_CAP_RIM_FILLETS=0` and `--skip-fillets` still disable the entire rim pass including bridging.
+- **Chair Tray before/after (`bf4f4da` -> `gr28-rim-bridge`, identical in `conservative` and `aggressive` modes):**
+  - Exit 0, Euler `-6 -> -6`, zero B-splines; faces `160` (`PLN:86 CYL:51 TOR:18 CON:5`) -> `180` (`PLN:100 CYL:51 TOR:24 CON:5`); top analytic fillet faces `31 -> 33`.
+  - Volume error: `+0.047%` (759162.71 mm³) -> `+0.040%` (759113.89 mm³ vs mesh 758809.69 mm³).
+  - Global max deviation: `in->out 1.0000 -> 1.0000 mm` (p99 `0.4170 -> 0.3051`), `out->in 1.2360 -> 1.2360 mm` (p99 `0.4631 -> 0.4180`).
+  - Top-rim recovered length: `2053.73 / 2128.21 mm (96.5%)` -> `2125.21 / 2128.21 mm (99.9%)`. All 3 inner loops remain 100.0%; outer perimeter `92.8% -> 99.7%` (`965.41 -> 1036.89 / 1039.89 mm`).
+  - Outer-rim out->in deviation: median `0.0100 -> 0.0097 mm`, p95 `0.3928 -> 0.0487 mm`, max `1.0995 -> 0.4212 mm` (both tilted clamp-channel curved ends now bridged analytically with tori, cutting channel-end max deviation from 1.10 mm to ~0.23 mm).
+- **Remaining limits:**
+  - `3.00 mm (0.1%)` of Chair Tray outer rim remains unrecovered: the 2.91 mm vertical front step at `x=79.5, y=-97.91..-95.00` plus its adjacent 1.57 mm faceted 1 mm quarter-circle corner, where the bounding fillets meet at a 90° turn (refused by the tangent-alignment gate in both conservative and aggressive modes; max local out->in `0.4212 mm`).
+- **Regression checks:**
+  - `Part_Holder`: unchanged (`exit 0, 1873 faces, vol 295415.66 mm³ (-0.274%), Euler -22, in->out mean 0.0873 / max 0.5259 mm, out->in mean 0.1852 / max 0.9556 mm`).
+  - Golden suite: 58/58 other fixtures present on disk identical (3 gitignored `inbox/` entries absent); `work/golden_outputs.json` updated only for `Chair Tray.stl`.
+  - Tests: `test_cap_rim_fillets.py` (9/9, including 3 new synthetic bridge & refusal tests), `test_chair_tray_fixes.py` (11/11), `test_skip_fillets.py` (23/23) all pass.
+
 _2026-12-30 (Chair Tray top-rim fillet recovery — `recover_cap_rim_fillets` on `gr27-top-rim`):_
 - **Root cause (confirmed by direct instrumentation on Chair Tray):**
   - *Outer straight R=1.0 runs (e.g. y=65, y=-99):* The X-axis band merges ~7,100 triangles (including large planar walls), and the 90° R=1.0 fillet has only 10 unique 2D `(y,z)` profile points (strictly below `hinge.split_circle_clusters`'s `min_count=12`). In `hinge.recover_tangent_fillets`, `CLUSTER_RESID_SAFETY=100` sets `gate=1e-6`, while binary STL float32 quantization at ~65 mm gives `res/R = 1.493e-6 > 1e-6` (and seed refits at 4 tris stall growth).

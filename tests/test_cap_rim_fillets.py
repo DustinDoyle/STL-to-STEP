@@ -1,3 +1,4 @@
+from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
 """Regression and synthetic tests for general cap-rim fillet recovery."""
 
 import math
@@ -215,3 +216,151 @@ def test_rim_source_fit_rejects_wrong_radius():
     pts = np.array([[x, 40.0, 20.0] for x in np.linspace(0.5, 59.5, 60)])
     assert tilted_features._rim_source_fit_ok(base, good, pts, T, 2.0)
     assert not tilted_features._rim_source_fit_ok(base, big, pts, T, 2.0)
+
+
+def _make_synthetic_tilted_notch_plate(tilt_deg=25.0, r_cyl=8.0, r_fil=1.0,
+                                       r_side_a=1.0, r_side_b=1.0, kink_deg=0.0):
+    """Build a synthetic plate (80x50x15) with a tilted-cylinder U-notch on -X."""
+    z_top = 15.0
+    plate = cq.Solid.makeBox(80.0, 50.0, z_top)
+    # Tilted cylinder centered at (30, 25, z_top) tilting outward (-X/+Z) under the top cap
+    ang = math.radians(tilt_deg)
+    ax_dir = (-math.sin(ang), 0.0, math.cos(ang))
+    pl_cyl = cq.Plane(origin=(30.0, 25.0, z_top), normal=ax_dir)
+    cyl = cq.Workplane(pl_cyl).circle(r_cyl).extrude(40.0, both=True).val()
+    if abs(kink_deg) < 1e-6:
+        slot = cq.Solid.makeBox(35.0, 2.0 * r_cyl, z_top + 4.0,
+                                cq.Vector(-5.0, 25.0 - r_cyl, -2.0))
+    else:
+        dy = 30.0 * math.tan(math.radians(kink_deg))
+        slot = (cq.Workplane("XY", origin=(0.0, 0.0, -2.0))
+                .moveTo(-5.0, 25.0 - r_cyl)
+                .lineTo(30.0, 25.0 - r_cyl)
+                .lineTo(30.0, 25.0 + r_cyl)
+                .lineTo(-5.0, 25.0 + r_cyl + dy)
+                .close().extrude(z_top + 4.0).val())
+    base = plate.cut(slot).cut(cyl)
+
+    # Cut the two straight notch walls with exact analytic quarter-cylinder cutters
+    n_cap = np.array([0.0, 0.0, 1.0])
+    e_u = np.array([1.0, 0.0, 0.0])
+    e_v = np.array([0.0, 1.0, 0.0])
+    pre = base
+    n_side_fil = 0
+    for is_top_side, r_s in ((False, r_side_a), (True, r_side_b)):
+        if r_s <= 0:
+            continue
+        p0 = np.array([0.0, 25.0 + (r_cyl + (30.0 * math.tan(math.radians(kink_deg)) if kink_deg else 0.0) if is_top_side else -r_cyl), z_top])
+        p1 = np.array([30.0, 25.0 + (r_cyl if is_top_side else -r_cyl), z_top])
+        dv = p1 - p0
+        L = float(np.linalg.norm(dv))
+        ax_e = dv / L
+        # Outward normal of the notch wall points INTO the open slot (toward y=25)
+        n_adj = np.array([-ax_e[1], ax_e[0], 0.0])
+        if (n_adj[1] > 0) == is_top_side:
+            n_adj = -n_adj
+        tool = tilted_features._build_tilted_line_cutter(p0 - 0.5 * ax_e, ax_e, L + 0.5, n_cap, n_adj, r_s)
+        assert tool is not None
+        pre = pre.cut(tool)
+        n_side_fil += 1
+    assert n_side_fil == 2
+
+    # Apply pure-analytic torus fillet at the curved nose for ground truth
+    tor_cx = 30.0 + r_cyl * (1.0 / math.cos(ang) - 1.0) + 0.5 * r_fil
+    tor_tool = tilted_features._build_torus_bridge_cutter(
+        tor_cx, 25.0, z_top, r_cyl + r_fil, r_fil, -91.0, 182.0,
+        True, tilt_deg + 2.0, e_u, e_v, n_cap,
+    )
+    gt_filleted = pre.cut(tor_tool)
+    return base, pre, gt_filleted
+
+
+def test_rim_bridge_synthetic_tilted_notch_bridges_and_off_disables(monkeypatch):
+    """A synthetic tilted-cylinder notch bridges analytically in conservative mode and skips when off."""
+    _, base, gt = _make_synthetic_tilted_notch_plate(tilt_deg=25.0, r_cyl=8.0, r_fil=1.0)
+    V, F, _, _, bb = _solid_to_mesh_arrays(gt, tol=0.05)
+    V, F = trimesh.remesh.subdivide_to_size(V, F, max_edge=2.5)
+    T = V[F]
+    N = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+
+    # 1. CADREV_CAP_RIM_FILLETS=0 disables everything
+    monkeypatch.setenv("CADREV_CAP_RIM_FILLETS", "0")
+    out_dis, n_dis = tilted_features.recover_cap_rim_fillets(
+        base, T, N, bb, contour_axis=2,
+        check_manifold=check_manifold,
+        solid_tessellates=assemble._solid_tessellates,
+    )
+    assert n_dis == 0
+    assert out_dis.Volume() == pytest.approx(base.Volume(), rel=1e-9)
+
+    # 2. CADREV_RIM_BRIDGE=off leaves the tilted ellipse unbridged (0 bridges, 0 tori)
+    monkeypatch.setenv("CADREV_CAP_RIM_FILLETS", "1")
+    monkeypatch.setenv("CADREV_RIM_BRIDGE", "off")
+    out_off, n_off = tilted_features.recover_cap_rim_fillets(
+        base, T, N, bb, contour_axis=2,
+        check_manifold=check_manifold,
+        solid_tessellates=assemble._solid_tessellates,
+    )
+    assert n_off == 0
+    n_tor_off = sum(1 for f in out_off.Faces() if f.geomType() == "TORUS")
+    assert n_tor_off == 0
+
+    # 3. CADREV_RIM_BRIDGE=conservative bridges the ellipse with a pure-analytic torus
+    monkeypatch.setenv("CADREV_RIM_BRIDGE", "conservative")
+    out_br, n_br = tilted_features.recover_cap_rim_fillets(
+        base, T, N, bb, contour_axis=2,
+        check_manifold=check_manifold,
+        solid_tessellates=assemble._solid_tessellates,
+    )
+    assert n_br == 1
+    assert not tilted_features._has_bspline(out_br)
+    n_tor_br = sum(1 for f in out_br.Faces() if f.geomType() == "TORUS")
+    assert n_tor_br >= 1
+    assert abs(out_br.Volume() - gt.Volume()) < abs(out_off.Volume() - gt.Volume())
+    # Verify local out->in deviation at the curved ellipse gap strictly improves
+    gap_pts = np.array([[30.0 + 8.8 * math.cos(a), 25.0 + 8.0 * math.sin(a), 15.0]
+                        for a in np.linspace(-1.3, 1.3, 25)])
+    dev_off = tilted_features._local_rim_deviation(out_off, gap_pts, T, 2.5)
+    dev_br = tilted_features._local_rim_deviation(out_br, gap_pts, T, 2.5)
+    assert dev_off is not None and dev_br is not None
+    assert dev_br[0] < dev_off[0] * 0.25 and dev_br[1] < dev_off[1] * 0.5
+
+
+def test_rim_bridge_refuses_radius_mismatch():
+    """Neighbors with disagreeing radii (1.0 vs 2.5) must not be bridged."""
+    _, pre_fil, gt = _make_synthetic_tilted_notch_plate(
+        tilt_deg=25.0, r_cyl=8.0, r_fil=1.0, r_side_a=1.0, r_side_b=2.5,
+    )
+    V, F, _, _, bb = _solid_to_mesh_arrays(gt, tol=0.05)
+    V, F = trimesh.remesh.subdivide_to_size(V, F, max_edge=2.5)
+    T = V[F]
+    N = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+    base_euler = tilted_features._solid_euler(pre_fil)
+    for mode in ("conservative", "aggressive"):
+        out, n_br = tilted_features._bridge_cap_rim_gaps(
+            pre_fil, T, N, bb, 2, [(15.0, 1.0)], base_euler,
+            check_manifold, assemble._solid_tessellates, mode=mode,
+        )
+        assert n_br == 0
+        assert out.Volume() == pytest.approx(pre_fil.Volume(), rel=1e-9)
+
+
+def test_rim_bridge_refuses_tangent_mismatch():
+    """Neighbors meeting the gap with a large tangent kink (40 deg) must be refused in conservative mode."""
+    _, pre_fil, gt = _make_synthetic_tilted_notch_plate(
+        tilt_deg=25.0, r_cyl=8.0, r_fil=1.0, r_side_a=1.0, r_side_b=1.0, kink_deg=40.0,
+    )
+    V, F, _, _, bb = _solid_to_mesh_arrays(gt, tol=0.05)
+    V, F = trimesh.remesh.subdivide_to_size(V, F, max_edge=2.5)
+    T = V[F]
+    N = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+    base_euler = tilted_features._solid_euler(pre_fil)
+    out, n_br = tilted_features._bridge_cap_rim_gaps(
+        pre_fil, T, N, bb, 2, [(15.0, 1.0)], base_euler,
+        check_manifold, assemble._solid_tessellates, mode="conservative",
+    )
+    assert n_br == 0
+    assert out.Volume() == pytest.approx(pre_fil.Volume(), rel=1e-9)
