@@ -5,6 +5,56 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-31 (planar-decimation feature COMPLETE + pushed as `42e2ed7`;
+docs-only commit on main; main suite GREEN at `9362f5c`):_
+- **Feature branch `feature/planar-decimation` tip `42e2ed7`** pushed
+  explicitly (`git push -u origin feature/planar-decimation`;
+  `6fdfcb4..42e2ed7`; upstream re-pointed off origin/main — G11). Adds
+  to phases 1–2: (1) multi-solid STEP export — `build_solids` returns
+  one solid per closed shell; a BRepCheck-invalid sewn solid is offered
+  to `ShapeFix_Solid` and accepted ONLY if repaired-valid AND volume
+  unchanged within `MAX_REPAIR_REL_VOL = 1e-6` relative; `build_solid`
+  keeps the single-shell contract; `mesh_to_step` exports a compound
+  when N>1; `verify_step(expected_solids=...)`; CLI prints `solids=`.
+  (2) Phase-3 exact-coplanarity merge gate — a patch merges into ONE
+  face only if max deviation from its first-triangle reference plane
+  ≤ `EXACT_COPLANAR_TOL = 1e-12`; tol-only patches stay faceted (per
+  `FINDINGS_coplanarity_20261230.md`, now committed). (3) Per-face
+  BRepCheck fallback (`n_patch_invalid`). (4) Closed-2-manifold input
+  gate in `mesh_to_step` — every undirected edge shared by exactly two
+  triangles; Spring Winder Top (non-manifold edge count=4 where its
+  stray negative-volume sliver touches the body) DECLINES again —
+  `test_top_step_export_declines` green; a per-component volume check
+  does NOT separate the stray (union-find merges it through that
+  edge). Feeder (watertight, 6 positive shells) exports as a 6-solid
+  compound. `DECIMATE.md` rewritten (manifold gate in the pipeline
+  diagram, exit-code table, corpus table with solids/faces, rewritten
+  Known limitations).
+- **Full worktree pytest at `42e2ed7`: 380 passed / 10 skipped, exit 0**
+  (1455.7 s) = commit gate (345/10 at `d334062`; +35 new tests).
+- **Corpus e2e** (`work/preserve_20261230/check_corpus_e2e.py`): Feeder
+  exit 0, 6 solids (1 ShapeFix-repaired), 20811 faces (1174 patch /
+  19637 tri), vol 86652.83, rel-Δ 5.167e-11, ~32 s; Chair Tray exit 0,
+  1 solid, 20497 faces (805 / 19692), vol 758810, rel-Δ 8.032e-12;
+  Part_Holder exit 0, 1 solid, 46498 faces (2565 / 43933), vol 296227,
+  rel-Δ 2.908e-14. Phase-3 gate on retessellated Chair Tray: max patch
+  drift 9.99e-07 (bounded by the 2×tol planarity gate), 805 merged /
+  3383 faceted — explains the face-count rise (16991 → 20497) vs
+  pre-phase-3.
+- **Evidence committed:** `work/preserve_20261230/` (40 files: probe/
+  check scripts + FINDINGS/DESIGN docs); regeneratable STEP outputs
+  (18 MB), pipeline log and superseded doc drafts gitignored (same
+  policy as `work/comparison_20261229/steps/`).
+- **Main:** pulled Grok's fix `9362f5c` (sentinel GREEN — entry below).
+  Full pytest at `9362f5c` + this docs commit: **349 passed / 2
+  skipped, exit 0** (1688.9 s; single full run vs Grok's four chunks
+  336/10/1-deselected — 0 failures both ways). Main GREEN; the hold on
+  main pushes is LIFTED — docs commit + push follow (G4: fetch first).
+- **Next:** Grok/Dustin merge `feature/planar-decimation` into main
+  (additive footprint: new modules + tests + `DECIMATE.md` + evidence
+  docs; no `main.py`/README edits — conflict-free); `main.py` CLI
+  integration stays a separate tiny change on main.
+
 _2026-12-31 (cut-and-verify for fillet cuts; fixes the bf4f4da regression):_
 - **Dossier:** fixes the regression documented in
   `work/regression_bf4f4da_20261230/REGRESSION_DOSSIER.md` (§5, §7.4-7.5, §9).

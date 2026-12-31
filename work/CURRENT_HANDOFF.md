@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-30 → next agent (same lineage; planar-decimation feature branch active)
+# CURRENT_HANDOFF — 2026-12-31 → next agent (bf4f4da regression FIXED by Grok's `9362f5c`; planar-decimation feature COMPLETE + pushed as `42e2ed7`)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -65,11 +65,59 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan + GUI Layer-3 parser + --recovery drop-down + GUI exit-5 APPROXIMATED, rebased on Dustin's `bc66785` → `ae40eb2` → `4e52ca6` → `aa88284` — re-verify, don't trust)
+## 2. Verified state at handoff (Grok's `9362f5c` cut-and-verify fix — sentinel green; planar-decimation feature `42e2ed7` complete + pushed; main docs commit — re-verify, don't trust)
 
-> **Latest (2026-12-30 — REGRESSION dossier for Grok: Dustin's cap-rim
-> merge breaks `4_Squares_Medium_Difficulty.3mf`; root cause isolated AND
-> fix validated; main push HELD):** `bf4f4da` (cap-fillet deferral
+> **Latest (2026-12-31 — bf4f4da regression FIXED by Grok (`9362f5c`,
+> cut-and-verify per dossier §9); planar-decimation feature COMPLETE,
+> pushed as `42e2ed7`; main green):** Grok's fix landed on origin/main
+> (`9362f5c` "Verify fillet cuts directly instead of relying on
+> intersection volumes"): the deferred cap-fillet cuts and all four
+> per-loop rim cuts now cut-and-verify (remove > 25% of tool volume,
+> stay one valid manifold solid that tessellates) instead of
+> intersect-and-skip, plus a scoped STEP round-trip retry when a
+> solid's max edge tolerance exceeds 0.05 mm. Sentinel
+> `test_units_flag_ignored_for_3mf` GREEN — 4_Squares exit 4→0 (vol
+> 708446.71; body-2 vol error 2.056%→0.033%, max dev 4.004→0.0217 mm);
+> Chair Tray's 3 mm rim step is now a 1 mm cylinder (all four top
+> loops 2128.21/2128.21 mm, 100%; faces 168→172; +0.040% vol);
+> Part_Holder unchanged. Grok's suite: 336 passed / 10 skipped / 1
+> deselected. The dossier→Grok→fix loop is CLOSED (details: STATE.md
+> top entries + `work/regression_bf4f4da_20261230/`).
+> **Planar-decimation feature branch complete — `42e2ed7` pushed**
+> (explicitly: `git push -u origin feature/planar-decimation`; on top
+> of `6fdfcb4`). Adds to phases 1–2 (`15ed0ab` engine, `d334062` STEP
+> export, `57e1e1c` CLI): (1) **multi-solid export** — `build_solids`
+> returns one solid per closed shell (a BRepCheck-invalid sewn solid
+> is offered to `ShapeFix_Solid`, accepted ONLY if repaired-valid AND
+> volume unchanged within 1e-6 relative; `build_solid` keeps the
+> single-shell contract), `mesh_to_step` exports a compound when N>1,
+> `verify_step(expected_solids=...)` re-imports and sums; (2)
+> **phase-3 exact-coplanarity merge gate** — a patch merges into ONE
+> face only if every triangle deviates ≤ 1e-12 (`EXACT_COPLANAR_TOL`)
+> from the patch reference plane; tol-only patches stay faceted (per
+> `FINDINGS_coplanarity_20261230.md`); per-face BRepCheck fallback
+> counts `n_patch_invalid`; (3) **closed-2-manifold input gate** —
+> every undirected edge must be shared by exactly two triangles, so
+> Spring Winder Top (non-manifold edge count=4 where its stray
+> negative-volume sliver touches the body) DECLINES again
+> (`test_top_step_export_declines` green) while Filament_Feeder
+> exports as a 6-solid compound (a per-component volume check does NOT
+> separate the stray — union-find merges it through that edge). Full
+> worktree pytest **380 passed / 10 skipped** = commit gate. Corpus
+> e2e: Feeder exit 0, 6 solids (1 repaired), 20811 faces, rel-Δ
+> 5.2e-11; Chair Tray exit 0, 20497 faces (805 patch), rel-Δ 8.0e-12;
+> Part_Holder exit 0, 46498 faces, rel-Δ 2.9e-14. Evidence committed
+> under `work/preserve_20261230/` (40 files: scripts + FINDINGS/DESIGN
+> docs; regeneratable STEP outputs/logs gitignored —
+> comparison_20261229/steps/ policy). **Next:** Grok/Dustin merges
+> `feature/planar-decimation` into main (additive footprint: no
+> main.py/README edits, conflict-free); `main.py` integration stays a
+> separate tiny change on main.
+>
+> **RESOLVED 2026-12-31 (fixed by Grok's `9362f5c` — see Latest above;
+> original entry kept as the historical record):** Dustin's cap-rim
+> merge broke `4_Squares_Medium_Difficulty.3mf`; root cause isolated AND
+> fix validated; main push was HELD. `bf4f4da` (cap-fillet deferral
 > triage) breaks `tests/test_units.py::test_units_flag_ignored_for_3mf`
 > (exit 4, body 2). Probe-confirmed mechanism: the deferred re-application
 > guard (assemble.py ~7510) skips a legitimate fillet cut when OCC
