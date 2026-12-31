@@ -6,6 +6,7 @@ test_step_export.py.  Covered here:
 
   * the happy path (faceted STL -> decimate -> STEP -> round-trip verify),
   * ``--strict`` (exactly-coplanar merge, tol -> 0) on a box,
+  * the multi-solid path (two disjoint boxes -> one STEP, two solids),
   * the DECLINED path (an open mesh decimates fine but cannot become a solid),
   * the USAGE exit codes (missing input, bad output extension, negative
     tolerance, unsupported input extension) and the argparse required-args
@@ -98,6 +99,25 @@ def test_cli_strict_coplanar_box(tmp_path):
     rep = S.verify_step(str(out))
     assert rep["valid"] is True
     assert abs(rep["volume"] - 3000.0) < 1e-6
+
+
+def test_cli_multi_solid_end_to_end(tmp_path):
+    """Two disjoint boxes in one STL -> ONE STEP file with two solids, exit 0
+    (the CLI must pass the solid count through to verify_step)."""
+    v1, t1 = subdivided_box()
+    v2, t2 = subdivided_box(extents=(10.0, 8.0, 6.0))
+    v2 = v2 + np.array([50.0, 0.0, 0.0])
+    v = np.vstack([v1, v2])
+    t = np.vstack([t1, t2 + len(v1)])
+    stl = tmp_path / "two_boxes.stl"
+    stl_io.write_binary_stl(str(stl), v, t)
+    out = tmp_path / "two_boxes.step"
+    rc = D.run_cli([str(stl), str(out)])
+    assert rc == D.EXIT_OK
+    assert out.exists()
+    rep = S.verify_step(str(out), expected_solids=2)
+    assert rep["valid"] is True
+    assert abs(rep["volume"] - (3000.0 + 480.0)) < 1e-6
 
 
 # --------------------------------------------------------------------------

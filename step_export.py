@@ -4,26 +4,38 @@
 
 Turns a (mostly planar) triangle mesh into a validated B-Rep solid and a STEP
 file in which every reducible planar patch is ONE face — over-tessellated flat
-surfaces freed for CAD editing, geometry unchanged:
+surfaces freed for CAD editing, geometry unchanged.  Precondition: the input
+must be a CLOSED 2-MANIFOLD (every undirected edge shared by exactly two
+triangles); open or non-manifold meshes (boundary edges, or two surfaces
+touching along an edge — e.g. Spring Winder Top's stray sliver) are declined
+up front, since no clean solid can be sewn from broken topology.
 
   1. group triangles into planar patches (decimate.group_planar_patches — the
      phase-1 engine's exact criterion: shared edge, normal agreement, every
      vertex within tol of the plane);
-  2. per patch with >= MIN_PATCH_FACES triangles: ONE planar face from its
-     boundary wires (outer loop + hole loops) via decimate.patch_boundary_loops
-     (the engine's real loop-walking — NOT the spike's toy angle-sort), loops
-     oriented outer-CCW / holes-CW in the patch plane, built with
-     BRepBuilderAPI_MakeFace;
+  2. per patch with >= MIN_PATCH_FACES triangles that is EXACTLY coplanar
+     (phase-3 gate: every patch vertex within EXACT_COPLANAR_TOL of the
+     patch's reference plane — Dustin's decision that tol-only patches stay
+     faceted): ONE planar face from its boundary wires (outer loop + hole
+     loops) via decimate.patch_boundary_loops (the engine's real loop-walking
+     — NOT the spike's toy angle-sort), loops oriented outer-CCW / holes-CW
+     in the patch plane, built with BRepBuilderAPI_MakeFace;
   3. every remaining triangle: one triangular face;
-  4. sew all faces (BRepBuilderAPI_Sewing) -> shell -> solid;
-  5. validity gates: sewing must yield exactly one shell with NO free edges,
-     BRepCheck_Analyzer must accept the solid, volume must be positive;
-  6. cadquery STEP export; verify_step() re-imports and compares volume
-     (hard gate) + reports face counts.
+  4. sew all faces (BRepBuilderAPI_Sewing) -> closed shell(s) -> solid(s):
+     one closed shell -> one solid; a compound of N closed shells -> N solids
+     exported as ONE STEP compound (multi-component parts such as
+     Filament_Feeder's 6 disjoint shells);
+  5. validity gates: sewing must yield NO free edges and only closed shells,
+     BRepCheck_Analyzer must accept every solid (an invalid solid is offered
+     to ShapeFix_Solid, accepted only if repaired-valid AND volume-unchanged
+     within MAX_REPAIR_REL_VOL), every volume positive;
+  6. cadquery STEP export; verify_step() re-imports and compares the total
+     volume against the expected solid count (hard gates) + reports faces.
 
-A patch whose wires cannot be made into one face (e.g. a pinch point) falls
-back to per-triangle faces for that patch — counted in stats; the sew/solid/
-validate gates still guarantee a valid solid either way.
+A patch whose wires cannot be made into one face (e.g. a pinch point), or
+whose built face BRepCheck rejects (pinched/needle wires), falls back to
+per-triangle faces for that patch — counted in stats; the sew/solid/validate
+gates still guarantee a valid solid either way.
 
 Pure addition: numpy + OCP/cadquery (both already in the venv). No new deps.
 Mesh I/O and mesh-level decimation stay in stl_io.py / decimate.py; this
@@ -51,6 +63,7 @@ from OCP.BRepBuilderAPI import (
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
+from OCP.ShapeFix import ShapeFix_Solid
 from OCP.TopAbs import TopAbs_ShapeEnum
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
@@ -74,7 +87,20 @@ from decimate import (
 # --------------------------------------------------------------------------
 DEFAULT_SEW_TOL = 1e-6             # sewing coincidence tolerance (mm)
 MIN_PATCH_FACES = 2                # patches with < this many tris stay per-tri
+EXACT_COPLANAR_TOL = 1e-12         # phase-3 merge gate (mm): a patch becomes
+                                   # ONE face only if every one of its vertices
+                                   # lies within this of the patch's reference
+                                   # plane (float-noise epsilon). Tol-only
+                                   # (non-exactly-coplanar) patches stay faceted
+                                   # — Dustin's decision (see
+                                   # work/preserve_20261230/FINDINGS_coplanarity_
+                                   # 20261230.md).
 DEFAULT_REL_VOL_TOL = 1e-6         # re-import volume agreement (relative)
+MAX_REPAIR_REL_VOL = 1e-6          # ShapeFix may not move a solid's volume by
+                                   # more than this (relative) — a repair that
+                                   # changes volume this much means the sewn
+                                   # solid was materially wrong, so we decline
+                                   # rather than export repaired geometry
 STEP_EXTS = (".step", ".stp")
 
 
@@ -83,8 +109,10 @@ class StepExportError(RuntimeError):
 
 
 class StepExportResult:
-    """Outcome of mesh_to_step. `solid` is the TopoDS_Solid; `stats` carries
-    the audit trail (face counts, volume, fallbacks)."""
+    """Outcome of mesh_to_step. `solid` is the exported TopoDS shape (a
+    TopoDS_Solid for single-shell parts, a TopoDS_Compound of solids for
+    multi-shell parts); `stats` carries the audit trail (face counts, total
+    volume, n_solids, fallbacks)."""
 
     __slots__ = ("solid", "stats")
 
@@ -147,6 +175,25 @@ def _patch_wire_points(verts, loops, e1, e2):
     return outer, holes
 
 
+def _patch_max_deviation(verts, patch_tris):
+    """Max |n.v - d| over a patch's OWN vertices, where (n, d) is the plane of
+    the patch's FIRST triangle — the engine's reference plane, the same one
+    group_planar_patches' global gate and patch_boundary_loops use. Returns
+    None for a degenerate reference triangle. This is the phase-3 exact-
+    coplanarity measure: dev == 0 (or <= EXACT_COPLANAR_TOL) means the patch
+    is safe to merge into ONE face; larger drift stays faceted."""
+    f0 = patch_tris[0]
+    v0, v1, v2 = verts[int(f0[0])], verts[int(f0[1])], verts[int(f0[2])]
+    n = np.cross(v1 - v0, v2 - v0)
+    ln = np.linalg.norm(n)
+    if ln <= AREA_EPS:
+        return None
+    n = n / ln
+    d = float(n @ v0)
+    pv = np.unique(patch_tris)
+    return float(np.abs(verts[pv] @ n - d).max())
+
+
 def _patch_face(verts, patch_tris):
     """One planar face for a patch, or None if its loops cannot be made into
     one (caller then falls back to per-triangle faces for the patch)."""
@@ -194,22 +241,37 @@ def build_faces(verts, tris, tol=DEFAULT_TOL, merge_patches=True):
 
     in_patch = np.zeros(len(tris), dtype=bool)
     faces = []
-    n_patch_faces = n_tri_faces = n_fallback = 0
+    n_patch_faces = n_tri_faces = n_fallback = n_tol_only = n_invalid = 0
 
     patches = group_planar_patches(verts, tris, tol) if merge_patches else []
     for p in patches:
         if len(p) < MIN_PATCH_FACES:
             continue
+        in_patch[p] = True
+        # phase-3 gate: only EXACTLY-coplanar patches become ONE face; a
+        # tol-only patch (drift up to 2*tol from its reference plane) stays
+        # faceted — merging marginal faces is not worth the risk
+        dev = _patch_max_deviation(verts, tris[p])
+        if dev is None or dev > EXACT_COPLANAR_TOL:
+            n_tol_only += 1
+            for tri in tris[p]:
+                faces.append(_triangle_face(verts, tri))
+                n_tri_faces += 1
+            continue
         f = _patch_face(verts, tris[p])
-        if f is None:
+        if f is None or not BRepCheck_Analyzer(f).IsValid():
+            # loops could not be made into one face, or the built face is
+            # rejected (pinched/needle wires sew fine as tris but fail
+            # BRepCheck as a face) — fall back to per-triangle faces
             n_fallback += 1
+            if f is not None:
+                n_invalid += 1
             for tri in tris[p]:
                 faces.append(_triangle_face(verts, tri))
                 n_tri_faces += 1
         else:
             faces.append(f)
             n_patch_faces += 1
-        in_patch[p] = True
 
     for fi in range(len(tris)):
         if not in_patch[fi]:
@@ -222,6 +284,8 @@ def build_faces(verts, tris, tol=DEFAULT_TOL, merge_patches=True):
         "n_tri_faces": n_tri_faces,
         "n_faces": len(faces),
         "n_patch_fallback": n_fallback,
+        "n_patch_invalid": n_invalid,
+        "n_tol_only_faceted": n_tol_only,
         "merge_patches": bool(merge_patches),
         "tol": tol,
     }
@@ -231,26 +295,96 @@ def build_faces(verts, tris, tol=DEFAULT_TOL, merge_patches=True):
 # --------------------------------------------------------------------------
 # solid assembly + gates
 # --------------------------------------------------------------------------
-def build_solid(faces, sew_tol=DEFAULT_SEW_TOL):
-    """Sew faces into a closed shell and make a solid. Raises StepExportError
-    unless the result is a shell with no free edges and MakeSolid succeeds."""
+def build_solids(faces, sew_tol=DEFAULT_SEW_TOL):
+    """Sew faces into closed shell(s) and make ONE solid per shell.
+
+    A single closed shell yields [solid] (the single-solid case).  A sewing
+    compound whose every face belongs to a closed shell yields one solid per
+    shell — multi-component parts (e.g. Filament_Feeder's 6 disjoint closed
+    shells) export as a compound of solids instead of being refused.  An
+    invalid solid is offered to ShapeFix_Solid, accepted only if the repaired
+    solid is valid AND its volume is unchanged within MAX_REPAIR_REL_VOL.
+    Raises StepExportError on free edges, stray (non-shell) geometry,
+    MakeSolid failure, or an unrepairable / volume-changing repair.
+    Returns (list of TopoDS solids, n_solids_repaired).
+    """
     sew = BRepBuilderAPI_Sewing(sew_tol)
     for f in faces:
         sew.Add(f)
     sew.Perform()
     sewn = sew.SewedShape()
-    if sewn.ShapeType() != TopAbs_ShapeEnum.TopAbs_SHELL:
-        raise StepExportError(
-            f"sewing produced {sewn.ShapeType()}, expected a shell "
-            f"(free edges: {sew.NbFreeEdges()})")
     if sew.NbFreeEdges() != 0:
         raise StepExportError(
-            f"sewn shell has {sew.NbFreeEdges()} free edge(s): mesh is not "
+            f"sewn shape has {sew.NbFreeEdges()} free edge(s): mesh is not "
             f"closed (or has non-manifold edges)")
-    mk = BRepBuilderAPI_MakeSolid(TopoDS.Shell_s(sewn))
-    if not mk.IsDone():
-        raise StepExportError("BRepBuilderAPI_MakeSolid failed")
-    return mk.Solid()
+    st = sewn.ShapeType()
+    if st == TopAbs_ShapeEnum.TopAbs_SHELL:
+        shells = [TopoDS.Shell_s(sewn)]
+    elif st == TopAbs_ShapeEnum.TopAbs_COMPOUND:
+        exp = TopExp_Explorer(sewn, TopAbs_ShapeEnum.TopAbs_SHELL)
+        shells = []
+        while exp.More():
+            shells.append(TopoDS.Shell_s(exp.Current()))
+            exp.Next()
+        if not shells:
+            raise StepExportError(
+                "sewing produced a compound with no shells")
+        # every face of the compound must belong to one of the shells —
+        # catches stray faces/geometry outside the closed shells
+        if _count_faces(sewn) != sum(_count_faces(s) for s in shells):
+            raise StepExportError(
+                "sewing produced stray geometry outside the closed shells")
+    else:
+        raise StepExportError(
+            f"sewing produced {st}, expected a shell or a compound of "
+            f"closed shells (free edges: {sew.NbFreeEdges()})")
+    solids = []
+    n_repaired = 0
+    for sh in shells:
+        mk = BRepBuilderAPI_MakeSolid(sh)
+        if not mk.IsDone():
+            raise StepExportError("BRepBuilderAPI_MakeSolid failed")
+        sol = mk.Solid()
+        if not BRepCheck_Analyzer(sol).IsValid():
+            # A sewn solid can be BRepCheck-invalid even though every face /
+            # wire / edge / vertex passes (pinched merged-patch wires that
+            # sew closed but leave a degenerate solid-level configuration —
+            # seen on Filament_Feeder's largest shell).  ShapeFix_Solid is
+            # the standard OCCT repair; accept it ONLY if the result is valid
+            # AND its volume is unchanged within MAX_REPAIR_REL_VOL (a repair
+            # that moves volume materially means the sewn solid was wrong, so
+            # we decline rather than export repaired geometry).
+            sf = ShapeFix_Solid(sol)
+            sf.Perform()
+            fixed = sf.Solid()
+            if not BRepCheck_Analyzer(fixed).IsValid():
+                raise StepExportError(
+                    "BRepCheck_Analyzer rejected the solid and ShapeFix "
+                    "could not repair it")
+            v0, v1 = _volume_of(sol), _volume_of(fixed)
+            if abs(v1 - v0) > MAX_REPAIR_REL_VOL * max(abs(v0), 1e-12):
+                raise StepExportError(
+                    "ShapeFix changed the solid's volume beyond "
+                    f"{MAX_REPAIR_REL_VOL:.0e} (relative) — refusing "
+                    "repaired geometry")
+            n_repaired += 1
+            sol = fixed
+        solids.append(sol)
+    return solids, n_repaired
+
+
+def build_solid(faces, sew_tol=DEFAULT_SEW_TOL):
+    """Sew faces into ONE closed shell and make a solid (single-shell
+    contract).  Raises StepExportError unless the result is a single closed
+    shell with no free edges; multi-shell results are refused here — use
+    build_solids / mesh_to_step, which export multi-shell parts as solid
+    compounds."""
+    solids, _ = build_solids(faces, sew_tol)
+    if len(solids) != 1:
+        raise StepExportError(
+            f"sewing produced {len(solids)} solids, expected exactly 1 "
+            f"(multi-shell mesh; use build_solids/mesh_to_step)")
+    return solids[0]
 
 
 def validate_solid(solid):
@@ -277,40 +411,80 @@ def _check_step_path(path):
     return out
 
 
+def _assert_closed_manifold(tris):
+    """Input gate: a B-Rep solid can only be built faithfully from a CLOSED
+    2-MANIFOLD mesh — every undirected edge shared by exactly two triangles.
+    A boundary edge (count 1) means the mesh is open; a count > 2 means
+    non-manifold contact (two surfaces meeting along an edge — e.g. Spring
+    Winder Top's stray needle sliver touching the body).  Either way sewing
+    cannot yield a clean solid, so we decline here rather than export a solid
+    built on broken topology.  Raises StepExportError."""
+    tris = np.asarray(tris)
+    if len(tris) == 0:
+        return
+    e = np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+    e = np.sort(e, axis=1)
+    _, counts = np.unique(e, axis=0, return_counts=True)
+    bad = counts[counts != 2]
+    if bad.size:
+        raise StepExportError(
+            f"input mesh is not a closed 2-manifold: {int(bad.size)} edge(s) "
+            f"not shared by exactly 2 faces (open mesh or non-manifold "
+            f"contact); STEP export declined")
+
+
 def mesh_to_step(verts, tris, path, tol=DEFAULT_TOL, sew_tol=DEFAULT_SEW_TOL,
                  merge_patches=True):
-    """Full pipeline: faces -> sew -> solid -> validate -> STEP export.
-    Returns a StepExportResult (stats include volume + face counts)."""
+    """Full pipeline: manifold gate -> faces -> sew -> solid(s) -> validate ->
+    STEP export.  The input must be a closed 2-manifold (every edge shared by
+    exactly two triangles); open or non-manifold meshes are declined up front.
+    One closed shell exports as one solid; N closed shells export as N solids
+    in a single STEP compound (multi-component parts).  Returns a
+    StepExportResult (stats include total volume + face counts + n_solids +
+    n_solids_repaired)."""
     out = _check_step_path(path)
+    _assert_closed_manifold(tris)
     faces, stats = build_faces(verts, tris, tol, merge_patches)
-    solid = build_solid(faces, sew_tol)
-    vol = validate_solid(solid)
-    shp = cq.Shape.cast(solid)
-    exporters.export(shp, out)
+    solids, n_repaired = build_solids(faces, sew_tol)
+    vols = [validate_solid(s) for s in solids]
+    vol = float(sum(vols))
+    if len(solids) == 1:
+        exported = solids[0]
+        shape = cq.Shape.cast(exported)
+    else:
+        shape = cq.Compound.makeCompound([cq.Shape.cast(s) for s in solids])
+        exported = shape.wrapped
+    exporters.export(shape, out)
     stats.update({
         "volume": vol,
+        "n_solids": len(solids),
+        "n_solids_repaired": n_repaired,
         "n_faces": len(faces),
         "path": out,
         "size_bytes": os.path.getsize(out) if os.path.exists(out) else None,
     })
-    return StepExportResult(solid, stats)
+    return StepExportResult(exported, stats)
 
 
-def verify_step(path, solid=None, rel_vol_tol=DEFAULT_REL_VOL_TOL):
-    """Re-import a STEP file and compare it. Hard gates: exactly one solid;
-    if `solid` is given, its volume must match within `rel_vol_tol`.
-    Returns a report dict (volume, face counts, deltas)."""
+def verify_step(path, solid=None, expected_solids=1,
+                rel_vol_tol=DEFAULT_REL_VOL_TOL):
+    """Re-import a STEP file and compare it. Hard gates: the re-import must
+    contain exactly `expected_solids` solids; if `solid` is given (a TopoDS
+    Solid or Compound), its total volume must match the re-imported total
+    within `rel_vol_tol`.  Returns a report dict (volume, n_solids, face
+    counts, validity, deltas)."""
     re_imp = cq.importers.importStep(str(path))
     solids = re_imp.solids().vals()
-    if len(solids) != 1:
+    if len(solids) != expected_solids:
         raise StepExportError(
-            f"re-import found {len(solids)} solids, expected exactly 1")
-    wrapped = solids[0].wrapped
-    vol = _volume_of(wrapped)
+            f"re-import found {len(solids)} solids, expected {expected_solids}")
+    vol = sum(_volume_of(s.wrapped) for s in solids)
     report = {
         "volume": vol,
-        "n_faces": _count_faces(wrapped),
-        "valid": bool(BRepCheck_Analyzer(wrapped).IsValid()),
+        "n_solids": len(solids),
+        "n_faces": sum(_count_faces(s.wrapped) for s in solids),
+        "valid": all(bool(BRepCheck_Analyzer(s.wrapped).IsValid())
+                     for s in solids),
     }
     if solid is not None:
         v0 = _volume_of(solid)

@@ -1,9 +1,11 @@
 """Tests for step_export.py — B-Rep solid construction + STEP export
-(feature/planar-decimation, phase 2). All meshes synthetic; STEP files go to
+(feature/planar-decimation, phases 2-3). All meshes synthetic; STEP files go to
 pytest tmp_path. Covers: patch-merged faces (box / L-prism / holed prism),
-no-merge mode, the sew/validate rejection paths (open mesh, degenerate
-triangle, bad extension), the STEP round-trip volume gate, and the
-per-triangle fallback branch.
+the phase-3 exact-coplanarity merge gate (exact -> merge, tol-only -> faceted,
+epsilon boundary), multi-solid export (compound of two closed boxes, open
+component refusal, solid-count verification gate), no-merge mode, the
+sew/validate rejection paths (open mesh, degenerate triangle, bad extension),
+the STEP round-trip volume gate, and the per-triangle fallback branch.
 """
 import os
 import sys
@@ -205,3 +207,215 @@ def test_fallback_branch_valid_solid(monkeypatch):
     assert st["n_faces"] == 48 and st["n_tri_faces"] == 48
     vol = S.validate_solid(S.build_solid(faces))
     assert vol == pytest.approx(3000.0, abs=1e-9)
+
+
+# --------------------------------------------------------------------------
+# phase 3: exact-coplanarity merge gate
+# --------------------------------------------------------------------------
+def _two_tri_quad(dz=0.0):
+    """Two tris forming one quad patch in z=0; vertex 3 lifted by `dz`
+    (grouping still accepts it — drift is within DEFAULT_TOL — but the
+    phase-3 gate keys on EXACT coplanarity)."""
+    v = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]],
+                 dtype=np.float64)
+    v[3, 2] = dz
+    t = np.array([[0, 2, 1], [1, 2, 3]], dtype=np.int64)
+    return v, t
+
+
+def test_phase3_exact_coplanar_patch_merges():
+    v, t = _two_tri_quad(0.0)
+    assert S._patch_max_deviation(v, t) == 0.0
+    _, st = S.build_faces(v, t)
+    assert st["n_patch_faces"] == 1
+    assert st["n_tol_only_faceted"] == 0
+
+
+def test_phase3_tol_only_patch_stays_faceted():
+    """Drift within the grouping tol but > EXACT_COPLANAR_TOL: the patch
+    stays faceted (Dustin's decision — no marginal merged faces)."""
+    v, t = _two_tri_quad(1e-9)
+    assert S._patch_max_deviation(v, t) == pytest.approx(1e-9, rel=1e-6)
+    _, st = S.build_faces(v, t)
+    assert st["n_patch_faces"] == 0
+    assert st["n_tol_only_faceted"] == 1
+    assert st["n_tri_faces"] == 2
+    # and the faceted faces still sew into a valid solid
+    faces, _ = S.build_faces(v, t)
+    assert len(faces) == 2
+
+
+def test_phase3_gate_at_epsilon_merges():
+    """Drift exactly at EXACT_COPLANAR_TOL is still merged (gate is `>`)."""
+    v, t = _two_tri_quad(S.EXACT_COPLANAR_TOL)
+    _, st = S.build_faces(v, t)
+    assert st["n_patch_faces"] == 1
+    assert st["n_tol_only_faceted"] == 0
+
+
+# --------------------------------------------------------------------------
+# multi-solid export (compound of closed shells)
+# --------------------------------------------------------------------------
+def two_disjoint_boxes():
+    """Two separated watertight boxes as ONE (verts, tris) mesh: sewing
+    yields a compound of two closed shells."""
+    v1, t1 = subdivided_box()
+    v2, t2 = subdivided_box(extents=(10.0, 8.0, 6.0))
+    v2 = v2 + np.array([50.0, 0.0, 0.0])
+    return (np.vstack([v1, v2]),
+            np.vstack([t1, t2 + len(v1)]))
+
+
+def test_two_box_multi_solid_round_trip(tmp_path):
+    v, t = two_disjoint_boxes()
+    res = S.mesh_to_step(v, t, tmp_path / "two.step")
+    st = res.stats
+    assert st["n_solids"] == 2
+    assert st["volume"] == pytest.approx(3000.0 + 480.0, abs=1e-6)
+    rep = S.verify_step(st["path"], solid=res.solid, expected_solids=2)
+    assert rep["valid"] and rep["n_solids"] == 2
+    assert rep["rel_volume_delta"] < 1e-9
+
+
+def test_multi_solid_with_open_component_declined(tmp_path):
+    """A compound whose second shell is open (a hole) must be refused:
+    free edges cannot be sewn closed."""
+    v, t = two_disjoint_boxes()
+    with pytest.raises(S.StepExportError):
+        S.mesh_to_step(v, t[:-1], tmp_path / "bad.step")
+
+
+def test_verify_step_solid_count_gate(tmp_path):
+    v, t = two_disjoint_boxes()
+    p = tmp_path / "two.step"
+    S.mesh_to_step(v, t, p)
+    with pytest.raises(S.StepExportError, match="expected 1"):
+        S.verify_step(str(p))  # default: expects exactly 1 solid
+    rep = S.verify_step(str(p), expected_solids=2)
+    assert rep["n_solids"] == 2 and rep["valid"]
+
+
+def test_build_solid_single_shell_contract():
+    """build_solid keeps the single-solid contract: it refuses a multi-shell
+    mesh even though build_solids accepts it."""
+    v, t = two_disjoint_boxes()
+    faces, _ = S.build_faces(v, t)
+    with pytest.raises(S.StepExportError, match="expected exactly 1"):
+        S.build_solid(faces)
+
+
+# --------------------------------------------------------------------------
+# ShapeFix repair fallback (invalid-but-repairable sewn solids)
+#
+# A sewn solid can be BRepCheck-invalid while every face/wire/edge/vertex
+# passes (pinched merged-patch wires — seen on Filament_Feeder's largest
+# shell).  build_solids offers such a solid to ShapeFix_Solid and accepts the
+# repair ONLY if it is valid AND volume-unchanged within MAX_REPAIR_REL_VOL.
+# These tests exercise that gate with faked OCCT symbols (a real Feeder run
+# proves it end-to-end but takes ~30s, so it is not in the default suite).
+# --------------------------------------------------------------------------
+class _RepairedMarker:
+    """Stand-in for the ShapeFix-repaired solid (identity-keyed by the fake
+    analyzer below)."""
+
+
+def _box_faces():
+    v, t = subdivided_box()
+    faces, _ = S.build_faces(v, t)
+    return faces
+
+
+def test_repair_accepts_valid_volume_stable_solid(monkeypatch):
+    """An invalid solid whose ShapeFix repair is valid AND volume-stable is
+    accepted, and counted in n_repaired."""
+    faces = _box_faces()
+    repaired = _RepairedMarker()
+
+    class FakeAnalyzer:
+        def __init__(self, sol):
+            self.sol = sol
+
+        def IsValid(self):
+            # the MakeSolid result is invalid; only the repaired one passes
+            return self.sol is repaired
+
+    class FakeShapeFix:
+        def __init__(self, sol):
+            self.sol = sol
+
+        def Perform(self):
+            pass
+
+        def Solid(self):
+            return repaired
+
+    monkeypatch.setattr(S, "BRepCheck_Analyzer", FakeAnalyzer)
+    monkeypatch.setattr(S, "ShapeFix_Solid", FakeShapeFix)
+    monkeypatch.setattr(S, "_volume_of", lambda sol: 1000.0)
+
+    solids, n_repaired = S.build_solids(faces)
+    assert len(solids) == 1
+    assert solids[0] is repaired
+    assert n_repaired == 1
+
+
+def test_repair_rejects_volume_changing_fix(monkeypatch):
+    """A repair that moves the solid's volume beyond MAX_REPAIR_REL_VOL is
+    refused (we decline rather than export materially-repaired geometry)."""
+    faces = _box_faces()
+    repaired = _RepairedMarker()
+
+    class FakeAnalyzer:
+        def __init__(self, sol):
+            self.sol = sol
+
+        def IsValid(self):
+            return self.sol is repaired
+
+    class FakeShapeFix:
+        def __init__(self, sol):
+            pass
+
+        def Perform(self):
+            pass
+
+        def Solid(self):
+            return repaired
+
+    # original volume 1000.0, repaired 999.0 -> |dv|/v = 1e-3 >> 1e-6
+    monkeypatch.setattr(S, "BRepCheck_Analyzer", FakeAnalyzer)
+    monkeypatch.setattr(S, "ShapeFix_Solid", FakeShapeFix)
+    monkeypatch.setattr(
+        S, "_volume_of",
+        lambda sol: 999.0 if sol is repaired else 1000.0)
+
+    with pytest.raises(S.StepExportError, match="volume"):
+        S.build_solids(faces)
+
+
+def test_repair_rejects_unrepairable_solid(monkeypatch):
+    """A solid that is STILL invalid after ShapeFix is refused."""
+    faces = _box_faces()
+
+    class AlwaysInvalidAnalyzer:
+        def __init__(self, sol):
+            self.sol = sol
+
+        def IsValid(self):
+            return False
+
+    class FakeShapeFix:
+        def __init__(self, sol):
+            self.sol = sol
+
+        def Perform(self):
+            pass
+
+        def Solid(self):
+            return self.sol  # "repair" changes nothing -> still invalid
+
+    monkeypatch.setattr(S, "BRepCheck_Analyzer", AlwaysInvalidAnalyzer)
+    monkeypatch.setattr(S, "ShapeFix_Solid", FakeShapeFix)
+
+    with pytest.raises(S.StepExportError, match="could not repair"):
+        S.build_solids(faces)

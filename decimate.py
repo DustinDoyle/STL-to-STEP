@@ -1140,17 +1140,20 @@ def run_cli(argv=None):
     print(f"STEP exported: faces={step_res.stats['n_faces']} "
           f"(patch={step_res.stats['n_patch_faces']} "
           f"tri={step_res.stats['n_tri_faces']}) "
+          f"solids={step_res.stats['n_solids']} "
           f"volume={step_res.stats['volume']:.6g}")
 
-    # 3) round-trip verification (re-import, 1 solid, volume agreement)
+    # 3) round-trip verification (re-import, expected solid count, volume
+    #    agreement against the exported shape)
     try:
-        report = SE.verify_step(out_path, solid=step_res.solid)
+        report = SE.verify_step(out_path, solid=step_res.solid,
+                                expected_solids=step_res.stats["n_solids"])
     except Exception as exc:
         print(f"FIDELITY_FAILED: STEP round-trip verification failed: {exc}",
               file=sys.stderr)
         return EXIT_FIDELITY
 
-    print(f"verified: valid={report['valid']} solids=1 "
+    print(f"verified: valid={report['valid']} solids={report['n_solids']} "
           f"rel_volume_delta={report['rel_volume_delta']:.3e}")
     print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
           f"tris_in={st['n_tri_in']} tris_out={st['n_tri_out']} "

@@ -1,0 +1,8 @@
+# Dev artifacts in this directory are deliberately NOT committed:
+# - generated STEP outputs (reproducible via the committed probe scripts;
+#   geometry pinned by DECIMATE.md corpus numbers, like comparison_20261229/steps/)
+STEP_*.step
+# - main-pipeline run logs (regeneratable from probe_main_pipeline_spring_winder.py)
+LOG_*.log
+# - superseded handoff/STATE draft fragments (incorporated into the docs on main)
+doc_drafts/
