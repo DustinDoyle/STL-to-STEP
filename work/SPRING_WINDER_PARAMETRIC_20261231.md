@@ -48,7 +48,8 @@ Ported `mesh_hygiene.py` + `tests/test_mesh_hygiene.py` (10/10 PASS) from `origi
 | **Bottom** | **Stage B/C (`5845288`)** | **0** | **64,112.55** | **-0.012% / -0.0007%** | **-10 -> -10 (MATCH)** | **0.0201 / 0.0221 (0.5931)** | **0.0081 / 0.0076** | **122: 68P, 49Cy, 5Co (0)** |
 | **Top** | Baseline (`f637d4d`) | 4 | 83,986.45 | -0.354% / -0.319% | -65 -> -68 (MISMATCH) | 6.911 max (0.7497) | — | 1,144: 927P, 217Cy (0) |
 | **Top** | Stage A/B (`56d530b`) | 4 | 83,280.42 | -1.192% / -1.157% | -65 -> -68 (MISMATCH) | 5.5158 / 8.2057 (0.7497) | 2.5093 / 4.2456 | 364: 270P, 94Cy (0) |
-| **Top** | **Stage C (`5845288`)** | **4** | **84,070.38** | **-0.254% / -0.219%** | **-66 -> -66 (MATCH)** | **2.4920 / 1.7100 (0.7497)** | **0.2536 / 0.3220** | **259: 184P, 75Cy (0)** |
+| **Top** | Stage C (`5845288`) | 4 | 84,070.38 | -0.254% / -0.219% | -66 -> -66 (MATCH) | 2.4920 / 1.7100 (0.7497) | 0.2536 / 0.3220 | 259: 184P, 75Cy (0) |
+| **Top** | **Stage D (2D hull prism)** | **4** | **84,109.00** | **-0.209% / -0.173%** | **-66 -> -66 (MATCH)** | **1.6236 / 1.6770 (0.7497)** | **0.2552 / 0.3273** | **261: 186P, 75Cy (0)** |
 
 ### Top Deviation Breakdown (16,000-sample measurement on `c1_Top.step`)
 - **All surface:** `in->out` p50 `0.0010`, p95 `0.2536`, p99 `0.9001`, max `2.5187 mm` (`1.59%` > 0.75 mm); `out->in` p50 `0.0010`, p95 `0.3220`, p99 `0.8866`, max `2.7717 mm` (`1.39%` > 0.75 mm).
@@ -78,3 +79,27 @@ Ported `mesh_hygiene.py` + `tests/test_mesh_hygiene.py` (10/10 PASS) from `origi
 Keep the fidelity gate as-is. Spring Winder Top stays exit 4 until the ~1.00 mm
 deep back-wall engraved text is modeled. No exit-5 allowance and no
 region exclusion for it.
+
+
+## 6. Follow-on Stage D (2026-12-31): 2D Convex-Hull Prism Oblique-Cut Bounding
+
+### Root cause of the `[-4, -2, -51]` (~2.5 mm) hotspot on Top
+- `primitives.detect_primitives` found 0 spheres and 0 tori on Top; `cone_fit.detect_cones` found 6 Y-axis cones (none at `[-4, -2, -51]`).
+- Connected-component analysis of the non-engraving triangles with `d > 0.75 mm` revealed that the 30° underside plane (`plane(1)`, `n=(0, -0.8660, -0.5000)`, area `479.2 mm²`) has a **non-rectangular 2D footprint** in the cross-sectional `(X, Z)` plane: convex-hull area `501.5 mm²` vs 2D bbox area `691.1 mm²` (ratio `0.73`), with boundary `(31.1, 16.0) -> (31.1, 8.4) -> (34.3, 0.1)`.
+- The previous rectangular `_make_oblique_cut_box` over-cut the corner `X ∈ [30.85, 34.4], Z ∈ [0, 8], Y ∈ [3.2, 9.2]` where real back-wall + curved blend geometry sits, inflating the hotspot from `~1.48 mm` (before `plane(1)`) to `2.54 mm` (after `plane(1)`).
+- Direct `BRepFilletAPI_MakeFillet` on the main crease edges around `[-4, -2, -51]` failed in OCCT, and the remaining small curved blend (`~89 mm²`) fits neither a clean sphere nor a clean cylinder (p90 residual `~0.76 mm`).
+
+### What landed (`section_slabs.py` + `tests/test_spring_winder_fixes.py`)
+- Added general helper `_make_oblique_cut_prism(pts, pmin, pmax, ns, axis, body, is_large, pad_tan=0.25)`: when a large oblique planar cluster has a non-rectangular 2D footprint (`hull_area < 0.88 * bbox_area`), it extrudes the cluster's snapped 2D convex hull along `axis` (pure analytic planar faces, 0 B-splines) instead of an axis-aligned box; otherwise it falls back to `_make_oblique_cut_box`.
+- Added unit test `test_oblique_cut_prism_uses_hull_for_nonrectangular_footprint` and updated Top's pinned output volume to `84108.9975 mm³`.
+
+### Top Metrics After Stage D (`main.py` + 16,000-sample breakdown via `fidelity._distances`)
+- **Exit / Fidelity:** `rc=4` (`reason=deviation` only), **`fidelity.check` max `1.6770 mm`** (`in->out 1.6236`, `out->in 1.6770`, limit `0.7497`) — **-32.7% max deviation** vs `2.4920 mm` on `8e70fb7` (`-0.8684 mm` on `in->out`).
+- **Volume:** `84,109.00 mm³` (`-0.209%` vs cleaned mesh `84,284.79`, `-0.173%` vs CAD spec `84,254.94`, improved from `-0.254%` / `-0.219%`).
+- **Topology & Faces:** **Euler `-66 -> -66` (genus 34 exact match)**, watertight manifold, **261 pure analytic faces (`186 PLANE, 75 CYLINDER`, 0 B-splines)**.
+- **16k-sample breakdown:**
+  - **All surface:** `in->out` p50 `0.0010`, p95 `0.2552`, p99 `0.9135`, **max `1.8143 mm`** (`1.65%` > 0.75 mm); `out->in` p50 `0.0010`, p95 `0.3273`, p99 `0.8818`, max `2.6388 mm` (`1.43%` > 0.75 mm, false `TopAbs_IN` triangulation bridge on concave `face 96`).
+  - **Excluding engraving (`|X|<12.5, Y∈[7.5,18.5], Z<-49`):** `in->out` p50 `0.0009`, p95 `0.2211`, p99 `0.8394`, **max `1.8143 mm`** (`1.37%` > 0.75 mm); `out->in` p50 `0.0009`, p95 `0.3145`, p99 `0.8771`, max `2.6388 mm` (`1.39%` > 0.75 mm).
+  - **Engraving only:** `in->out` p95 `0.9963`, max `1.0005 mm` (`22.97%` > 0.75 mm); `out->in` p95 `0.7545`, max `0.9852 mm`.
+- **`[-4, -2, -51]` hotspot status:** **Partially closed — dropped 40% (`2.54 mm -> 1.53 mm`)** and is no longer the #1 `in->out` hotspot. The remaining `1.53 mm` at `[-3.0, 0.0, -51.8]` is the genuine small curved blend (`~89 mm²`), and the #1 `in->out` hotspot is now `1.81 mm` at `[-8.3, 0.2, -4.2]` along the 30° transition roof `plane(2)`. No fragile or B-spline blend was forced.
+- **Regressions & Goldens:** Bottom (`rc=0`, 122 faces, `0.0221 mm`), Chair Tray (`rc=0`), Part_Holder (`rc=0`), 4_Squares (`rc=0`), and all 62 goldens match `golden_baseline.log` with **0 diffs**. Full 28-file pytest suite: **347 passed, 0 failed, 10 skipped, 1 deselected**.
