@@ -90,6 +90,31 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
 ## 2. Verified state at handoff (NEW branch `diagnose/spring-winder-quality` = root-cause doc `611a117` + local tessellation-heal fix; PUSHED 2026-12-31 per Dustin's go-ahead @ `d59d25f`; main untouched at `bdeba26` — re-verify, don't trust)
 
+> **Latest (2026-12-31 — planar-decimation BATCH GUI built on
+> `feature/planar-decimation`, committed `2423e35` + pushed):**
+> `decimate_gui.py` (1769 lines) — Tkinter batch front-end for
+> `decimate.py`, mirroring `stl_to_step_gui.py`'s design decisions
+> (command template + placeholders, queue table, dedicated git-ignored
+> `decimate_gui_settings.json` so the two GUIs never fight over shared
+> keys once the branch merges, collision policies, WSL2 path pasting,
+> monitor-aware `main()`). Decimate-specific exit-code mapping (the
+> STL-to-STEP harness maps every nonzero exit to ERROR): 0 OK / 1 ERROR
+> / 2 DECLINED / 3 USAGE / 4 FIDELITY, each its own row status +
+> plain-English note; the DECLINED note refines into the two real cases
+> (invariant violation vs STEP sew failure on open/non-manifold input);
+> FIDELITY = STEP written but round-trip unverified. Planar-tolerance
+> field pre-validated before any spawn (empty = CLI default 1e-6; flag
+> appended only when it differs); `--strict` checkbox. CSV report gains
+> `decimate_summary` + `decimate_lines` columns (best-effort parsers,
+> cross-checked against live `run_cli` output). Verified: 24 headless
+> AST-extraction tests (`tests/test_decimate_gui.py`), 101 on-screen
+> smoke checks (`work/decimate_gui_smoke.py`, DISPLAY=:0), full
+> worktree pytest **404 passed / 10 skipped** (baseline 380/10 at
+> `42e2ed7`; 21-min serial run — the 900 s cap is too short for this
+> suite). Docs: `decimate_gui.md`. Branch tip now `2423e35` (pushed,
+> origin verified unmoved pre-push); merge into main still pending
+> (Grok/Dustin; additive footprint unchanged — no main.py/README edits).
+>
 > **Latest (2026-12-31 night — Spring Winder Top/Bottom quality session:
 > root cause diagnosed + general-purpose tessellation fix implemented and
 > verified LOCALLY on branch `diagnose/spring-winder-quality`; PUSHED

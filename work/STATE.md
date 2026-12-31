@@ -5,6 +5,41 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-31 (late session — planar-decimation batch GUI on
+`feature/planar-decimation` @ `2423e35`, pushed; merge into main still
+pending):_
+- **Task:** build a Tkinter batch GUI for the phase-4 `decimate.py`
+  CLI, mirroring `stl_to_step_gui.py`'s style and design decisions
+  (Dustin's directive carried from the 2026-12-30 sessions).
+- **Delivered (committed `2423e35` on `feature/planar-decimation`,
+  pushed after fetch + unmoved-origin check):** `decimate_gui.py`
+  (command template, queue table, planar-tol/strict controls with
+  pre-spawn validation, collision policies, WSL2 paste, Options menu
+  log modes, monitor-aware `main()`, settings in own git-ignored
+  `decimate_gui_settings.json`); `tests/test_decimate_gui.py` (24
+  headless AST-extraction tests incl. end-to-end parser cross-checks
+  feeding REAL `run_cli` output through the parsers for OK/USAGE/
+  DECLINED); `work/decimate_gui_smoke.py` (101 on-screen checks on
+  DISPLAY=:0 — control surface, menubar/Help, flag-append guards,
+  queue intake, tolerance gate, fake-Popen worker runs for all five
+  statuses + note/CSV composition, collision policies, folder memory +
+  settings restore/corrupt-fallbacks); `decimate_gui.md`; `.gitignore`
+  += `decimate_gui_settings.json`.
+- **Decimate-specific contract surfaced in the GUI:** per-exit statuses
+  (0 OK / 1 ERROR / 2 DECLINED / 3 USAGE / 4 FIDELITY — the harness
+  maps every nonzero to ERROR); DECLINED note refined into invariant
+  violation vs STEP sew failure; FIDELITY = written-but-untrusted
+  round-trip; CSV `decimate_summary`/`decimate_lines` columns.
+- **Verified:** full worktree pytest **404 passed / 10 skipped**
+  (= 380/10 baseline at `42e2ed7` + 24 new; 21-min serial run — note
+  the suite exceeds a 900 s shell cap, use ≥ 40 min budget). Smoke
+  101/101. Two smoke-script bugs found + fixed en route (a trailing
+  `root.update()` pumped the deferred finish() modal — use
+  `update_idletasks()`; row status is title-case "Skipped" vs the
+  CSV's "SKIPPED").
+- **Next:** Grok/Dustin merge `feature/planar-decimation` into main;
+  `main.py` integration + doc consolidation stay separate tiny changes.
+
 _2026-12-31 (reboot prep — Dustin: "I need to reboot the server... move
 anything of value out of /tmp/opencode... update any handoff documents"):_
 - **Rescued:** (a) worktree `fix/spring-winder-exit0` (`3a7e9bb`, pushed)
