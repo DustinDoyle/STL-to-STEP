@@ -72,3 +72,9 @@ Ported `mesh_hygiene.py` + `tests/test_mesh_hygiene.py` (10/10 PASS) from `origi
 1. **Top non-engraving hotspots (~1.3% of surface > 0.75 mm):** address the local `Y=3.0` flange step/fillet (`[-17, -4.3, 47]`) and the underside-to-back-wall transition (`[-4, -2, -51]`).
 2. **Top engraved-text gate decision (for Dustin):** the `1.00 mm` deep back-wall text exceeds the `0.7497 mm` fidelity limit (`1.0007 mm` max) even with a faithful analytic body; decide whether to keep exit 4, allow documented exit 5 (approximated), or recover engraved pockets.
 3. **Slab adoption gate in `assemble.py`:** tighten so a failed slab candidate is not adopted merely for beating the bbox, without regressing existing fixtures.
+
+## Decision 2026-12-31 (Dustin): engraved text on Top
+
+Keep the fidelity gate as-is. Spring Winder Top stays exit 4 until the ~1.00 mm
+deep back-wall engraved text is modeled. No exit-5 allowance and no
+region exclusion for it.
