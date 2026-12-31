@@ -12,6 +12,9 @@ output_step/
 *.out
 # GUI user preferences (persisted batch-table column widths, 2026-12-27)
 gui_settings.json
+# planar-decimation batch harness preferences (same convention, own file
+# so the two GUIs never fight over shared keys; 2026-12-31)
+decimate_gui_settings.json
 # profiling artifacts (hinge_fine.prof etc. — per Dustin 2026-12-26)
 *.prof
 .pytest_cache/
