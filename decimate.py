@@ -491,6 +491,341 @@ def retessellate_patch(verts, patch_tris, tol=DEFAULT_TOL):
 
 
 # --------------------------------------------------------------------------
+# sliver collapse (zero-area COLLINEAR degenerate tris) — feature option A
+# --------------------------------------------------------------------------
+# A *sliver* is a triangle whose three vertices are pairwise distinct but
+# collinear (cross-product norm <= AREA_EPS), with one vertex (the T-vertex)
+# lying on the segment between the other two (the endpoints). Such triangles
+# are tessellation artifacts (e.g. grid cells that collapsed to zero area):
+# they contribute no area or volume, yet — unlike coincident-vertex degeneracies
+# — they are topologically load-bearing, so deleting them outright would open
+# the surface. collapse_slivers() removes each sliver by merging the two tris
+# adjacent to its short edges and dropping the T-vertex, which preserves the
+# edge census (watertightness) and the signed volume.
+#
+# Coincident-vertex degeneracies (e.g. [[0,0,1]]) are NOT slivers and are left
+# verbatim, preserving the phase-1 "input degeneracies are the user's data"
+# contract for that case. Slivers whose local topology is not the clean
+# degree-3 pattern are also left verbatim (conservative).
+# See work/preserve_20261230/DESIGN_sliver_collapse.md for the full rationale.
+
+def _tri_normal(verts, tri):
+    """Normal (unnormalized cross product) of a triangle, or None if it is
+    degenerate (zero area) so its orientation is undefined."""
+    v0, v1, v2 = verts[tri[0]], verts[tri[1]], verts[tri[2]]
+    n = np.cross(v1 - v0, v2 - v0)
+    return None if float(np.linalg.norm(n)) <= AREA_EPS else n
+
+
+def _sliver_geometry(verts, tri):
+    """If `tri` is a collinear-distinct sliver, return ((e0, e1), b): the two
+    endpoint vertex ids and the T-vertex b lying on segment e0-e1. Returns None
+    for non-degenerate tris and for coincident-vertex degeneracies (not ours)."""
+    a, b, c = int(tri[0]), int(tri[1]), int(tri[2])
+    if a == b or b == c or a == c:
+        return None                          # coincident-vertex degen: not ours
+    va, vb, vc = verts[a], verts[b], verts[c]
+    if float(np.linalg.norm(np.cross(vb - va, vc - va))) > AREA_EPS:
+        return None                          # not zero-area
+    # Three distinct collinear points: the T-vertex is the one NOT in the
+    # longest-distance pair (the endpoints). For collinear points with the
+    # T-vertex strictly between, endpoint-to-endpoint is strictly the longest.
+    d_ab = float(np.linalg.norm(vb - va))
+    d_bc = float(np.linalg.norm(vc - vb))
+    d_ac = float(np.linalg.norm(vc - va))
+    if d_ac >= d_ab and d_ac >= d_bc:
+        return (a, c), b
+    if d_ab >= d_ac and d_ab >= d_bc:
+        return (a, b), c
+    return (b, c), a
+
+
+def _build_link_cycle(tris, b, vert_to_tris):
+    """Link cycle of b's neighbours: for each triangle incident to b take the
+    edge opposite b, giving adjacency among the neighbours. Returns the cycle
+    as an ordered list of vertex ids, or None when the link is not a single
+    clean cycle (degree <= 3, a neighbour with != 2 link neighbours, a
+    self-loop, or a cycle that does not close / revisit)."""
+    link_tris = sorted(vert_to_tris[b])
+    if len(link_tris) <= 3:
+        return None
+    adj = defaultdict(list)
+    for k in link_tris:
+        ns = [v for v in tris[k] if v != b]
+        if len(ns) != 2:
+            return None
+        x, y = ns
+        adj[x].append(y)
+        adj[y].append(x)
+    for nbrs in adj.values():
+        if len(nbrs) != 2 or nbrs[0] == nbrs[1]:
+            return None                      # non-manifold / self-loop link
+    start = next(iter(adj))
+    cycle = [start]
+    prev = start
+    cur = adj[start][0]
+    for _ in range(len(adj) + 1):
+        cycle.append(cur)
+        a, c = adj[cur]
+        nxt = a if a != prev else c
+        if nxt == start:
+            break
+        prev, cur = cur, nxt
+    else:
+        return None                          # link cycle did not close
+    if len(cycle) != len(adj):
+        return None
+    return cycle
+
+
+def _seg_collinear_overlap(verts, e1, e2, eps=DEFAULT_TOL):
+    """Do two distinct edges overlap in a POSITIVE-LENGTH collinear segment?
+
+    True iff e1 and e2 are collinear and their interval projections share more
+    than a single point. A backtracking slit (e1=(a,c), e2=(c,b) with b
+    interior to a-c) overlaps positively; a harmless 180-degree straight
+    vertex (e1=(a,b), e2=(b,c)) shares only the point b -> zero length ->
+    False. This is the rigorous slit signature (adjacent edges included)."""
+    a, b = verts[e1[0]], verts[e1[1]]
+    c, d = verts[e2[0]], verts[e2[1]]
+    dir1 = b - a
+    L1 = float(np.linalg.norm(dir1))
+    if L1 < 1e-12:
+        return False
+    # c and d must lie on e1's line
+    if float(np.linalg.norm(np.cross(c - a, dir1))) / L1 > eps * max(L1, 1.0):
+        return False
+    if float(np.linalg.norm(np.cross(d - a, dir1))) / L1 > eps * max(L1, 1.0):
+        return False
+    t_c = float(np.dot(c - a, dir1)) / (L1 * L1)
+    t_d = float(np.dot(d - a, dir1)) / (L1 * L1)
+    lo = max(0.0, min(t_c, t_d))
+    hi = min(1.0, max(t_c, t_d))
+    return hi - lo > eps
+
+
+def _link_is_slit(verts, cycle, eps=DEFAULT_TOL):
+    """True iff two DISTINCT edges of the cycle overlap in a positive-length
+    collinear segment -- a backtracking slit. In such a slit the overlapping
+    edges are adjacent (share the turnaround/hub vertex), so all pairs are
+    checked, adjacent included. A slit link is not a simple polygon: no planar
+    triangulation can match its boundary, so ear-clip would underfill and crack
+    the surface."""
+    k = len(cycle)
+    edges = [(cycle[i], cycle[(i + 1) % k]) for i in range(k)]
+    for i in range(k):
+        for j in range(i + 1, k):
+            if {edges[i][0], edges[i][1]} == {edges[j][0], edges[j][1]}:
+                continue                     # same undirected edge
+            if _seg_collinear_overlap(verts, edges[i], edges[j], eps):
+                return True
+    return False
+
+
+def _collapse_vertex_link(verts, tris, ti, vert_to_tris, removed):
+    """General sliver collapse for a T-vertex of degree > 3.
+
+    The degree-3 merge only applies when b is incident to exactly
+    {sliver, T1, T2}. A higher-degree b needs a different move: remove b and
+    EVERY triangle incident to it, then refill the resulting hole. The hole is
+    b's link polygon; for these collapsed-tessellation slivers the link is
+    planar (checked here), so a planar ear-clip refill reproduces the same
+    region exactly -- the watertight edge census and the signed volume are
+    preserved and the sliver disappears together with b.
+
+    Returns (removed_tri_indices, addition_tris) or None when the collapse is
+    not safe (non-planar link, malformed link cycle, or any incident tri
+    already dropped this pass).
+    """
+    geo = _sliver_geometry(verts, tris[ti])
+    if geo is None:
+        return None
+    _, b = geo
+
+    link_tris = sorted(vert_to_tris[b])
+    if len(link_tris) <= 3:
+        return None                          # degree-3 handled by the merge
+    if any(k in removed for k in link_tris):
+        return None                          # touched already this pass
+
+    # Link cycle: adjacency among b's neighbours induced by the link edges
+    # (the edge opposite b in each link triangle).
+    cycle = _build_link_cycle(tris, b, vert_to_tris)
+    if cycle is None:
+        return None                          # non-manifold / link did not close
+
+    # Planarity: b and the whole link must be coplanar, else the planar refill
+    # would reshape the surface. SVD smallest singular value = out-of-plane
+    # residual; compare it against the link's radius (scale-invariant).
+    P = verts[cycle] - verts[b]
+    _, sv, vt = np.linalg.svd(P)
+    radius = float(np.linalg.norm(P, axis=1).max())
+    if sv[-1] > 1e-6 * max(radius, 1e-12):
+        return None
+    n = vt[-1]
+    oriented = False
+    for k in link_tris:
+        t = tris[k]
+        cr = np.cross(verts[t[1]] - verts[t[0]], verts[t[2]] - verts[t[0]])
+        if float(np.linalg.norm(cr)) > AREA_EPS:
+            if float(np.dot(cr, n)) < 0.0:
+                n = -n
+            oriented = True
+            break
+    if not oriented:
+        return None                          # no non-degenerate reference tri
+
+    # Refill the planar link polygon: project -> ear clip -> orient vs n.
+    e1v, e2v = _plane_basis(n)
+    pts = [tuple(map(float, p))
+           for p in _project(verts, np.asarray(cycle), e1v, e2v)]
+    poly_verts = list(cycle)
+    if _signed_area2(pts) <= 0.0:
+        pts = pts[::-1]
+        poly_verts = poly_verts[::-1]
+    tri_local = ear_clip(pts)
+    if tri_local is None:
+        return None
+    addition = []
+    for (ia, ib, ic) in tri_local:
+        va, vb, vc = poly_verts[ia], poly_verts[ib], poly_verts[ic]
+        cr = np.cross(verts[vb] - verts[va], verts[vc] - verts[va])
+        if float(np.linalg.norm(cr)) <= 2.0 * AREA_EPS:
+            continue                         # skip a degenerate refill tri
+        if float(np.dot(cr, n)) < 0.0:
+            va, vb, vc = va, vc, vb
+        addition.append((va, vb, vc))
+    if not addition:
+        return None
+
+    return set(link_tris), addition
+
+
+def _collapse_pass(verts, tris):
+    """Collapse every currently-collapsible, mutually-unclaimed sliver in one
+    pass over `tris` (list of 3-tuples). Returns (new_tris, n_collapsed); if
+    nothing collapsed, new_tris is `tris` itself (unchanged identity)."""
+    nt = len(tris)
+    edge_to_tris = defaultdict(list)
+    vert_to_tris = defaultdict(set)
+    for ti in range(nt):
+        t = tris[ti]
+        for x, y in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            edge_to_tris[(x, y) if x < y else (y, x)].append(ti)
+        for v in t:
+            vert_to_tris[v].add(ti)
+
+    removed = set()          # tri indices dropped this pass
+    used_apex = set()        # vertices consumed as a merged-tri apex this pass
+    additions = []
+    n = 0
+
+    for ti in range(nt):
+        if ti in removed:
+            continue
+        geo = _sliver_geometry(verts, tris[ti])
+        if geo is None:
+            continue
+        (e0, e1), b = geo
+        if b in used_apex:
+            continue                          # b already an apex this pass
+        # If b has degree > 3 the clean degree-3 merge cannot apply; try the
+        # general link collapse (remove b + every incident tri, planar-refill
+        # the link cycle). Degree <= 3 falls through to the merge below.
+        if len(vert_to_tris[b]) > 3:
+            # Cascading spike-tip resolution: if b's link is a backtracking
+            # slit, no planar triangulation matches its boundary (ear-clip
+            # would underfill and crack). The slit is unfolded by collapsing
+            # the spike tip -- the turnaround vertex strictly interior to the
+            # overlapping link edge -- which is itself the T-vertex of another
+            # sliver. Defer b here; that sliver collapses in this or a later
+            # pass (collapse_slivers loops to a fixed point), after which b's
+            # link is simple (or b drops to degree <= 3) and this branch or
+            # the merge below finishes it. Deferring is safe because a slit
+            # link never yields a valid collapse anyway.
+            cyc = _build_link_cycle(tris, b, vert_to_tris)
+            if cyc is not None and _link_is_slit(verts, cyc):
+                continue
+            gen = _collapse_vertex_link(verts, tris, ti, vert_to_tris, removed)
+            if gen is not None:
+                rem, add = gen
+                removed |= rem
+                additions.extend(add)
+                n += 1
+            continue
+        eb0 = (e0, b) if e0 < b else (b, e0)
+        eb1 = (e1, b) if e1 < b else (b, e1)
+        t1_list = [k for k in edge_to_tris[eb0] if k != ti]
+        t2_list = [k for k in edge_to_tris[eb1] if k != ti]
+        if len(t1_list) != 1 or len(t2_list) != 1:
+            continue                          # boundary / non-manifold: skip
+        t1, t2 = t1_list[0], t2_list[0]
+        if t1 == t2 or t1 in removed or t2 in removed:
+            continue
+        # T-vertex b must be incident to EXACTLY {sliver, T1, T2} (degree-3
+        # clean pattern); any other incident tri means removing b would dangle.
+        if vert_to_tris[b] != {ti, t1, t2}:
+            continue
+        # apex d: the vertex of T1 that is not an endpoint or the T-vertex; it
+        # must also be in T2 (T1 and T2 share edge (b,d)).
+        d = None
+        for v in tris[t1]:
+            if v != e0 and v != b:
+                d = int(v)
+                break
+        if d is None or d not in tris[t2]:
+            continue
+        # orientation: the merged tri lies in T1's plane and must keep T1's
+        # winding, else the signed volume flips. Orient against normal(T1).
+        n_t1 = _tri_normal(verts, tris[t1])
+        if n_t1 is None:
+            continue
+        n_cand = np.cross(verts[e1] - verts[e0], verts[d] - verts[e0])
+        merged = (e0, e1, d) if float(np.dot(n_cand, n_t1)) >= 0.0 else (e0, d, e1)
+        if _tri_normal(verts, merged) is None:
+            continue                          # merged would be degenerate
+        removed.add(ti)
+        removed.add(t1)
+        removed.add(t2)
+        used_apex.add(d)
+        additions.append(merged)
+        n += 1
+
+    if n == 0:
+        return tris, 0
+    return [tris[k] for k in range(nt) if k not in removed] + additions, n
+
+
+def collapse_slivers(verts, tris):
+    """Collapse zero-area collinear sliver triangles, preserving watertightness
+    and signed volume. Returns (verts, tris, n_collapsed), where n_collapsed is
+    the number of sliver T-vertices removed (each net -2 triangles).
+
+    `verts` is returned unchanged: collapsed T-vertices may remain in the buffer
+    as unused entries (the caller's vertex dedup drops them). Two moves are used,
+    selected by the T-vertex's degree: a degree-3 merge (sliver + its two
+    neighbours -> one triangle) and, for degree 4/5 T-vertices, a general link
+    collapse (remove the T-vertex and every triangle incident to it, then
+    planar-refill its link cycle). Slivers whose local topology is neither clean
+    pattern (boundary, non-manifold, or non-planar link) are left verbatim. Each
+    collapse is a net -2 triangles (degree-3: -3+1; degree k: -k+(k-2)), so the
+    triangle count strictly decreases and the loop terminates.
+    """
+    verts = np.asarray(verts, dtype=np.float64)
+    tris_list = [tuple(int(x) for x in t)
+                 for t in np.asarray(tris, dtype=np.int64).reshape(-1, 3)]
+    total = 0
+    while True:
+        tris_list, n = _collapse_pass(verts, tris_list)
+        total += n
+        if n == 0:
+            break
+    out = (np.array(tris_list, dtype=np.int64) if tris_list
+           else np.zeros((0, 3), dtype=np.int64))
+    return verts, out, total
+
+
+# --------------------------------------------------------------------------
 # invariants
 # --------------------------------------------------------------------------
 def _edge_census(tris):
@@ -563,23 +898,35 @@ def verify_invariants(verts_in, tris_in, verts_out, tris_out,
 # top level
 # --------------------------------------------------------------------------
 def decimate_mesh(verts, tris, tol=DEFAULT_TOL, angle=DEFAULT_ANGLE,
-                  vol_tol=DEFAULT_VOL_TOL):
+                  vol_tol=DEFAULT_VOL_TOL, collapse_degenerate=True):
     """Decimate a triangle mesh in memory. Returns a DecimateResult.
 
     Patches that cannot be retessellated safely (or that would break an
     invariant) are left untouched; the whole operation is refused (raising
     DecimateInvariantError) only if the assembled output violates a hard
     invariant. `stats` records per-patch decisions for the audit trail.
+
+    With `collapse_degenerate` (default), zero-area collinear sliver triangles
+    are collapsed first (option A, Dustin 2026-12-30): they are tessellation
+    artifacts, topologically load-bearing (deleting them would crack the
+    surface), and block downstream consumers such as `step_export`. The
+    collapse preserves the watertight census and signed volume. Coincident-
+    vertex degeneracies are NOT touched (phase-1 contract). See
+    work/preserve_20261230/DESIGN_sliver_collapse.md.
     """
     verts = np.asarray(verts, dtype=np.float64)
     tris = np.asarray(tris, dtype=np.int64)
-    n_tri_in = len(tris)
+    tris_orig = tris                      # invariant checks gate on the ORIGINAL
+
+    n_slivers_collapsed = 0
+    if collapse_degenerate:
+        _, tris, n_slivers_collapsed = collapse_slivers(verts, tris)
 
     patches = group_planar_patches(verts, tris, tol, angle)
 
     # Triangles in patches of >=3 are merge candidates; everything else is kept
     # verbatim (patches of 1-2 tris can't be reduced below their own size).
-    in_patch = np.zeros(n_tri_in, dtype=bool)
+    in_patch = np.zeros(len(tris), dtype=bool)
     mergeable = []
     for p in patches:
         if len(p) >= 3:
@@ -625,7 +972,9 @@ def decimate_mesh(verts, tris, tol=DEFAULT_TOL, angle=DEFAULT_ANGLE,
     out_tris_arr = (np.array(out_tris, dtype=np.int64) if out_tris
                     else np.zeros((0, 3), dtype=np.int64))
 
-    checks = verify_invariants(verts, tris, out_verts_arr, out_tris_arr,
+    # Gate on the ORIGINAL input: collapse must not mask a regression (the
+    # watertight/volume/degenerate checks are strictest against the raw scan).
+    checks = verify_invariants(verts, tris_orig, out_verts_arr, out_tris_arr,
                                vol_tol)
     stats = dict(checks)
     stats.update({
@@ -633,6 +982,7 @@ def decimate_mesh(verts, tris, tol=DEFAULT_TOL, angle=DEFAULT_ANGLE,
         "n_mergeable": len(mergeable),
         "n_merged": n_merged,
         "n_merge_failed": n_merge_failed,
+        "n_slivers_collapsed": n_slivers_collapsed,
         "n_vert_in": len(verts),
         "n_vert_out": len(out_verts_arr),
         "tol": tol,

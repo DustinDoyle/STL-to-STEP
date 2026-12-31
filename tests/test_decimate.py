@@ -6,7 +6,10 @@ The suite covers:
   * end-to-end decimation on over-tessellated synthetic meshes (box, grid
     plate, L-shape, multi-hole plate, annulus),
   * the invariant gates (watertight / volume / degenerate / boundary) and the
-    guarantee that a refused patch is left untouched rather than cracked.
+    guarantee that a refused patch is left untouched rather than cracked,
+  * collinear sliver collapse: the degree-3 merge, degree>3 planar link
+    collapse, slit defer + cascading spike-tip resolution, and the verbatim
+    fallback for slivers that cannot collapse.
 """
 import os
 import sys
@@ -331,3 +334,248 @@ def test_malformed_patch_left_untouched():
         pytest.skip("refused malformed input (acceptable)")
     # if it completed, the mesh must remain a valid (non-cracked) surface
     assert res.stats["watertight_out"] == res.stats["watertight_in"]
+
+
+# --------------------------------------------------------------------------
+# collinear sliver collapse (cascade spike-tip resolution)
+# --------------------------------------------------------------------------
+def edge_counts(tris):
+    """Undirected edge census: how many triangles use each undirected edge."""
+    cnt = {}
+    for f in tris:
+        for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
+            k = (int(a), int(b)) if a < b else (int(b), int(a))
+            cnt[k] = cnt.get(k, 0) + 1
+    return cnt
+
+
+def is_orientable(tris):
+    """True iff every directed edge appears at most once (consistent winding,
+    i.e. the surface is locally orientable -- no two tris traverse a shared
+    edge in the same direction)."""
+    seen = set()
+    for f in tris:
+        for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
+            k = (int(a), int(b))
+            if k in seen:
+                return False
+            seen.add(k)
+    return True
+
+
+def no_slivers_left(verts, tris):
+    """True iff no triangle in `tris` is a collinear-distinct sliver."""
+    return all(D._sliver_geometry(verts, t) is None for t in tris)
+
+
+def degenerate_tetrahedron():
+    """Zero-volume closed surface containing one degree-3 collinear sliver
+    (A, B, C collinear, T-vertex B): the sliver plus the 3 tris that pair its
+    edges. Exercises the degree-3 merge (sliver + 2 neighbours -> 1 tri)."""
+    V = np.array([(0, 0, 0), (1, 0, 0), (2, 0, 0), (1, 1, 1)], dtype=np.float64)
+    T = np.array([[0, 1, 2], [1, 0, 3], [2, 1, 3], [0, 2, 3]], dtype=np.int64)
+    return V, T
+
+
+def grid_plate_moved_vertex(n=4, tri_pick=0):
+    """Grid plate with the third vertex of tri `tri_pick` moved onto the
+    segment joining the other two: a collinear sliver whose T-vertex has
+    degree 6 and an automatically planar, simple link (everything is z=0).
+    Exercises the degree>3 general link collapse on an open surface."""
+    V, T = grid_plate(n)
+    p, q, r = (int(x) for x in T[tri_pick])
+    V = V.copy()
+    V[r] = 0.5 * (V[p] + V[q])
+    return V, T
+
+
+def fan_sliver_patch(k=4):
+    """Open fan patch: T-vertex b at the origin with degree-k planar link and
+    a sliver (b, x, y) whose link edge (x, y) passes through b (x=(1,0),
+    y=(-1,0)); the remaining neighbours fan out above the line so the link
+    polygon is simple -- a straight 180-degree vertex, NOT a backtracking
+    slit."""
+    up = {4: [(0.5, 1.0), (-0.5, 1.0)],
+          5: [(0.5, 1.0), (0.0, 1.5), (-0.5, 1.0)]}[k]
+    verts = [(1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, 0.0)]
+    verts += [(px, py, 0.0) for (px, py) in up]
+    nbrs = [0] + list(range(3, 3 + len(up))) + [1]      # ccw link: x, up..., y
+    b = 2
+    tris = [(b, u, v) for u, v in zip(nbrs, nbrs[1:] + nbrs[:1])]
+    return np.array(verts), np.array(tris, dtype=np.int64)
+
+
+def slit_cascade_patch():
+    """Open patch whose T-vertex b has a backtracking SLIT link and whose spike
+    tip (the turnaround vertex, strictly interior to the overlapping link
+    edge) is itself a degree-3 sliver T-vertex. The slit sliver cannot collapse
+    directly; the cascade defers it, collapses the tip first, and then b's link
+    is simple so b collapses too (cascading spike-tip resolution)."""
+    e0, b, tip, e1, n5 = 0, 1, 2, 3, 4
+    V = np.array([
+        (0.0, 0.0, 0.0),   # e0
+        (1.0, 0.0, 0.0),   # b   (slit T-vertex)
+        (2.0, 0.0, 0.0),   # tip (turnaround; degree-3 sliver T-vertex)
+        (4.0, 0.0, 0.0),   # e1
+        (1.0, 2.0, 0.0),   # n5
+    ], dtype=np.float64)
+    T = np.array([
+        [e0, b, e1],       # sliver, T-vertex b; link is a backtracking slit
+        [b, n5, e0],
+        [b, tip, n5],
+        [b, e1, tip],      # sliver, T-vertex tip (collapsible, degree 3)
+        [e1, tip, n5],
+    ], dtype=np.int64)
+    return V, T
+
+
+def unresolvable_slit_patch():
+    """Slit at b whose spike tip is a sliver that CANNOT collapse (the tip's
+    link is not a clean cycle), so the cascade never resolves. The engine must
+    leave both slivers verbatim rather than crack the surface."""
+    e0, b, tip, e1, n5, n6 = 0, 1, 2, 3, 4, 5
+    V = np.array([
+        (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (2.0, 0.0, 0.0),
+        (4.0, 0.0, 0.0), (1.0, 2.0, 0.0), (2.0, 1.0, 0.0),
+    ], dtype=np.float64)
+    T = np.array([
+        [e0, b, e1],       # slit sliver at b
+        [b, n5, e0],
+        [b, tip, n5],
+        [b, e1, tip],      # sliver at tip, but the tip link is malformed
+        [e1, tip, n5],
+        [e1, tip, n6],     # extra tri: tip degree 4, link not a clean cycle
+    ], dtype=np.int64)
+    return V, T
+
+
+def box_moved_vertex_case():
+    """Watertight subdivided box with one vertex moved onto the line of two
+    others: a degree>3 sliver with a planar link on a closed surface. Scans
+    deterministically for the first collapsible moved-vertex case (trimesh's
+    box/subdivide is deterministic for a given build)."""
+    V0, T0 = subdivided_box(extents=(2.0, 2.0, 2.0), subdiv=1)
+    for ti in range(len(T0)):
+        p, q, r = (int(x) for x in T0[ti])
+        for src, dst in ((r, 0.5 * (V0[p] + V0[q])),
+                         (p, 0.5 * (V0[q] + V0[r])),
+                         (q, 0.5 * (V0[p] + V0[r]))):
+            V = V0.copy()
+            V[src] = dst
+            if D.collapse_slivers(V, T0)[2] >= 1:
+                return V, T0
+    pytest.skip("no collapsible sliver in this trimesh build")
+
+
+def test_degree3_merge_degenerate_tetrahedron():
+    V, T = degenerate_tetrahedron()
+    cv, ct, n = D.collapse_slivers(V, T)
+    assert n == 1
+    assert len(ct) == len(T) - 2                    # degree-3: -3 + 1
+    assert no_slivers_left(cv, ct)
+    # the merged tri keeps a consistent winding: every directed edge unique
+    assert is_orientable(ct)
+    # still a closed (watertight census) surface, volume preserved (0 -> 0)
+    assert all(c == 2 for c in edge_counts(ct).values())
+    assert D.signed_volume(cv, ct) == pytest.approx(D.signed_volume(V, T),
+                                                    abs=1e-12)
+
+
+def test_degree4_link_collapse():
+    V, T = fan_sliver_patch(4)
+    a0 = area3(V, T)
+    cv, ct, n = D.collapse_slivers(V, T)
+    assert n == 1
+    assert len(ct) == len(T) - 2                    # degree k: -k + (k-2)
+    assert no_slivers_left(cv, ct)
+    assert area3(cv, ct) == pytest.approx(a0, rel=1e-9)
+    # open surface kept manifold: no cracked (count 1) or duplicated (3+) edges
+    assert all(c in (1, 2) for c in edge_counts(ct).values())
+
+
+def test_degree5_link_collapse():
+    V, T = fan_sliver_patch(5)
+    a0 = area3(V, T)
+    cv, ct, n = D.collapse_slivers(V, T)
+    assert n == 1
+    assert len(ct) == len(T) - 2
+    assert no_slivers_left(cv, ct)
+    assert area3(cv, ct) == pytest.approx(a0, rel=1e-9)
+    assert all(c in (1, 2) for c in edge_counts(ct).values())
+
+
+def test_grid_plate_degree6_link_collapse():
+    V, T = grid_plate_moved_vertex(n=4, tri_pick=0)
+    a0 = area3(V, T)
+    cv, ct, n = D.collapse_slivers(V, T)
+    assert n == 1
+    assert len(ct) == len(T) - 2
+    assert no_slivers_left(cv, ct)
+    assert area3(cv, ct) == pytest.approx(a0, rel=1e-9)
+    assert all(c in (1, 2) for c in edge_counts(ct).values())
+
+
+def test_slit_deferred_then_cascade_resolves():
+    V, T = slit_cascade_patch()
+    a0 = area3(V, T)
+    # first pass: only the degree-3 spike tip collapses; the slit sliver defers
+    t1, n1 = D._collapse_pass(V, [tuple(int(x) for x in t) for t in T])
+    assert n1 == 1
+    # second pass: the slit sliver's link is now simple -> degree-3 merge
+    t2, n2 = D._collapse_pass(V, t1)
+    assert n2 == 1
+    # end-to-end: both resolve, area preserved, nothing left over
+    cv, ct, n = D.collapse_slivers(V, T)
+    assert n == 2
+    assert len(ct) == len(T) - 4
+    assert no_slivers_left(cv, ct)
+    assert area3(cv, ct) == pytest.approx(a0, rel=1e-9)
+
+
+def test_unresolvable_slit_left_verbatim():
+    V, T = unresolvable_slit_patch()
+    cv, ct, n = D.collapse_slivers(V, T)
+    assert n == 0
+    assert len(ct) == len(T)
+    assert [tuple(int(x) for x in t) for t in ct] == \
+        [tuple(int(x) for x in t) for t in T]
+    # the slivers are still there (conservative fallback, never a crack)
+    assert sum(1 for t in ct if D._sliver_geometry(cv, t) is not None) == 2
+
+
+def test_link_is_slit_backtracking_vs_straight():
+    V = np.array([[0., 0., 0.], [1., 0., 0.], [2., 0., 0.],
+                  [0., 1., 0.], [1., 1., 0.]])
+    # backtracking slit: edges (a,c)=[0,2] and (c,b)=[1,2] overlap on [1,2]
+    assert D._seg_collinear_overlap(V, (0, 2), (2, 1))
+    assert D._link_is_slit(V, [0, 2, 1, 4])
+    # straight 180-degree vertex: adjacent collinear edges share only point b
+    # (zero-length overlap -> NOT a slit; the link is still a simple polygon)
+    assert not D._seg_collinear_overlap(V, (0, 1), (1, 2))
+    assert not D._link_is_slit(V, [0, 1, 2, 4])
+    # genuinely non-collinear link (unit square)
+    assert not D._link_is_slit(V, [0, 1, 4, 3])
+
+
+def test_collapse_preserves_watertight_volume_box():
+    V, T = box_moved_vertex_case()
+    v0 = D.signed_volume(V, T)
+    cv, ct, n = D.collapse_slivers(V, T)
+    assert n >= 1
+    assert len(ct) == len(T) - 2 * n                # each collapse is net -2
+    assert no_slivers_left(cv, ct)
+    # closed surface: watertight census kept, winding kept, volume kept
+    assert all(c == 2 for c in edge_counts(ct).values())
+    assert is_orientable(ct)
+    assert D.signed_volume(cv, ct) == pytest.approx(v0, rel=1e-9)
+
+
+def test_coincident_vertex_degeneracy_untouched():
+    # a coincident-vertex (zero-area) tri is NOT a collinear-distinct sliver:
+    # collapse_slivers must leave it alone (the decimation path owns it)
+    V, T = grid_plate(3)
+    T2 = np.vstack([T, np.array([[0, 0, 1]], dtype=np.int64)])
+    cv, ct, n = D.collapse_slivers(V, T2)
+    assert n == 0
+    assert len(ct) == len(T2)
+    assert D._sliver_geometry(cv, [0, 0, 1]) is None
