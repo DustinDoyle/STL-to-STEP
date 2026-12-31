@@ -757,7 +757,10 @@ def recover_component(T, cones=None):
             )
             try:
                 cmp = revolved.compare(T, world_sol)
-            except Exception:
+            except Exception as exc:
+                print(f"  section-slab candidate axis={axis} "
+                      f"depth={max_depth} discarded: "
+                      f"{type(exc).__name__}: {exc}")
                 continue
             euler_ok = _solid_euler(world_sol) == body["euler"]
             key = (

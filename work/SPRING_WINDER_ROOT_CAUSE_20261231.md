@@ -1,9 +1,10 @@
 # Spring Winder Top/Bottom — Low-Quality STEP Output: Root Cause
 
 Date: 2026-12-31 · Branch: `diagnose/spring-winder-quality` (from `bdeba26`)
-Status: DIAGNOSIS ONLY — no pipeline code edited. Evidence reproduced deterministically
-on current `main` (both fixtures exit=4 with the exact pinned numbers from
-`tests/test_spring_winder_fixes.py`).
+Status: DIAGNOSIS + FIX (fix direction 1 implemented 2026-12-31, see
+"Fix status" below; not pushed — pending Dustin's go-ahead). Evidence
+reproduced deterministically on current `main` (both fixtures exit=4 with
+the exact pinned numbers from `tests/test_spring_winder_fixes.py`).
 
 ## TL;DR
 
@@ -115,3 +116,60 @@ near-faithful result into the bbox fallback.
   `diag_face5.py` (face #5 anatomy + deflection sweep).
 - Dustin's CAD specs (84,254.939 / 64,113.026 mm³) match the STL inputs, so
   the inputs are correct; the degradation is entirely in reconstruction.
+
+## Fix status (2026-12-31, branch `diagnose/spring-winder-quality`, NOT pushed)
+
+Fix direction 1 implemented (general purpose, not Spring-Winder-specific):
+
+1. **`fidelity.py` — `_tessellate` robustness (the fix):** when the solid-level
+   mesher leaves a face without a triangulation, `_retessellate_face` retries
+   that face alone on a refinement ladder (`BRepTools.Clean_s` +
+   `BRepMesh_IncrementalMesh` at base/10, /100, /1000, /10000, floor 1e-7 mm).
+   Empirical finding that shaped the design: **whole-solid re-meshing at finer
+   deflection does NOT work** (still 2 missing faces at /100), while
+   per-face isolation succeeds (Top's slab faces recover at /100 and /10).
+   The original `ValueError` is raised only if the ladder is exhausted, so
+   behavior is identical for well-behaved solids (retry fires only on
+   failure). Side effect (intended): `assemble._solid_tessellates` and every
+   candidate-acceptance gate that wraps it now evaluates mesher-refused
+   candidates on their actual geometry instead of auto-rejecting them.
+2. **`section_slabs.py` — drop logging:** the bare
+   `except Exception: continue` in `recover_component` now prints
+   `section-slab candidate axis=... depth=... discarded: <Exc>: <msg>`,
+   matching the existing "recovery skipped" log style. (Note: `section_slabs.py`
+   is on Dustin's nightly-commit list; this is a 4-line diagnostic change —
+   revert if he objects.)
+3. **`tests/test_spring_winder_fixes.py` — deliberate pin update** (the
+   docstring explicitly allows it with new evidence): Top output pin
+   399,113.9465/euler −54 → **83,986.4507/euler −68**; Bottom pin unchanged.
+
+### Measured results (deterministic, full `main.py` runs)
+
+| Part | Before | After |
+|---|---|---|
+| Top base | bbox box | **section slabs (axis=1, 7 slabs)** |
+| Top volume | 399,113.9 (373.5% err) | **83,986.45 (0.354% err)** |
+| Top deviation | 38.77 mm | **6.91 mm** (in→out 5.52, out→in 6.91; limit 0.75) |
+| Top euler | −54 | **−68** (input −65; sliver-induced, topology-only reason) |
+| Top rc / reasons | 4 / deviation,topology,volume | 4 / deviation,topology |
+| Bottom | 64,460.04 / euler −8 / rc=4 | **UNCHANGED** (byte-identical volume) |
+
+Notes:
+- Top is still rc=4: euler −68 ≠ −65 (input's stray sliver makes any euler
+  match impossible) and deviation 6.91 mm > 0.75 mm limit. Faithful EXIT_OK
+  for Top would need the decimation route (`feature/planar-decimation`) or
+  input hygiene (fix direction 4). The fix converts a catastrophic bbox
+  fallback into a near-faithful analytic result — the intended "smallest lever".
+- The final fidelity gate on Top's STEP output ALSO heals two faces (log lines
+  814–815 of the run) — without fix 1 the gate itself would have crashed with
+  `ValueError` on this output. Heal and slab adoption are coupled.
+- Verification so far: `revolved.compare` no longer raises on the slab solid;
+  `tests/test_spring_winder_fixes.py` 2 passed; `test_fidelity_reasons.py` +
+  `test_chair_tray_fixes.py` + `test_cap_rim_fillets.py` 37 passed (the
+  `_solid_tessellates` consumers — no regressions); full suite in progress.
+
+### Still open (unchanged diagnosis)
+
+- **Bottom:** structurally unfixable by line+arc slabs (71.8% curved surface);
+  needs the decimation route or an adoption-gate change (directions 2–3).
+- **Top input sliver:** fixture defect worth reporting upstream (direction 4).

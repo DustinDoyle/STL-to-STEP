@@ -5,6 +5,69 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-31 night (Spring Winder Top/Bottom quality session — root cause +
+general-purpose tessellation fix on branch `diagnose/spring-winder-quality`;
+LOCAL ONLY, NOT pushed — Dustin's morning go-ahead required; main untouched
+at `bdeba26`):_
+- **Task:** Dustin asked to diagnose + fix the two Spring Winder fixtures'
+  poor STEP outputs (both rc=4; Top's output was a 373%-error bbox box),
+  with general-purpose improvements only and no Spring-Winder-specific
+  hacks. `assemble.py` / `tilted_features.py` never edited.
+- **Diagnosis (committed `611a117`: `work/SPRING_WINDER_ROOT_CAUSE_20261231.md`):**
+  **Top** — a valid 0.35%-error axis-1 section-slab solid (7 slabs, vol
+  83,986.5, `isValid()`, euler −68) was built but SILENTLY DISCARDED:
+  OCCT refused to tessellate two of its faces (face #5 PLANE y=3.0, 4 wires,
+  22 edges, all edges ≥0.33 mm, `BRepCheck_Analyzer` valid — no triangulation
+  at 0.5/0.1/0.01 mm, meshes at 0.001 mm) at the base deflection ~0.03 mm,
+  and `section_slabs.recover_component`'s bare `except Exception: continue`
+  swallowed the `ValueError` → bbox-box fallback (399,113.9 mm³ = 95.5% of
+  the 417,965.7 mm³ bbox; part fill ratio 20.2%). The input's stray
+  10-face negative-volume sliver (whole-mesh euler −65) is a real defect
+  but NOT the cause (sliver-removal control: identical failure). **Bottom** —
+  input perfectly clean (watertight, euler −10, 0 non-manifold edges);
+  structural mismatch: 71.8% curved surface vs line+arc-only slabs (0
+  BSplines by design); the assemble adoption gate accepted the
+  `passed=False` + euler-mismatched candidate because it beat the bbox base.
+- **Fix (this session, on the branch):** (1) `fidelity._tessellate` —
+  per-face refinement-ladder retry `_retessellate_face` (Clean +
+  `BRepMesh_IncrementalMesh` at base/10, /100, /1000, /10000, floor 1e-7;
+  original `ValueError` only if exhausted). Empirical design input:
+  whole-solid re-mesh at finer deflection does NOT work (2 faces still
+  missing at /100); per-face isolation DOES (recover at /100 and /10).
+  Retry fires only on failure → well-behaved solids byte-identical. Side
+  effect (intended): all gates wrapping `fidelity._tessellate` (incl.
+  `assemble._solid_tessellates` → `tilted_features._accept_candidate`)
+  now evaluate mesher-refused candidates on actual geometry. (2)
+  `section_slabs.py` — bare `continue` → logged discard
+  (`section-slab candidate axis=... discarded: <Exc>: <msg>`); ⚠
+  `section_slabs.py` is on Dustin's leave-alone list — 4-line diagnostic
+  change, flagged for review/revert. (3) `tests/test_spring_winder_fixes.py`
+  — deliberate pin update (docstring allows with evidence): Top
+  399,113.9465/−54 → **83,986.4507/−68**; Bottom unchanged.
+- **Measured (deterministic, full `main.py` runs):** Top base bbox →
+  section slabs (axis=1, 7 slabs); volume error 373.5% → **0.354%**;
+  deviation 38.77 → **6.91 mm** (in→out 5.52, out→in 6.91; limit 0.75);
+  euler −54 → −68; reasons deviation,topology,volume → deviation,topology;
+  still rc=4 (input sliver makes euler −65 unmatchable; deviation > limit;
+  faithful EXIT_OK needs the decimation route or input hygiene). The final
+  fidelity gate on Top's STEP ALSO heals two faces — without fix (1) the
+  gate would crash `ValueError` on this output. Output re-import verified:
+  1 solid, valid, 0 manifold defects, vol 83,986.4507, euler −68, closed.
+  **Bottom byte-identical** (64,460.0368 / −8 / rc=4, reasons unchanged).
+- **Verification:** `revolved.compare` no longer raises on the slab solid
+  (vol_err 0.0035); `section_slabs.recover_component` now returns the slab
+  (euler_match False — expected); targeted tests: `test_spring_winder_fixes`
+  **2 passed**, `test_fidelity_reasons` + `test_chair_tray_fixes` +
+  `test_cap_rim_fillets` **37 passed** (the `_solid_tessellates` consumers —
+  no regressions); full suite run at session end (baseline 349 passed /
+  2 skipped at `d5190e1`; result recorded in the session commit message).
+- **Open items:** (a) push of `diagnose/spring-winder-quality` awaits
+  Dustin's go-ahead; (b) Bottom needs the decimation route
+  (`feature/planar-decimation`) or an adoption-gate change (root-cause doc
+  directions 2–3; `assemble.py` never-edit); (c) Top's input sliver is a
+  fixture defect worth reporting upstream (direction 4); (d) Dustin's
+  pcurve-heal proposal stays DEFERRED (unchanged from the previous entry).
+
 _2026-12-31 (quality review of Dustin's tolerance-quirk commits;
 pcurve-heal proposal stays DEFERRED; main suite GREEN again):_
 - **Pulled `9ce4744..d5190e1`:** Dustin's three new files —

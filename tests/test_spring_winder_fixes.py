@@ -15,6 +15,26 @@ manifold single solid for each, but the fidelity gate rejects them
                             0.530% volume error, deviation max 6.559 mm
                             (genus 6 -> 5 topology mismatch)
 
+2026-12-31 UPGRADE (root cause: work/SPRING_WINDER_ROOT_CAUSE_20261231.md;
+fix: fidelity._tessellate refinement-ladder re-meshing of mesher-refused
+faces + a drop log in section_slabs): Top's axis-1 section-slab solid --
+0.35% volume error -- was being silently discarded because OCCT refused to
+tessellate two of its faces at the base deflection, and section_slabs
+dropped the candidate on that ValueError; the pipeline then fell back to
+its bounding-box box (the 373% / 38.77 mm numbers above).  With the heal,
+Top reconstructs as the 7-slab solid.  Measured 2026-12-31 (deterministic):
+
+  Spring Winder Top.stl     rc=4  input vol  84284.782 mm^3 (euler -65)
+                            output vol  83986.451 mm^3 (euler -68)
+                            0.354% volume error, deviation max 6.911 mm
+                            (reason=deviation,topology; the euler mismatch
+                            and input closed=False come from the input's
+                            stray non-manifold sliver -- root-cause doc)
+
+Bottom is UNCHANGED by the fix (its slab compare never hit the
+tessellation failure; its 6.56 mm deviation is the structural limit of
+line+arc slabs on 71.8% curved surface).
+
 Dustin's CAD specs (volume 84254.939 / 64113.026 mm^3 at density
 0.00785 g/mm^3) match the STL inputs within tessellation tolerance and
 are pinned here through fidelity's own input loader.
@@ -42,7 +62,7 @@ FIXTURE_DIR = os.path.join(REPO, "fixtures", "stl")
 
 # (fixture, dustin_spec_volume, pinned_output_volume, output_euler)
 CASES = [
-    ("Spring Winder Top.stl", 84254.939, 399113.9465, -54),
+    ("Spring Winder Top.stl", 84254.939, 83986.4507, -68),
     ("Spring Winder Bottom.stl", 64113.026, 64460.0368, -8),
 ]
 
@@ -76,5 +96,6 @@ def test_spring_winder_pipeline_fidelity_pinned(name, spec_volume,
     assert out_body["volume"] == pytest.approx(out_volume, rel=0.02)
     assert out_body["euler"] == out_euler
     # The reconstruction is topology-mismatched; that is part of why the
-    # gate fails (Top: -65 -> -54, Bottom: genus 6 -> 5).
+    # gate fails (Top: -65 -> -68 via the input's stray sliver,
+    # Bottom: genus 6 -> 5).
     assert out_body["euler"] != in_body["euler"]
