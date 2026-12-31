@@ -879,6 +879,24 @@ def _run(in_path, out_path, min_fam=None, fidelity_check=True,
             stl_io.write_binary_stl(work, verts, faces)
         elif ext == ".stl":
             n_faces = stl_io.count_triangles(in_path)
+        # Conservative stray-component hygiene: strip tiny face-disconnected
+        # degenerate shells (inverted / open / zero-volume slivers) before
+        # segmentation and fidelity checking.  Original input file is untouched.
+        if ext in (".stl", ".3mf"):
+            import mesh_hygiene
+            if ext == ".3mf":
+                cand_v, cand_f = verts, faces
+            else:
+                cand_v, cand_f = mesh_hygiene.load_stl(in_path)
+            clean_v, clean_f, strays = mesh_hygiene.strip_stray_components(
+                cand_v, cand_f)
+            if strays:
+                for _s in strays:
+                    print(f"main: hygiene: removed {_s['n_faces']}-face stray shell "
+                          f"({_s['reason']}, volume {_s['volume']:.6g} mm^3)")
+                work = os.path.join(td, "cleaned_input.stl")
+                stl_io.write_binary_stl(work, clean_v, clean_f)
+                n_faces = len(clean_f)
         if min_fam is None:  # density heuristic (STATE.md 7 #17)
             if n_faces is not None and n_faces < COARSE_FACE_THRESHOLD:
                 min_fam, fam_src = MIN_FAM_COARSE, f"auto: {n_faces} tris"
