@@ -7490,24 +7490,41 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
                 n_cut += sum(tf_stats.values())
         except Exception as exc:
             print(f"  tilted/floor features skipped: {exc}")
-    for pt in deferred_cap_fillets:
-        span = float(pt["angle_span_deg"])
-        if not (1.0 < span < 175.0):
-            print(f"  fillet cut skipped: unsupported span {span:.4f} deg")
-            continue
-        try:
-            _tool = build_fillet_tool(pt)
-            _tv = _tool.Volume()
-            if _tv > 1e-6 and base.intersect(_tool).Volume() <= 0.25 * _tv:
+    if deferred_cap_fillets:
+        _def_applied = 0
+        _def_already = 0
+        _def_rejected = 0
+        for pt in deferred_cap_fillets:
+            span = float(pt["angle_span_deg"])
+            if not (1.0 < span < 175.0):
+                print(f"  fillet cut skipped: unsupported span {span:.4f} deg")
+                _def_rejected += 1
                 continue
-            cand = _clean_fillet_cut_result(base.copy().cut(_tool, tol=FUZZ_TOL))
-            if (len(cand.Solids()) == 1 and cand.isValid()
-                    and check_manifold(cand) == 0
-                    and _solid_tessellates(cand)):
-                base = cand
-                n_cut += 1
-        except Exception:
-            continue
+            try:
+                _v0 = float(base.Volume())
+                _tool = build_fillet_tool(pt)
+                _tv = float(_tool.Volume())
+                cand = _clean_fillet_cut_result(base.copy().cut(_tool, tol=FUZZ_TOL))
+                if (len(cand.Solids()) == 1 and cand.isValid()
+                        and check_manifold(cand) == 0
+                        and _solid_tessellates(cand)):
+                    _dv = _v0 - float(cand.Volume())
+                    _min_dv = max(1e-6, 0.25 * _tv) if _tv > 1e-6 else 1e-6
+                    if _dv <= _min_dv:
+                        _def_already += 1
+                    else:
+                        base = cand
+                        n_cut += 1
+                        _def_applied += 1
+                else:
+                    _def_rejected += 1
+            except Exception:
+                _def_rejected += 1
+                continue
+        print(
+            f"  deferred cap fillets: {_def_applied} applied / "
+            f"{_def_already} already present / {_def_rejected} rejected"
+        )
     report["cuts"] = n_cut
     report["corner_triples"] = len(triples)
     report["volume"] = base.Volume()

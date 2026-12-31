@@ -23,6 +23,8 @@ import math
 import numpy as np
 import cadquery as cq
 import os
+import tempfile
+from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
@@ -40,7 +42,7 @@ from OCP.GeomAbs import (
 )
 from OCP.ShapeAnalysis import ShapeAnalysis_Surface
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-from OCP.TopExp import TopExp
+from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
 from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
@@ -1221,11 +1223,12 @@ def _recover_cap_rim_edges(base, T, N, bbox, contour_axis,
             cyl_s = wp.circle(r_val).extrude(L)
             tool = box_s.cut(cyl_s).val()
             expected_v = L * (1.0 - math.pi / 4.0) * r_val * r_val
-            iv = float(cur.intersect(tool).Volume())
-            if not (0.25 * expected_v <= iv <= 1.25 * expected_v + 0.1):
-                continue
+            v_before = float(cur.Volume())
             cand_c = cur.cut(tool)
             if not _accept_candidate(cand_c, check_manifold, solid_tessellates):
+                continue
+            dv = v_before - float(cand_c.Volume())
+            if not (dv >= 0.25 * expected_v or len(cand_c.Faces()) != len(cur.Faces())):
                 continue
             if base_euler is not None:
                 ce = _solid_euler(cand_c)
@@ -1584,6 +1587,75 @@ def _sharp_edges_of_wire(solid, cap_face, wire, n_cap):
     return out
 
 
+def _max_edge_tolerance(shape):
+    """Return maximum BRep edge tolerance on shape."""
+    mt = 0.0
+    ex = TopExp_Explorer(shape.wrapped, TopAbs_EDGE)
+    while ex.More():
+        mt = max(mt, float(BRep_Tool.Tolerance_s(TopoDS.Edge_s(ex.Current()))))
+        ex.Next()
+    return mt
+
+
+def _roundtrip_step_solid(solid, check_manifold, solid_tessellates):
+    """Export solid to a temporary STEP file and re-import it to rebuild 2D
+    pcurves and tighten loose sub-shape tolerances. Returns the reloaded solid
+    only if it stays single/valid/manifold, preserves Euler characteristic and
+    face count, and actually tightens max edge tolerance; else None."""
+    tol_before = _max_edge_tolerance(solid)
+    euler_before = _solid_euler(solid)
+    nfaces_before = len(solid.Faces())
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".step", delete=False) as tfp:
+            tmp_path = tfp.name
+        cq.exporters.export(solid, tmp_path)
+        reloaded = cq.importers.importStep(tmp_path).val()
+        if not _accept_candidate(reloaded, check_manifold, solid_tessellates):
+            return None
+        if euler_before is not None and _solid_euler(reloaded) != euler_before:
+            return None
+        if len(reloaded.Faces()) != nfaces_before:
+            return None
+        if _max_edge_tolerance(reloaded) >= tol_before:
+            return None
+        return reloaded
+    except Exception:
+        return None
+    finally:
+        if tmp_path is not None:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
+def _existing_wire_fillet_radius(solid, cap_face, wire, n_cap, r_est, tol):
+    """If >=50% of wire length already carries analytic cap fillets agreeing
+    with r_est within tol, return their length-weighted median radius so newly
+    closed edges match their neighbours seamlessly; else return r_est."""
+    ef = TopTools_IndexedDataMapOfShapeListOfShape()
+    TopExp.MapShapesAndAncestors_s(solid.wrapped, TopAbs_EDGE, TopAbs_FACE, ef)
+    total_len = 0.0
+    fil_rs = []
+    for e in wire.Edges():
+        L = float(e.Length())
+        total_len += L
+        is_fil, r_f, _d, _a = _classify_cap_edge_fillet(e, cap_face, ef, n_cap, 10.0)
+        if is_fil and r_f is not None and abs(r_f - r_est) <= tol:
+            fil_rs.append((float(r_f), L))
+    fil_len = sum(w for _, w in fil_rs)
+    if total_len <= 0.0 or fil_len < 0.5 * total_len or not fil_rs:
+        return r_est
+    fil_rs.sort(key=lambda t: t[0])
+    acc = 0.0
+    for rv, w in fil_rs:
+        acc += w
+        if acc >= 0.5 * fil_len:
+            return round(rv, 4)
+    return r_est
+
+
 def _apply_loop_level_fillets(pre, per_edge, T, N, bbox, ax, check_manifold,
                              solid_tessellates, mode):
     """Per closed boundary loop: if the mesh shows one constant-radius round
@@ -1595,7 +1667,7 @@ def _apply_loop_level_fillets(pre, per_edge, T, N, bbox, ax, check_manifold,
     hi = np.asarray(bbox[3:], dtype=float)
     dims = hi - lo
     if dims[ax] <= 3.0:
-        return per_edge, 0, logs
+        return per_edge, 0, logs, False
     max_r = min(10.0, 0.30 * float(dims[ax]))
     cands = []
     for f in pre.Faces():
@@ -1610,6 +1682,7 @@ def _apply_loop_level_fillets(pre, per_edge, T, N, bbox, ax, check_manifold,
     cands.sort(key=lambda t: -t[0])
     cur = per_edge
     n_ok = 0
+    used_step_rt = False
     for area, z_f in cands:
         face0 = _find_cap_face(pre, ax, z_f, area_min=0.5 * area)
         if face0 is None:
@@ -1637,6 +1710,8 @@ def _apply_loop_level_fillets(pre, per_edge, T, N, bbox, ax, check_manifold,
                 continue
             fn = cap_now.normalAt()
             n_cap = np.array([fn.x, fn.y, fn.z], dtype=float)
+            r_tol = max(cfg["agree_abs"], cfg["agree_rel"] * r_loop)
+            r_loop = _existing_wire_fillet_radius(cur, cap_now, w_now, n_cap, r_loop, r_tol)
             sharp = _sharp_edges_of_wire(cur, cap_now, w_now, n_cap)
             # Only edges long enough to carry the fillet on their own; shorter
             # pieces are corner/transition fragments left by neighbouring fillets.
@@ -1697,18 +1772,42 @@ def _apply_loop_level_fillets(pre, per_edge, T, N, bbox, ax, check_manifold,
                 except Exception:
                     pass
                 if not applied and len(m) == 1:
+                    def _try_qcut(src_solid, src_edge, src_cap):
+                        res = _quarter_cyl_edge_tool(src_solid, src_edge, src_cap, r_loop)
+                        if res is None:
+                            return None
+                        tool, L = res
+                        exp_v = L * (1.0 - math.pi / 4.0) * r_loop * r_loop
+                        v0 = float(src_solid.Volume())
+                        cnd = src_solid.cut(tool)
+                        if not _accept_candidate(cnd, check_manifold, solid_tessellates):
+                            return None
+                        dv = v0 - float(cnd.Volume())
+                        max_dv = 1.8 * exp_v + max(0.1, 1e-5 * abs(v0))
+                        if not (0.2 * exp_v <= dv <= max_dv):
+                            return None
+                        if not _gates(src_solid, cnd, pts):
+                            return None
+                        return cnd
+
                     try:
-                        res = _quarter_cyl_edge_tool(trial, m[0], cap_g, r_loop)
-                        if res is not None:
-                            tool, L = res
-                            exp_v = L * (1.0 - math.pi / 4.0) * r_loop * r_loop
-                            iv = float(trial.intersect(tool).Volume())
-                            if 0.2 * exp_v <= iv <= 1.8 * exp_v + 0.1:
-                                cnd = trial.cut(tool)
-                                if _gates(trial, cnd, pts):
-                                    trial = cnd
-                                    applied = True
-                                    how.append("quarter-cylinder cut")
+                        cnd = _try_qcut(trial, m[0], cap_g)
+                        if cnd is not None:
+                            trial = cnd
+                            applied = True
+                            how.append("quarter-cylinder cut")
+                        elif _max_edge_tolerance(trial) > 0.05:
+                            rt = _roundtrip_step_solid(trial, check_manifold, solid_tessellates)
+                            if rt is not None:
+                                cap_rt = _find_cap_face(rt, ax, z_f, area_min=0.3 * area)
+                                m_rt = _match_edges_on_cap(cap_rt, grp, tol=0.5) if cap_rt is not None else []
+                                if len(m_rt) == 1:
+                                    cnd_rt = _try_qcut(rt, m_rt[0], cap_rt)
+                                    if cnd_rt is not None:
+                                        trial = cnd_rt
+                                        applied = True
+                                        used_step_rt = True
+                                        how.append("quarter-cylinder cut (step-rt)")
                     except Exception:
                         pass
                 if applied:
@@ -1720,9 +1819,10 @@ def _apply_loop_level_fillets(pre, per_edge, T, N, bbox, ax, check_manifold,
                 continue
             cur = trial
             n_ok += 1
-            logs.append("face-fillets: %s PASS r=%.2f round %.1f%% -> closed %d sharp edge(s) (%.2f mm) via %s" % (
-                tag, r_loop, 100 * info["round_frac"], len(sharp), sharp_len, ", ".join(how)))
-    return cur, n_ok, logs
+            done_len = sum(sp[1] for sp in done_specs)
+            logs.append("face-fillets: %s PASS r=%.2f round %.1f%% -> closed %d/%d sharp edge(s) (%.2f/%.2f mm) via %s" % (
+                tag, r_loop, 100 * info["round_frac"], len(done_specs), len(sharp), done_len, sharp_len, ", ".join(how)))
+    return cur, n_ok, logs, used_step_rt
 
 
 def recover_cap_rim_fillets(base, T, N, bbox, contour_axis,
@@ -1738,7 +1838,7 @@ def recover_cap_rim_fillets(base, T, N, bbox, contour_axis,
     try:
         import fidelity
         ax = int(contour_axis)
-        cand, n_ok, logs = _apply_loop_level_fillets(
+        cand, n_ok, logs, used_step_rt = _apply_loop_level_fillets(
             base, cur, T, N, bbox, ax, check_manifold, solid_tessellates, mode)
         for ln in logs:
             print("  " + ln)
@@ -1753,7 +1853,12 @@ def recover_cap_rim_fillets(base, T, N, bbox, contour_axis,
         src_pts = np.unique(np.round(T.reshape(-1, 3), 6), axis=0)
         body_stl = fidelity._body(T.reshape(-1, 3), np.arange(3 * len(T), dtype=np.int64).reshape(-1, 3))
         fa = _global_fit(cand, src_pts, body_stl)
-        fp = _global_fit(cur, src_pts, body_stl)
+        cur_cmp = cur
+        if used_step_rt:
+            rt_cmp = _roundtrip_step_solid(cur, check_manifold, solid_tessellates)
+            if rt_cmp is not None:
+                cur_cmp = rt_cmp
+        fp = _global_fit(cur_cmp, src_pts, body_stl)
         better = (fa[0] + fa[1] < fp[0] + fp[1] - 1e-5) and fa[2] <= fp[2] + 0.05
         print("  face-fillets: candidate mean in->out %.4f out->in %.4f max %.4f vs per-edge %.4f %.4f %.4f -> %s" % (
             fa[0], fa[1], fa[2], fp[0], fp[1], fp[2], "ACCEPT" if better else "keep per-edge"))
@@ -2434,11 +2539,12 @@ def _bridge_cap_rim_gaps(cur, T, N, bbox, ax, cap_targets, base_euler,
                                                         tool, z_cap, r_br, n_cap, nb_walls,
                                                     )
                                             if tool is not None:
-                                                iv = float(cur.intersect(tool).Volume())
-                                                if iv > 1e-4:
-                                                    cand = cur.cut(tool)
-                                                    if (_accept_candidate(cand, check_manifold, solid_tessellates)
-                                                            and (base_euler is None or _solid_euler(cand) == base_euler)):
+                                                v0 = float(cur.Volume())
+                                                cand = cur.cut(tool)
+                                                if (_accept_candidate(cand, check_manifold, solid_tessellates)
+                                                        and (base_euler is None or _solid_euler(cand) == base_euler)
+                                                        and (v0 - float(cand.Volume()) > 1e-4
+                                                             or len(cand.Faces()) != len(cur.Faces()))):
                                                         db = _local_rim_deviation(cur, core_pts, T, band_r)
                                                         da = _local_rim_deviation(cand, core_pts, T, band_r)
                                                         dev_ok = (db is None or da is None or (
@@ -2476,11 +2582,12 @@ def _bridge_cap_rim_gaps(cur, T, N, bbox, ax, cap_targets, base_euler,
                                     try:
                                         tool = _build_tilted_line_cutter(ed["p0"], ax_e, L, n_cap, n_adj, r_br)
                                         if tool is not None:
-                                            iv = float(cur.intersect(tool).Volume())
-                                            if iv > 1e-4:
-                                                cand = cur.cut(tool)
-                                                if (_accept_candidate(cand, check_manifold, solid_tessellates)
-                                                        and (base_euler is None or _solid_euler(cand) == base_euler)):
+                                            v0 = float(cur.Volume())
+                                            cand = cur.cut(tool)
+                                            if (_accept_candidate(cand, check_manifold, solid_tessellates)
+                                                    and (base_euler is None or _solid_euler(cand) == base_euler)
+                                                    and (v0 - float(cand.Volume()) > 1e-4
+                                                         or len(cand.Faces()) != len(cur.Faces()))):
                                                     db = _local_rim_deviation(cur, core_pts, T, band_r)
                                                     da = _local_rim_deviation(cand, core_pts, T, band_r)
                                                     dev_ok = (db is None or da is None or (

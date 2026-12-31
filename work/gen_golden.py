@@ -143,7 +143,9 @@ def main():
     else:
         existing = None
         results = {}
-        fixtures = all_fixtures
+        # Additional regression fixture (see work/regression_bf4f4da_20261230/).
+        fixtures = list(dict.fromkeys(
+            all_fixtures + ["fixtures/3mf/4_Squares_Medium_Difficulty.3mf"]))
     git = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
                          capture_output=True, text=True).stdout.strip()
     print(f"golden generation: {len(fixtures)} fixtures, tree {git}, "

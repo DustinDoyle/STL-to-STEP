@@ -5,6 +5,65 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-31 (cut-and-verify for fillet cuts; fixes the bf4f4da regression):_
+- **Dossier:** fixes the regression documented in
+  `work/regression_bf4f4da_20261230/REGRESSION_DOSSIER.md` (§5, §7.4-7.5, §9).
+  OCC `Common` can return an empty intersection for near-coplanar/near-tangent
+  tool and base faces even when the material is present.
+- **Cut-and-verify:** five intersect-volume gates now perform the cut and check
+  the resulting solid: deferred cap fillets in `assemble.py`, and in
+  `tilted_features.py` the straight-edge rim fallback, the per-loop quarter
+  cylinder cut, the torus bridge and the tilted-line bridge. Deferred cuts must
+  remove more than 25% of the tool volume and remain one valid, manifold solid
+  that tessellates; the loop prints an always-on summary
+  (`deferred cap fillets: N applied / M already present / K rejected`).
+  Per-loop cuts must remove between 0.2x and 1.8x the expected fillet volume
+  (plus a small allowance). The straight-edge and bridge cuts may also proceed
+  when the face count changes, because in-memory volume differences can be
+  inaccurate; existing validity, Euler, local-deviation and source-fit gates
+  remain. The tool-construction intersection in `tilted_features.py` is unchanged.
+- **Scoped STEP round-trip:** if a per-loop cut fails and the solid's maximum
+  edge tolerance exceeds 0.05 mm, that solid alone is exported to a temporary
+  STEP file and reloaded, then the cut is retried. The reloaded solid must be
+  valid, single, manifold, tessellatable, and keep its Euler characteristic and
+  face count while tightening the tolerance. The retry must pass the same cut
+  gates; otherwise the original solid is kept.
+- **Other per-loop changes:** the per-loop radius snaps to the radius of the
+  analytic fillets already covering most of the loop when they agree (Chair Tray
+  outer loop: 1.05 -> 1.00 mm). The log now counts only the edges actually closed.
+- **Like-for-like global fit:** when the fallback was used, the final global-fit
+  comparison measures the candidate against a STEP round-trip of the per-edge
+  result, used only for comparison. Chair Tray: mean in->out / out->in
+  0.0346 / 0.0462 mm vs 0.0347 / 0.0462 mm -> accepted.
+- **Volume discrepancy:** before the step cut, Chair Tray's in-memory solid
+  measures 759329.82 mm3 and 759117.48 mm3 after STEP export (212.35 mm3,
+  same 168 faces and face types). The STEP translation changes edge tolerances
+  (0.2084 -> 0.0184 mm) and total surface area (200478.40 -> 200163.69 mm2),
+  pointing to differences in the trimmed face boundaries / pcurves. Tighter
+  integration precision does not remove the difference. A plain BREP round-trip
+  preserves it. Limiting tolerances directly makes the solid invalid.
+- **4_Squares_Medium_Difficulty.3mf:** exit 4 -> 0; total volume 711735.1798 ->
+  708446.7136 mm3; body 2 volume error 2.056% -> 0.033%, max deviation
+  4.0040 -> 0.0217 mm. `test_units_flag_ignored_for_3mf` passes.
+- **Chair Tray:** exit 0. The 3 mm step at x=79.5 is now a 1 mm cylinder, so
+  the outer rim is 1039.89/1039.89 mm (was 1036.89) and all four top loops are
+  2128.21/2128.21 mm (100%). Volume error +0.041% -> +0.040%; faces 168 -> 172
+  (95 plane, 52 cylinder, 20 torus, 5 cone; no B-splines); Euler -6. Outer
+  median/p95/max deviation 0.0095/0.0397/0.4212 -> 0.0094/0.0392/0.4212 mm.
+  Whole-part max deviation 1.2343 -> 1.2209 mm (fidelity report).
+- **Part_Holder:** unchanged; exit 0, 1,873 faces, -0.274%, max deviation
+  0.5041 / 0.9556 mm.
+- **Tests and goldens:** full pytest suite in four chunks: 336 passed, 10
+  skipped, 1 GUI test deselected, 0 failed. Three synthetic tests added to
+  `tests/test_cap_rim_fillets.py`. Golden comparison: 59 existing fixtures
+  unchanged (including Part_Holder), only Chair Tray changed as intended;
+  three `inbox/` fixtures are absent here and were not run. Chair Tray golden
+  updated and 4_Squares added as an extra regression pin (`work/runs.csv`
+  unchanged).
+- **Not changed:** optional slab-gate hardening from dossier §9.3; the slab gate
+  can still adopt a slab that itself fails fidelity if it is better than a worse
+  preceding base.
+
 _2026-12-30 (merge + PUSH — Dustin directed; green-suite gate waived):_
 - Merged origin/main (`fc90614` concave-torus bridge clip + `d73a69c`
   per-loop face-fillet pass — both touch only `tilted_features.py` +

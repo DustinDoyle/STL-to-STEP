@@ -126,6 +126,8 @@ def test_golden_ledger_complete():
     rows = list(csv.reader(open(RUNS)))[1:]
     runs = list(dict.fromkeys(r[0] for r in rows))
     latest = [r[1] for r in rows if r[0] == runs[-1]]
+    # Additional regression fixture (see work/regression_bf4f4da_20261230/).
+    latest.append("fixtures/3mf/4_Squares_Medium_Difficulty.3mf")
     missing = sorted(set(latest) - set(_LEDGER["fixtures"]))
     extra = sorted(set(_LEDGER["fixtures"]) - set(latest))
     assert not missing and not extra, (

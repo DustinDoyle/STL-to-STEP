@@ -1,6 +1,27 @@
 {
   "_comment": "Golden default-output pin (main.py flag OFF). geometry_hash = SHA256 of the geometry fingerprint (volume/area/faces/types/solids/manifold) -- the deterministic invariant the golden check compares. sha256 = raw STEP bytes with ISO timestamps normalised; RECORDED FOR FORENSICS ONLY -- OCCT serialisation emits epsilon-level noise (e.g. -1.2e-16 vs 0.0 coordinates) that varies run-to-run under parallel load even when the solid is identical, so raw bytes are NOT the pass criterion. Regenerate deliberately: work/gen_golden.py. Verify: CADREV_GOLDEN=1 pytest tests/test_golden_outputs.py",
   "fixtures": {
+    "fixtures/3mf/4_Squares_Medium_Difficulty.3mf": {
+      "bytes": 4975311,
+      "exit": 0,
+      "fingerprint": {
+        "area": 101242.678848,
+        "faces": 50,
+        "manifold": true,
+        "solids": 4,
+        "types": {
+          "BSPLINE": 4,
+          "CONE": 1,
+          "CYLINDER": 18,
+          "PLANE": 23,
+          "SPHERE": 4
+        },
+        "volume": 708446.713592
+      },
+      "geometry_hash": "d07ff5d9b4713f0e82cfc2ef24a1c35a46387716e37825335964cc4f1bf4e20f",
+      "secs": 77.5,
+      "sha256": "9fadbef835819b852474c700a8c42dde5ca042925e7a1cf0247305d255f6f11e"
+    },
     "fixtures/Stock_A3_Simple.step": {
       "bytes": 29090,
       "exit": 4,
@@ -132,24 +153,24 @@
       "sha256": "f28e4c00c26bb3d04219d38cbab7070999bc874b2829997e1d2f588aa4464d68"
     },
     "fixtures/stl/Chair Tray.stl": {
-      "bytes": 806275,
+      "bytes": 840577,
       "exit": 0,
       "fingerprint": {
-        "area": 200163.685826,
-        "faces": 168,
+        "area": 200162.929544,
+        "faces": 172,
         "manifold": true,
         "solids": 1,
         "types": {
           "CONE": 5,
-          "CYLINDER": 51,
-          "PLANE": 92,
+          "CYLINDER": 52,
+          "PLANE": 95,
           "TORUS": 20
         },
-        "volume": 759117.47461
+        "volume": 759115.994817
       },
-      "geometry_hash": "557a12cc878d9d53213122df9804283fcf5dcb67f8cab30f78af5a5647a0d19b",
-      "secs": 105,
-      "sha256": "6efdae62d8c9732f9866ce4e28928f3f7843be0dbf29c071be4c119aca1f93cf"
+      "geometry_hash": "44079e3bc8319b7457e18dc53a26e58a2fe3127446f7e7e0d30bff1f48566590",
+      "secs": 120.4,
+      "sha256": "f92085317223ff9c2d6f83ad13c9fa12263fa42c2dd6c21e1a21a0e9ec935ada"
     },
     "fixtures/stl/Filament_Feeder_Meshbody.stl": {
       "bytes": 3383221,
@@ -1124,7 +1145,7 @@
     }
   },
   "generated_at": "2026-12-30T17:41:32",
-  "n_fixtures": 63,
+  "n_fixtures": 64,
   "source_run": "20261229@a4627c9",
   "tree": "1612d98"
 }

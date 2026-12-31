@@ -557,3 +557,69 @@ def test_face_level_off_disables(monkeypatch, capsys):
     gt = _fillet(base, _top_edges(base), 1.5)
     out, n = _run_rim(base, gt, monkeypatch, face_mode="off")
     assert "face-fillets" not in capsys.readouterr().out
+
+
+def test_near_tangent_cut_and_verify_no_intersect_guard(monkeypatch):
+    """Cut-and-verify must apply a legitimate quarter-cylinder fillet cut even
+    when OCC's Common/intersect returns an empty shape on near-coplanar faces."""
+    base = _box_plate()
+    gt = _fillet(base, _top_edges(base), 1.5)
+    # Force Shape.intersect to return an empty compound, simulating OCC's
+    # near-tangent empty-Common failure (bf4f4da regression on 4_Squares).
+    monkeypatch.setattr(
+        cq.Shape, "intersect",
+        lambda self, other, *a, **kw: cq.Compound.makeCompound([]),
+    )
+    out, n = _run_rim(base, gt, monkeypatch)
+    assert out.isValid() and check_manifold(out) == 0
+    assert _count_types(out)[2] == 0
+    assert abs(out.Volume() - gt.Volume()) < 0.01 * gt.Volume()
+
+
+def test_roundtrip_step_solid_tightens_loose_edge_tolerance():
+    """_roundtrip_step_solid rebuilds pcurves and tightens loose edge tolerances
+    while preserving validity, manifoldness, Euler characteristic and faces."""
+    from OCP.ShapeFix import ShapeFix_ShapeTolerance
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+
+    base = _box_plate(hole=True)
+    solid = _fillet(base, _top_edges(base), 1.5)
+    cp = BRepBuilderAPI_Copy(solid.wrapped, True).Shape()
+    ShapeFix_ShapeTolerance().SetTolerance(cp, 0.20)
+    loose = cq.Shape(cp)
+    assert tilted_features._max_edge_tolerance(loose) >= 0.19
+
+    rt = tilted_features._roundtrip_step_solid(
+        loose, check_manifold, assemble._solid_tessellates
+    )
+    assert rt is not None
+    assert rt.isValid() and check_manifold(rt) == 0
+    assert len(rt.Faces()) == len(loose.Faces())
+    assert tilted_features._solid_euler(rt) == tilted_features._solid_euler(loose)
+    assert tilted_features._max_edge_tolerance(rt) < 0.05
+
+
+def test_loop_level_closes_remaining_sharp_step_without_intersect(monkeypatch):
+    """When one straight edge of an otherwise-filleted loop remains sharp, the
+    per-loop pass closes it via cut-and-verify without relying on intersect."""
+    base = _box_plate()
+    top_e = _top_edges(base)
+    gt = _fillet(base, top_e, 1.0)
+    # Leave one straight top edge sharp in the per-edge starting solid
+    three = [e for e in top_e if e.Center().y > -19.0]
+    assert len(three) == 3
+    per_edge = _fillet(base, three, 1.0)
+
+    _V, _F, T, N, bbox = _solid_to_mesh_arrays(gt, tol=0.05)
+    monkeypatch.setattr(
+        cq.Shape, "intersect",
+        lambda self, other, *a, **kw: cq.Compound.makeCompound([]),
+    )
+    cand, n_ok, logs, _used_rt = tilted_features._apply_loop_level_fillets(
+        base, per_edge, T, N, bbox, 2, check_manifold, assemble._solid_tessellates,
+        "conservative",
+    )
+    assert n_ok >= 1, logs
+    assert cand.isValid() and check_manifold(cand) == 0
+    assert _count_types(cand)[2] == 0
+    assert cand.Volume() < per_edge.Volume() - 1.0
