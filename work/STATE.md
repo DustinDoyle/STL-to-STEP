@@ -5,6 +5,70 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (regression investigation — Dustin's cap-rim merge breaks
+`4_Squares_Medium_Difficulty.3mf`; root cause isolated + fix validated;
+Grok-ready dossier committed at `work/regression_bf4f4da_20261230/`):_
+- **Regression:** `bf4f4da` (cap-fillet deferral triage, Dustin) — not
+  `b0d116e` (bridge, innocent descendant) — breaks
+  `tests/test_units.py::test_units_flag_ignored_for_3mf` on main: exit 4
+  (`reason=deviation,volume`, vol 711735.1798, body 2). origin/main is RED;
+  local main `7bba6b7` (merge, ahead 3: GUI widths + Spring Winder pins +
+  merge) is also red; **push held at green-suite gate**. Fix is Grok's
+  (`assemble.py` is on the never-edit list, hard rule §1.1).
+- **Root cause (probe-confirmed via 4-way kill-switch matrix + enhanced
+  traces):** `bf4f4da` defers 2 cap fillets (r=20, 90°) out of the normal
+  cut path and re-applies them after `recover_cap_rim_fillets`. The rim path
+  is a NO-OP on this part (`n_applied=0`, volume unchanged — fully
+  exonerated: `CADREV_PROBE_NO_RIM=1` stays red). The re-application guard
+  (assemble.py ~7510) treats `base.intersect(tool).Volume() <= 0.25·tool_vol`
+  as "already recovered → skip". For component 2's second deferred fillet,
+  OCC `BRepAlgoAPI_Common` returns **exactly 0.0000** even though the
+  tool-bbox region is **100% solid material** (material-fraction probe:
+  23999.99/23999.99 = 1.0000; box-boolean is robust, so no void/hole) —
+  a near-tangent tool/base face configuration (tool planes ~0.03 mm off the
+  base's cap/bottom/top faces, quarter-cylinder face). The guard silently
+  drops the legitimate cut → sharp 90° corner remains (dev 8.2843 mm =
+  20·(√2−1) exactly; vol err 0.0320 = uncut spandrel 5150.44/162529.5) →
+  slab gate's `before` fails → the "better" clause adopts a 2.056%-error
+  slab base → final fidelity gate rejects (2.056% > 2%, 4.0040 > 0.7141).
+  Component 3 is structurally identical but its tools intersect 82% and cut
+  fine — only the degenerate boolean configuration differs.
+- **Fix VALIDATED end-to-end (probe E0d):** `CADREV_PROBE_FORCE_CUT=1`
+  bypasses the guard → `base.cut(tool)` removes the full 5150.46 mm³
+  spandrel, yields valid manifold solid, **rc=0, geometry identical to
+  pre-regression** (body 2 vol 162582.5729 vs green 162582.5717; dev
+  0.0217 mm; total 708446.7136 vs 708446.7078). So the intersect-based
+  guard is the SOLE obstruction; cut-and-verify (accept cut only if
+  `Volume()` drops + existing validity gates) is the validated fix. Full
+  fix directions (cut-and-verify primary, degenerate-boolean hardening
+  optional, slab-gate adoption defense-in-depth, silent-failure audit) in
+  dossier §9. Implementation is Grok's — NOT applied here.
+- **Test results on red main:** full pytest (no `-x`) **1 failed / 339
+  passed / 2 skipped** (sole failure = the sentinel); golden ledger suite
+  (`CADREV_GOLDEN=1`) **2 passed on red** — goldens do NOT cover the squares
+  3MF (coverage gap worth closing); overnight `--tier full` **432 PASS /
+  6 FAIL / 10 XFAIL / 2 SKIP** where the 6 = 1 pytest sentinel + 1 squares
+  fidelity gate (same regression) + 4 KNOWN user-GT fixture harness FAILs
+  (Chair_Tray, Filament_Feeder, Part_Holder, Tent_Frame — segmentation,
+  untouched by the cap-rim commits). Net new impact: exactly the squares
+  3MF.
+- **Artifacts (verified, committed):** `work/regression_bf4f4da_20261230/`
+  — `REGRESSION_DOSSIER.md` (repro §1, bisect §2, kill-switch §3, code-path
+  §5, probe matrix §7, material-fraction + force-cut §7.4-7.5, test results
+  §8, fix directions §9), `sq_{green,red,red_norim}.log`,
+  `diff_green_red.log`, `probe_e{0,1,2,3,b,c,d}.log`, `pytest_full.log`,
+  `pytest_golden.log`, `tier_full_stdout.log` + `tier_full/`,
+  `probe_edits.patch` (162-line env-gated instrumentation, applies to any
+  commit ≥ `7bba6b7`), `run_probe.sh` (recreates worktree + runs all
+  probes). Probe worktree `/tmp/opencode/probe-rim` is disposable scratch.
+- **Partial/diagnostic (NOT verified deliverables):** `/tmp/opencode/probe_*.step`
+  outputs (regeneratable); the probe worktree itself.
+- **Next:** Dustin hands the dossier to Grok. Meanwhile: resume
+  planar-decimation feature work on `feature/planar-decimation` (`6fdfcb4`,
+  worktree `/home/dustin/cadrev-planar-decimation`) — Feeder multi-solid
+  STEP export + phase-3 exact-coplanarity merge gate; docs on `main` as a
+  separate commit; push main once Grok's fix lands and the suite is green.
+
 _2026-12-30 (Analytic rim-fillet bridging — `_bridge_cap_rim_gaps` on `gr28-rim-bridge`):_
 - **Behavior (`tilted_features._bridge_cap_rim_gaps`, called at the end of `recover_cap_rim_fillets`):**
   - Runs strictly AFTER all `BRepFilletAPI_MakeFillet` calls and `deferred_line_cuts` (preserving the ordering rule that prevents OCCT crashes on Boolean-cut solids).

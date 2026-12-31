@@ -1,0 +1,150 @@
+main: min_fam=50 (auto: 27376 tris)
+faces=27376  unique vertices=13690  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 27376}
+adjacent face pairs: 41064
+hinges with dihedral > 0.05 deg: 33681
+dihedral percentiles (1,5,25,50,75,95,99): [0.064, 0.133, 0.815, 1.666, 2.912, 4.285, 89.781]
+unique hinge directions (pre-merge): 28541   top support: [739, 738, 217, 61, 61, 28, 28, 28, 28, 28, 28, 28]
+unique hinge directions (post-merge 0.5 deg): 15613   top support: [818, 781, 217, 61, 61, 46, 43, 43, 42, 38, 36, 34]
+  dir=(+1.0000,-0.0000,+0.0000)  hinges=818
+  dir=(-0.0000,+1.0000,-0.0000)  hinges=781
+  dir=(+0.0000,+0.0000,+1.0000)  hinges=217
+  dir=(+0.7070,-0.0000,-0.7070)  hinges=61
+  dir=(+0.7070,+0.0000,+0.7070)  hinges=61
+  dir=(+0.7180,-0.6960,+0.0010)  hinges=46
+  dir=(+0.6960,+0.7180,-0.0010)  hinges=43
+  dir=(+0.0020,-1.0000,+0.0050)  hinges=43
+  dir=(+0.7180,+0.0010,-0.6960)  hinges=42
+  dir=(+0.7370,-0.0310,-0.6750)  hinges=38
+  dir=(+0.0080,+0.7160,-0.6980)  hinges=36
+  dir=(+0.7650,-0.0620,-0.6410)  hinges=34
+  axis=(+1.0000,-0.0000,+0.0000)  band faces=2561  comps>=40 faces: 4
+     patch faces=   176 verts=   120  R=   20.0000  resid=5.390e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=4.936e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=1.879e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   176 verts=   120  R=   20.0000  resid=1.588e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   162 verts=   104  R=   10.0000  resid=5.517e-07  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=5.169e-07  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=1.752e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   162 verts=   104  R=   10.0000  resid=1.816e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+  axis=(-0.0000,+1.0000,-0.0000)  band faces=2566  comps>=40 faces: 4
+     patch faces=   162 verts=   104  R=   10.0000  resid=1.816e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   154 verts=   112  R=   20.0000  resid=5.481e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=4.936e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=1.879e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   154 verts=   112  R=   20.0000  resid=1.565e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=5.169e-07  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=1.752e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   162 verts=   104  R=   10.0000  resid=1.816e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+  axis=(+0.0000,+0.0000,+1.0000)  band faces=614  comps>=40 faces: 2
+     patch faces=   154 verts=   112  R=   20.0000  resid=5.481e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=4.936e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=1.879e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   154 verts=   112  R=   20.0000  resid=1.565e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=5.169e-07  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=1.752e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   162 verts=   104  R=   10.0000  resid=1.816e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   236 verts=   177  R=    5.0000  resid=1.470e-06  r-range=[5.000,5.000]  span=353.9deg  full=True
+  axis=(+0.7071,-0.0000,-0.7071)  band faces=246  comps>=40 faces: 4
+     patch faces=   154 verts=   112  R=   20.0000  resid=5.481e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=4.936e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=1.879e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   154 verts=   112  R=   20.0000  resid=1.565e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=5.169e-07  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=1.752e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   162 verts=   104  R=   10.0000  resid=1.816e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   236 verts=   177  R=    5.0000  resid=1.470e-06  r-range=[5.000,5.000]  span=353.9deg  full=True
+  axis=(+0.7071,+0.0000,+0.7071)  band faces=246  comps>=40 faces: 4
+     patch faces=   154 verts=   112  R=   20.0000  resid=5.481e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=4.936e-07  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   330 verts=   216  R=   20.0000  resid=1.879e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   154 verts=   112  R=   20.0000  resid=1.565e-06  r-range=[20.000,20.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=5.169e-07  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   304 verts=   186  R=   10.0000  resid=1.752e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   162 verts=   104  R=   10.0000  resid=1.816e-06  r-range=[10.000,10.000]  span=90.0deg  full=False
+     patch faces=   236 verts=   177  R=    5.0000  resid=1.470e-06  r-range=[5.000,5.000]  span=353.9deg  full=True
+  recovered tangent fillet: axis=(-0.0000,+1.0000,-0.0000)  faces=162  R=10.0000
+
+patch circle fits with rel-resid < 0.0001: 17 / 17
+distinct fitted radii: [5.0, 10.0, 20.0]
+wrote 17 patches -> /tmp/cadrev_main_d71yk3zw/hinge_patches.json
+        area   faces  planes   ratio  normal
+    58962.04     509       2   254.5  (0.0, -0.0, 1.0)
+     4113.89      98       5    19.6  (0.0, 1.0, -0.0)
+     3924.54     100       4    25.0  (1.0, 0.0, 0.0)
+      200.00       2       1     2.0  (0.86603, 0.5, -0.0)
+      200.00       2       1     2.0  (0.86603, -0.5, 0.0)
+      125.65      12       1    12.0  (0.0, -0.13052, 0.99145)
+      125.65      12       1    12.0  (0.0, -0.23345, 0.97237)
+      125.65       8       1     8.0  (0.0, -0.02618, 0.99966)
+      125.65      12       1    12.0  (0.0, -0.38268, 0.92388)
+      125.65      12       1    12.0  (0.0, -0.5225, 0.85264)
+      125.65      12       1    12.0  (-0.0, 0.72537, -0.68836)
+      125.65      12       2     6.0  (0.13052, -0.0, 0.99145)
+      125.65      12       2     6.0  (-0.13052, -0.0, 0.99145)
+      125.65      12       2     6.0  (0.38268, -0.0, 0.92388)
+      125.65      12       2     6.0  (-0.38268, -0.0, 0.92388)
+      125.65      12       1    12.0  (-0.0, 0.90258, -0.43051)
+      125.65      12       1    12.0  (0.0, 0.47716, 0.87882)
+      125.65      12       2     6.0  (0.23345, -0.0, 0.97237)
+      125.65      12       2     6.0  (-0.23345, -0.0, 0.97237)
+      125.65       8       2     4.0  (0.02618, -0.0, 0.99966)
+
+planar-recoverable area (<=4 planes/group): 97123.0 mm^2
+faceted area (needs fitting):               4113.9 mm^2
+faceted fraction: 4.1%
+wrote 6469 patches -> /tmp/cadrev_main_d71yk3zw/plane_patches.json
+faces=27376  unique vertices=13690  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 27376}
+faces=27376  unique vertices=13690  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 27376}
+wrote 4 spheres, 0 tori -> /tmp/cadrev_main_d71yk3zw/primitives.json
+wrote 1 cones -> /tmp/cadrev_main_d71yk3zw/cones.json
+main: patches cylinders=17 planes=6469 spheres=4 tori=0 cones=1 -> route
+route: assemble (1 hole cylinder patch(es) -> subtractive assemble)
+source input.stl: 27376 faces, 4 patch-bearing component(s), 101 orphan/multi-component patch(es)
+  component 0: base=bbox box holes=0 cone_cuts=1 fillets=4 concave_fillets=0 bosses=0 corner_triples=0 -> vol=191309.4704 manifold=YES
+  rounded outer corner recovered (axis 2, corner 00): smooth
+  rounded outer corner recovered (axis 2, corner 01): smooth
+  rounded outer corner recovered (axis 2, corner 10): smooth
+  rounded outer corner recovered (axis 2, corner 11): smooth
+  component 1: base=bbox box holes=0 planar_holes=1 rounded_corners=4 fillets=4 concave_fillets=0 bosses=0 corner_triples=0 -> vol=186694.8095 manifold=YES
+  outer contour recovered from mid-height sections (axis 1, 2 baked arcs)
+  [probe-rim] cap-fillet triage: 2 deferred, 0 kept, bbox=[np.float64(-110.0), np.float64(-110.0), np.float64(0.0), np.float64(-10.0), np.float64(-10.0), np.float64(20.0)]
+  [probe-rim]   deferred: r=20.0000 z=-30.0000 span=90.00
+  [probe-rim]   deferred: r=20.0000 z=-90.0000 span=90.00
+  primitives: torus_rims=0 sphere_corners=4 dedup_corners=0 sphere_caps=0
+  [probe-rim] cap-rim path ENTER: base_vol=172883.4720 contour_axis=1
+  [probe-rim] cap-rim path EXIT: n_applied=0 out_vol=172883.4720
+  [probe-rim] post-tilted/floor: base_vol=172883.4720
+  [probe-rim] deferred#0: tool_vol=5150.4447 tool_bb=[-90.00,-30.00,0.00,-30.00,-10.00,20.00] base_bb=[-110.02,-110.03,-0.03,-9.97,-9.98,20.03] base_vol=172883.4720 pt={'type': 'cylinder', 'axis': [1.0, -0.0, 0.0], 'point': [-60.0000001556205, -30.00000085886461, -9.094843775869776e-07], 'radius': 20.000001136287537, 'resid': 5.390291645315867e-07, 'rel_resid': 2.695145669534912e-08, 'n_faces': 176, 'n_verts': 120, 'face_ids': [19966, 19967, 19968, 19969, 19970, 19971, 19972, 19973, 19974, 19975, 19976, 19977, 19978, 19979, 19980, 19981, 19982, 19983, 19984, 19985, 19986, 19987, 19988, 19989, 19990, 19991, 19992, 19993, 19994, 19995, 19996, 19997, 19998, 19999, 20000, 20001, 20002, 20003, 20004, 20005, 20006, 20007, 20008, 20009, 20010, 20011, 20012, 20013, 20014, 20015, 20016, 20017, 20018, 20019, 20020, 20021, 20022, 20023, 20024, 20025, 20026, 20027, 20028, 20029, 20030, 20031, 20032, 20033, 20034, 20035, 20036, 20037, 20038, 20039, 20040, 20041, 20042, 20043, 20044, 20045, 20046, 20047, 20048, 20049, 20050, 20051, 20052, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20060, 20061, 20062, 20063, 20064, 20065, 20066, 20067, 20068, 20069, 20070, 20071, 20072, 20073, 20074, 20075, 20076, 20077, 20078, 20079, 20080, 20081, 20082, 20083, 20084, 20085, 20086, 20087, 20088, 20089, 20090, 20091, 20092, 20093, 20094, 20095, 20096, 20097, 20098, 20099, 20100, 20101, 20102, 20103, 20104, 20105, 20106, 20107, 20108, 20109, 20110, 20111, 20112, 20113, 20114, 20115, 20116, 20117, 20118, 20119, 20120, 20121, 20122, 20123, 20124, 20125, 20126, 20127, 20128, 20129, 20130, 20131, 20132, 20133, 20134, 20135, 20136, 20137, 20138, 20139, 20140, 20141], 'angle_start_deg': -89.9999973945193, 'angle_span_deg': 89.99999493405355, 'full_circle': False, 'axial_span': [-29.999999844379502, 30.000000155620498], 'r_min': 20.000000185374155, 'r_max': 20.000003039247723, '_source': '/tmp/cadrev_main_d71yk3zw/input.stl'}
+  [probe-rim] deferred fillet APPLIED: intersect=5150.4440 post_vol=167733.0282
+  [probe-rim] deferred#1: tool_vol=5150.4405 tool_bb=[-90.00,-110.00,0.00,-30.00,-90.00,20.00] base_bb=[-110.02,-110.03,-0.03,-9.97,-9.98,20.03] base_vol=167733.0282 pt={'type': 'cylinder', 'axis': [1.0, -0.0, 0.0], 'point': [-60.0000001556205, -90.0000058646094, 6.356255624950791e-06], 'radius': 19.99999300114797, 'resid': 1.587737849241534e-06, 'rel_resid': 7.93869202429421e-08, 'n_faces': 176, 'n_verts': 120, 'face_ids': [21598, 21599, 21600, 21601, 21602, 21603, 21604, 21605, 21606, 21607, 21608, 21609, 21610, 21611, 21612, 21613, 21614, 21615, 21616, 21617, 21618, 21619, 21620, 21621, 21622, 21623, 21624, 21625, 21626, 21627, 21628, 21629, 21630, 21631, 21632, 21633, 21634, 21635, 21636, 21637, 21638, 21639, 21640, 21641, 21642, 21643, 21644, 21645, 21646, 21647, 21648, 21649, 21650, 21651, 21652, 21653, 21654, 21655, 21656, 21657, 21658, 21659, 21660, 21661, 21662, 21663, 21664, 21665, 21666, 21667, 21668, 21669, 21670, 21671, 21672, 21673, 21674, 21675, 21676, 21677, 21678, 21679, 21680, 21681, 21682, 21683, 21684, 21685, 21686, 21687, 21688, 21689, 21690, 21691, 21692, 21693, 21694, 21695, 21696, 21697, 21698, 21699, 21700, 21701, 21702, 21703, 21704, 21705, 21706, 21707, 21708, 21709, 21710, 21711, 21712, 21713, 21714, 21715, 21716, 21717, 21718, 21719, 21720, 21721, 21722, 21723, 21724, 21725, 21726, 21727, 21728, 21729, 21730, 21731, 21732, 21733, 21734, 21735, 21736, 21737, 21738, 21739, 21740, 21741, 21742, 21743, 21744, 21745, 21746, 21747, 21748, 21749, 21750, 21751, 21752, 21753, 21754, 21755, 21756, 21757, 21758, 21759, 21760, 21761, 21762, 21763, 21764, 21765, 21766, 21767, 21768, 21769, 21770, 21771, 21772, 21773], 'angle_start_deg': -1.680087371265388e-05, 'angle_span_deg': 90.0000350102101, 'full_circle': False, 'axial_span': [-29.999999844379502, 30.000000155620498], 'r_min': 19.999989855114737, 'r_max': 19.999995706235854, '_source': '/tmp/cadrev_main_d71yk3zw/input.stl'}
+  [probe-rim] deferred fillet SKIPPED: intersect 0.0000 <= 0.25*5150.4405
+  [probe-rim] slab-gate: before FAILED vol_err=0.0320 dev=8.2843 climit=0.7141 euler_base=0 euler_mesh=0 -> need_slab=True
+  [probe-rim] slab-gate: candidate vol_err=0.0206 dev=4.0040 passed=False -> better=True
+  component 2: base=section slabs (axis=2, slabs=2) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=165871.0390 manifold=YES
+  outer contour recovered from mid-height sections (axis 1, 2 baked arcs)
+  [probe-rim] cap-fillet triage: 2 deferred, 0 kept, bbox=[np.float64(10.0), np.float64(-110.0), np.float64(0.0), np.float64(110.0), np.float64(-10.0), np.float64(20.0)]
+  [probe-rim]   deferred: r=20.0000 z=-30.0000 span=90.00
+  [probe-rim]   deferred: r=20.0000 z=-90.0000 span=90.00
+  [probe-rim] cap-rim path ENTER: base_vol=181965.8293 contour_axis=1
+  [probe-rim] cap-rim path EXIT: n_applied=0 out_vol=181965.8293
+  [probe-rim] post-tilted/floor: base_vol=181965.8293
+  [probe-rim] deferred#0: tool_vol=8584.0740 tool_bb=[10.00,-30.00,0.00,110.00,-10.00,20.00] base_bb=[9.99,-110.01,-0.01,110.01,-9.99,20.01] base_vol=181965.8293 pt={'type': 'cylinder', 'axis': [1.0, -0.0, 0.0], 'point': [60.00000004354677, -30.000000546420893, -5.512091973969291e-07], 'radius': 20.00000062495097, 'resid': 4.935930322974954e-07, 'rel_resid': 2.467965084369618e-08, 'n_faces': 330, 'n_verts': 216, 'face_ids': [26042, 26043, 26044, 26045, 26046, 26047, 26048, 26049, 26050, 26051, 26052, 26053, 26054, 26055, 26056, 26057, 26058, 26059, 26060, 26061, 26062, 26063, 26064, 26065, 26066, 26067, 26068, 26069, 26070, 26071, 26072, 26073, 26074, 26075, 26076, 26077, 26078, 26079, 26080, 26081, 26082, 26083, 26084, 26085, 26086, 26087, 26088, 26089, 26090, 26091, 26092, 26093, 26094, 26095, 26096, 26097, 26098, 26099, 26100, 26101, 26102, 26103, 26104, 26105, 26106, 26107, 26108, 26109, 26110, 26111, 26112, 26113, 26114, 26115, 26116, 26117, 26118, 26119, 26120, 26121, 26122, 26123, 26124, 26125, 26126, 26127, 26128, 26129, 26130, 26131, 26132, 26133, 26134, 26135, 26136, 26137, 26138, 26139, 26140, 26141, 26142, 26143, 26144, 26145, 26146, 26147, 26148, 26149, 26150, 26151, 26152, 26153, 26154, 26155, 26156, 26157, 26158, 26159, 26160, 26161, 26162, 26163, 26164, 26165, 26166, 26167, 26168, 26169, 26170, 26171, 26172, 26173, 26174, 26175, 26176, 26177, 26178, 26179, 26180, 26181, 26182, 26183, 26184, 26185, 26186, 26187, 26188, 26189, 26190, 26191, 26192, 26193, 26194, 26195, 26196, 26197, 26198, 26199, 26200, 26201, 26202, 26203, 26204, 26205, 26206, 26207, 26208, 26209, 26210, 26211, 26212, 26213, 26214, 26215, 26216, 26217, 26218, 26219, 26220, 26221, 26222, 26223, 26224, 26225, 26226, 26227, 26228, 26229, 26230, 26231, 26232, 26233, 26234, 26235, 26236, 26237, 26238, 26239, 26240, 26241, 26242, 26243, 26244, 26245, 26246, 26247, 26248, 26249, 26250, 26251, 26252, 26253, 26254, 26255, 26256, 26257, 26258, 26259, 26260, 26261, 26262, 26263, 26264, 26265, 26266, 26267, 26268, 26269, 26270, 26271, 26272, 26273, 26274, 26275, 26276, 26277, 26278, 26279, 26280, 26281, 26282, 26283, 26284, 26285, 26286, 26287, 26288, 26289, 26290, 26291, 26292, 26293, 26294, 26295, 26296, 26297, 26298, 26299, 26300, 26301, 26302, 26303, 26304, 26305, 26306, 26307, 26308, 26309, 26310, 26311, 26312, 26313, 26314, 26315, 26316, 26317, 26318, 26319, 26320, 26321, 26322, 26323, 26324, 26325, 26326, 26327, 26328, 26329, 26330, 26331, 26332, 26333, 26334, 26335, 26336, 26337, 26338, 26339, 26340, 26341, 26342, 26343, 26344, 26345, 26346, 26347, 26348, 26349, 26350, 26351, 26352, 26353, 26354, 26355, 26356, 26357, 26358, 26359, 26360, 26361, 26362, 26363, 26364, 26365, 26366, 26367, 26368, 26369, 26370, 26371], 'angle_start_deg': -89.99999842090202, 'angle_span_deg': 89.99999685552152, 'full_circle': False, 'axial_span': [-50.00000004354677, 49.99999995645323], 'r_min': 19.999999501749592, 'r_max': 20.000002636506544, '_source': '/tmp/cadrev_main_d71yk3zw/input.stl'}
+  [probe-rim] deferred fillet APPLIED: intersect=7048.6217 post_vol=174915.2318
+  [probe-rim] deferred#1: tool_vol=8584.0695 tool_bb=[10.00,-110.00,0.00,110.00,-90.00,20.00] base_bb=[9.99,-110.01,-0.01,110.01,-9.99,20.01] base_vol=174915.2318 pt={'type': 'cylinder', 'axis': [1.0, -0.0, 0.0], 'point': [60.00000004354677, -90.00000387649798, 4.013610949371582e-06], 'radius': 19.999995411086264, 'resid': 1.8788744758964437e-06, 'rel_resid': 9.394374534980936e-08, 'n_faces': 330, 'n_verts': 216, 'face_ids': [26702, 26703, 26704, 26705, 26706, 26707, 26708, 26709, 26710, 26711, 26712, 26713, 26714, 26715, 26716, 26717, 26718, 26719, 26720, 26721, 26722, 26723, 26724, 26725, 26726, 26727, 26728, 26729, 26730, 26731, 26732, 26733, 26734, 26735, 26736, 26737, 26738, 26739, 26740, 26741, 26742, 26743, 26744, 26745, 26746, 26747, 26748, 26749, 26750, 26751, 26752, 26753, 26754, 26755, 26756, 26757, 26758, 26759, 26760, 26761, 26762, 26763, 26764, 26765, 26766, 26767, 26768, 26769, 26770, 26771, 26772, 26773, 26774, 26775, 26776, 26777, 26778, 26779, 26780, 26781, 26782, 26783, 26784, 26785, 26786, 26787, 26788, 26789, 26790, 26791, 26792, 26793, 26794, 26795, 26796, 26797, 26798, 26799, 26800, 26801, 26802, 26803, 26804, 26805, 26806, 26807, 26808, 26809, 26810, 26811, 26812, 26813, 26814, 26815, 26816, 26817, 26818, 26819, 26820, 26821, 26822, 26823, 26824, 26825, 26826, 26827, 26828, 26829, 26830, 26831, 26832, 26833, 26834, 26835, 26836, 26837, 26838, 26839, 26840, 26841, 26842, 26843, 26844, 26845, 26846, 26847, 26848, 26849, 26850, 26851, 26852, 26853, 26854, 26855, 26856, 26857, 26858, 26859, 26860, 26861, 26862, 26863, 26864, 26865, 26866, 26867, 26868, 26869, 26870, 26871, 26872, 26873, 26874, 26875, 26876, 26877, 26878, 26879, 26880, 26881, 26882, 26883, 26884, 26885, 26886, 26887, 26888, 26889, 26890, 26891, 26892, 26893, 26894, 26895, 26896, 26897, 26898, 26899, 26900, 26901, 26902, 26903, 26904, 26905, 26906, 26907, 26908, 26909, 26910, 26911, 26912, 26913, 26914, 26915, 26916, 26917, 26918, 26919, 26920, 26921, 26922, 26923, 26924, 26925, 26926, 26927, 26928, 26929, 26930, 26931, 26932, 26933, 26934, 26935, 26936, 26937, 26938, 26939, 26940, 26941, 26942, 26943, 26944, 26945, 26946, 26947, 26948, 26949, 26950, 26951, 26952, 26953, 26954, 26955, 26956, 26957, 26958, 26959, 26960, 26961, 26962, 26963, 26964, 26965, 26966, 26967, 26968, 26969, 26970, 26971, 26972, 26973, 26974, 26975, 26976, 26977, 26978, 26979, 26980, 26981, 26982, 26983, 26984, 26985, 26986, 26987, 26988, 26989, 26990, 26991, 26992, 26993, 26994, 26995, 26996, 26997, 26998, 26999, 27000, 27001, 27002, 27003, 27004, 27005, 27006, 27007, 27008, 27009, 27010, 27011, 27012, 27013, 27014, 27015, 27016, 27017, 27018, 27019, 27020, 27021, 27022, 27023, 27024, 27025, 27026, 27027, 27028, 27029, 27030, 27031], 'angle_start_deg': -1.1105350909547264e-05, 'angle_span_deg': 90.00002260350153, 'full_circle': False, 'axial_span': [-50.00000004354677, 49.99999995645323], 'r_min': 19.999986283787013, 'r_max': 19.999999010432667, '_source': '/tmp/cadrev_main_d71yk3zw/input.stl'}
+  [probe-rim] deferred fillet APPLIED: intersect=7017.7635 post_vol=167861.9381
+  component 3: base=outer contour holes=0 planar_holes=1 fillets=4 concave_fillets=0 bosses=0 corner_triples=0 -> vol=167861.9381 manifold=YES
+
+SUMMARY: output=/tmp/opencode/probe_e0b.step  solids=4  non-manifold: 0/4 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=711737.2570
+fidelity: input bodies=4 output solids=4
+fidelity: body 0 -> solid 0: PASS volume=191287.7966 -> 191312.2791 mm3 (error 0.013%) Euler=2 -> 2 genus=0 -> 0 topology=match deviation max=0.0173 mm (in->out 0.0141, out->in 0.0173, limit 0.7141)
+fidelity: body 1 -> solid 1: PASS volume=186677.1264 -> 186694.8090 mm3 (error 0.009%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=0.0325 mm (in->out 0.0325, out->in 0.0262, limit 0.7141)
+fidelity: body 2 -> solid 2: FAIL volume=162529.5254 -> 165871.0390 mm3 (error 2.056%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=4.0040 mm (in->out 2.8799, out->in 4.0040, limit 0.7141)
+WARNING: fidelity body 2: volume error 2.056% > 2.000%
+WARNING: fidelity body 2: surface deviation 4.0040 mm > 0.7141 mm
+fidelity: body 3 -> solid 3: PASS volume=167823.1644 -> 167857.0527 mm3 (error 0.020%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=0.0137 mm (in->out 0.0137, out->in 0.0100, limit 0.7141)
+fidelity: FAIL (1.395 s)
+RESULT: FIDELITY_FAILED exit=4 in=/home/dustin/cadrev/fixtures/3mf/4_Squares_Medium_Difficulty.3mf out=/tmp/opencode/probe_e0b.step solids=4 volume=711735.1798 (output retained for inspection) reason=deviation,volume

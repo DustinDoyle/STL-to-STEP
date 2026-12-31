@@ -1,0 +1,67 @@
+main: min_fam=20 (auto: 1128 tris)
+faces=1128  unique vertices=566  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 1128}
+adjacent face pairs: 1692
+hinges with dihedral > 0.05 deg: 731
+dihedral percentiles (1,5,25,50,75,95,99): [1.637, 2.675, 10.91, 90.0, 90.0, 100.626, 103.258]
+unique hinge directions (pre-merge): 215   top support: [59, 44, 34, 14, 12, 6, 5, 5, 5, 5, 5, 5]
+unique hinge directions (post-merge 0.5 deg): 136   top support: [59, 44, 34, 24, 14, 14, 12, 11, 10, 10, 9, 8]
+  dir=(+0.0000,+1.0000,+0.0000)  hinges=59
+  dir=(-0.0000,+0.9760,-0.2170)  hinges=44
+  dir=(+0.0000,+0.9730,-0.2320)  hinges=34
+  dir=(+0.0480,+0.0000,+0.9990)  hinges=24
+  dir=(+0.0000,-0.0000,+1.0000)  hinges=14
+  dir=(+0.0560,-0.0000,-0.9980)  hinges=14
+  dir=(+1.0000,+0.0000,+0.0000)  hinges=12
+  dir=(+0.8960,-0.0000,-0.4440)  hinges=11
+  dir=(+0.3200,+0.0000,-0.9470)  hinges=10
+  dir=(+0.3810,+0.0000,-0.9240)  hinges=10
+  dir=(+0.8960,-0.0000,+0.4440)  hinges=9
+  dir=(+0.1950,-0.0000,-0.9810)  hinges=8
+  axis=(+0.0000,+1.0000,+0.0000)  band faces=310  comps>=40 faces: 1
+  axis=(-0.0000,+0.9762,-0.2170)  band faces=178  comps>=40 faces: 2
+  axis=(+0.0000,+0.9727,-0.2319)  band faces=166  comps>=40 faces: 1
+  axis=(+0.0480,+0.0000,+0.9988)  band faces=548  comps>=40 faces: 1
+
+patch circle fits with rel-resid < 0.0001: 0 / 0
+no cylindrical families -> curvature is general (blends/spheres), per-axis fitting cannot work
+wrote 0 patches -> /tmp/cadrev_main_r8sbfo41/hinge_patches.json
+        area   faces  planes   ratio  normal
+     2073.37     538       2   269.0  (0.0, 1.0, 0.0)
+      243.36      14       2     7.0  (1.0, 0.0, 0.0)
+       33.41       4       1     4.0  (0.0, 0.23167, 0.9728)
+       32.50       8       1     8.0  (0.0, -0.0, 1.0)
+        7.07       4       1     4.0  (0.75622, -0.15158, -0.63652)
+        7.06       4       1     4.0  (0.81906, -0.13291, -0.5581)
+        7.06       4       1     4.0  (0.81906, 0.13291, 0.5581)
+        7.04       4       1     4.0  (-0.68467, 0.16885, 0.70902)
+        7.01       4       1     4.0  (0.87254, 0.11318, 0.47525)
+        7.01       4       1     4.0  (0.87254, -0.11318, -0.47525)
+        6.97       4       1     4.0  (-0.60532, 0.1844, 0.77433)
+        6.93       4       1     4.0  (0.91641, -0.09272, -0.38936)
+        6.93       4       1     4.0  (0.91641, 0.09272, 0.38936)
+        6.87       4       1     4.0  (-0.51943, 0.19796, 0.83127)
+        6.81       4       1     4.0  (0.95064, 0.07189, 0.30187)
+        6.74       4       1     4.0  (0.42846, 0.20932, 0.87898)
+        6.65       4       1     4.0  (0.97548, -0.05098, -0.21408)
+        6.65       4       1     4.0  (0.97548, 0.05098, 0.21408)
+        6.59       4       1     4.0  (-0.33404, 0.21836, 0.91692)
+        6.47       4       1     4.0  (0.99143, 0.03027, 0.12712)
+
+planar-recoverable area (<=4 planes/group): 3109.1 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 153 patches -> /tmp/cadrev_main_r8sbfo41/plane_patches.json
+faces=1128  unique vertices=566  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 1128}
+faces=1128  unique vertices=566  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 1128}
+main: patches cylinders=0 planes=153 spheres=0 tori=0 cones=0 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 153 patches: 0 cylinder, 153 plane
+  mesh input Stock_Extremely_Simple.stl: triangles=1128  watertight=True  non-manifold edges=0  signed volume=6738.5729
+  plane patches: 153 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid   -1 [/home/dustin/cadrev/fixtures/stl/Stock_Extremely_Simple.stl]: patches=   153  levels/axis=[8, 2, 2]  non-axis-aligned=   137  vol_ratio=nan  box=no
+
+SUMMARY: 0 solids reconstructed (cylinders=0, boxes=0) -- NOTHING TO RECONSTRUCT, no output written
+DECLINED: pipeline wrote no /home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/steps/080_stl_Stock_Extremely_Simple.stl.step

@@ -1,0 +1,36 @@
+70c70
+< wrote 17 patches -> /tmp/cadrev_main_qa3pyf9t/hinge_patches.json
+---
+> wrote 17 patches -> /tmp/cadrev_main_m36ouztx/hinge_patches.json
+96c96
+< wrote 6469 patches -> /tmp/cadrev_main_qa3pyf9t/plane_patches.json
+---
+> wrote 6469 patches -> /tmp/cadrev_main_m36ouztx/plane_patches.json
+101,102c101,102
+< wrote 4 spheres, 0 tori -> /tmp/cadrev_main_qa3pyf9t/primitives.json
+< wrote 1 cones -> /tmp/cadrev_main_qa3pyf9t/cones.json
+---
+> wrote 4 spheres, 0 tori -> /tmp/cadrev_main_m36ouztx/primitives.json
+> wrote 1 cones -> /tmp/cadrev_main_m36ouztx/cones.json
+114c114
+<   component 2: base=outer contour holes=1 fillets=4 concave_fillets=0 bosses=0 corner_triples=0 -> vol=162582.5717 manifold=YES
+---
+>   component 2: base=section slabs (axis=2, slabs=2) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=165871.0390 manifold=YES
+118,119c118,119
+< SUMMARY: output=/tmp/opencode/sq_green.step  solids=4  non-manifold: 0/4 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+< volume: assembled=708448.7897
+---
+> SUMMARY: output=/tmp/opencode/sq_red.step  solids=4  non-manifold: 0/4 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+> volume: assembled=711737.2570
+123,126c123,128
+< fidelity: body 2 -> solid 2: PASS volume=162529.5254 -> 162582.5667 mm3 (error 0.033%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=0.0217 mm (in->out 0.0217, out->in 0.0197, limit 0.7141)
+< fidelity: body 3 -> solid 3: PASS volume=167823.1644 -> 167857.0530 mm3 (error 0.020%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=0.0137 mm (in->out 0.0137, out->in 0.0100, limit 0.7141)
+< fidelity: PASS (1.063 s)
+< RESULT: OK exit=0 in=/tmp/opencode/tri-pre/fixtures/3mf/4_Squares_Medium_Difficulty.3mf out=/tmp/opencode/sq_green.step solids=4 volume=708446.7078
+---
+> fidelity: body 2 -> solid 2: FAIL volume=162529.5254 -> 165871.0390 mm3 (error 2.056%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=4.0040 mm (in->out 2.8799, out->in 4.0040, limit 0.7141)
+> WARNING: fidelity body 2: volume error 2.056% > 2.000%
+> WARNING: fidelity body 2: surface deviation 4.0040 mm > 0.7141 mm
+> fidelity: body 3 -> solid 3: PASS volume=167823.1644 -> 167857.0527 mm3 (error 0.020%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=0.0137 mm (in->out 0.0137, out->in 0.0100, limit 0.7141)
+> fidelity: FAIL (1.074 s)
+> RESULT: FIDELITY_FAILED exit=4 in=/home/dustin/cadrev/fixtures/3mf/4_Squares_Medium_Difficulty.3mf out=/tmp/opencode/sq_red.step solids=4 volume=711735.1798 (output retained for inspection) reason=deviation,volume

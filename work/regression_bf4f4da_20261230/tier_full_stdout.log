@@ -1,0 +1,310 @@
+Tier full | workers 6 | 87 jobs | artifacts /home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr
+
+=== pytest (27 jobs) ===
+  [pytest] tests/test_extruded_profile.py: 16 PASS
+  [pytest] tests/test_revolved.py: 23 PASS
+  [pytest] tests/test_chair_tray_fixes.py: 11 PASS
+  [pytest] tests/test_cavities.py: 8 PASS
+  [pytest] tests/test_segmentation_cleanup.py: 9 PASS
+  [pytest] tests/test_analytic_relief.py: 9 PASS
+  [pytest] tests/test_units.py: 1 FAIL, 28 PASS
+  [pytest] tests/test_contour_cleanup.py: 10 PASS
+  [pytest] tests/test_filename_robustness.py: 15 PASS
+  [pytest] tests/test_fidelity_reasons.py: 8 PASS
+  [pytest] tests/test_golden_outputs.py: 2 SKIP
+  [pytest] tests/test_filament_feeder_fixes.py: 3 PASS
+  [pytest] tests/test_sector_union.py: 6 PASS
+  [pytest] tests/test_shoulder_pad.py: 2 PASS
+  [pytest] tests/test_funnel_cake_hard_fixes.py: 9 PASS
+  [pytest] tests/test_skip_chamfers.py: 25 PASS
+  [pytest] tests/test_cap_rim_fillets.py: 9 PASS
+  [pytest] tests/test_pipeline.py: 16 PASS
+  [pytest] tests/test_spring_winder_fixes.py: 2 PASS
+  [pytest] tests/test_recovery.py: 33 PASS
+  [pytest] tests/test_3mf.py: 27 PASS
+  [pytest] tests/test_planar_polyhedra.py: 5 PASS
+  [pytest] tests/test_unfilled_volume.py: 21 PASS
+  [pytest] tests/test_tent_frame_fixes.py: 3 PASS
+  [pytest] tests/test_spheroid_recovery.py: 13 PASS
+  [pytest] tests/test_part_holder_fixes.py: 5 PASS
+  [pytest] tests/test_skip_fillets.py: 23 PASS
+
+=== core fixtures (1 jobs) ===
+  [PASS] core: twobody_cyl__fine (21.4s)
+  [PASS] core: plate_holes__fine (13.0s)
+  [PASS] core: cone_R10_H25__fine (43.0s)
+  [PASS] core: filleted_box_all__medium (13.4s)
+  [PASS] core: football_b10_a30__medium (20.6s)
+  [PASS] core: filleted_cyl__medium (17.0s)
+  [PASS] core: pill_R5_L20__medium (10.1s)
+  [PASS] core: twobody_cyl__medium (10.1s)
+  [PASS] core: pill_R5_L20__fine (75.0s)
+  [PASS] core: filleted_box4__fine (10.2s)
+  [PASS] core: cyl_R10_H30__fine (9.7s)
+  [PASS] core: rotated_cyl__fine (9.6s)
+  [PASS] core: cone_R10_H25__medium (1.1s)
+  [PASS] core: filleted_box_all__fine (87.4s)
+  [PASS] core: filleted_box_all__coarse (5.4s)
+  [PASS] core: plate_holes__medium (10.0s)
+  [PASS] core: twobody_cyl__coarse (8.6s)
+  [PASS] core: filleted_box4__medium (6.7s)
+  [PASS] core: filleted_cyl__coarse (1.8s)
+  [PASS] core: football_b10_a30__coarse (8.5s)
+  [PASS] core: cyl_R10_H30__medium (5.6s)
+  [PASS] core: rotated_cyl__medium (5.5s)
+  [PASS] core: pill_R5_L20__coarse (1.0s)
+  [PASS] core: prism96_R5_H40__coarse (3.9s)
+  [PASS] core: prism96_R5_H40__fine (3.8s)
+  [PASS] core: prism96_R5_H40__medium (3.8s)
+  [PASS] core: plate_holes__coarse (8.0s)
+  [PASS] core: cone_R10_H25__coarse (1.5s)
+  [PASS] core: chamfered_box__coarse (0.5s)
+  [PASS] core: cyl_R10_H30__coarse (1.4s)
+  [PASS] core: chamfered_box__fine (0.5s)
+  [PASS] core: chamfered_box__medium (0.5s)
+  [PASS] core: filleted_box4__coarse (2.4s)
+  [PASS] core: rotated_cyl__coarse (1.6s)
+  [PASS] core: filleted_cyl__fine (105.9s)
+  [PASS] core: tetris_T__coarse (0.6s)
+  [PASS] core: tetris_T__fine (0.6s)
+  [PASS] core: cube_20__coarse (0.1s)
+  [PASS] core: cube_20__fine (0.1s)
+  [PASS] core: tetris_T__medium (0.6s)
+  [PASS] core: cube_20__medium (0.1s)
+  [PASS] core: tetris_L__coarse (0.4s)
+  [PASS] core: tetris_L__fine (0.4s)
+  [PASS] core: tetris_L__medium (0.4s)
+  [PASS] core: football_b10_a30__fine (200.4s)
+  [FAIL] core: user/Chair_Tray/chair_tray (0.0s) — fixture harness check failed
+  [FAIL] core: user/Filament_Feeder_Meshbody/filament_feeder_meshbody (0.0s) — fixture harness check failed
+  [FAIL] core: user/Part_Holder/part_holder (0.0s) — fixture harness check failed
+  [FAIL] core: user/Tent_Frame_2-375_Cuts/tent_frame_2-375_cuts (0.0s) — fixture harness check failed
+
+=== end-to-end (59 jobs) ===
+  [FAIL] real: 3mf/4_Squares_Medium_Difficulty.3mf (87.0s) — fidelity gate rejected; volume +0.4825%; max dev 4.0040 mm
+  [PASS] real: stl/Tent_Frame_2-375_Cuts.stl (94.5s) — volume -0.1528%; max dev 1.7654 mm
+  [XFAIL] real: stl/Filament_Feeder_Meshbody.stl (107.2s) — fidelity gate rejected; volume +0.0559%; max dev 2.8100 mm
+  [PASS] plates: plate_mixed_fillets__fine (16.2s) — volume -0.0000%; max dev 0.0120 mm
+  [PASS] real: stl/Chair Tray.stl (118.6s) — volume -0.5354%; max dev 1.2358 mm
+  [PASS] plates: plate_mixed_holes__fine (9.9s) — volume +0.0000%; max dev 0.0100 mm
+  [PASS] plates: plate_stepped_notched__fine (16.3s) — volume -0.0000%; max dev 0.0062 mm
+  [XFAIL] real: Stock_A3_Simple.step (53.3s) — fidelity gate rejected; max dev 25.8787 mm
+  [PASS] plates: plate_blind_cone__fine (24.1s) — volume -0.0000%; max dev 0.0109 mm
+  [PASS] plates: plate_pocket_step__fine (14.7s) — volume -0.0000%; max dev 0.0049 mm
+  [PASS] plates: plate_slot_hole__fine (18.0s) — volume -0.0000%; max dev 0.0072 mm
+  [PASS] revolved: tiered_solid__medium (12.6s) — volume +0.0000%; max dev 0.0180 mm
+  [PASS] revolved: tiered_through_bore__medium (15.2s) — volume +0.0000%; max dev 0.0180 mm
+  [PASS] plates: plate_mitered_rounds__fine (53.2s) — volume +0.0009%; max dev 0.0166 mm
+  [PASS] revolved: tiered_blind_bore__medium (12.9s) — volume +0.0000%; max dev 0.0180 mm
+  [PASS] revolved: cylinder_through_bore__medium (15.6s) — volume +0.0000%; max dev 0.0169 mm
+  [PASS] revolved: tiered_stepped_bore__medium (16.2s) — volume +0.0000%; max dev 0.0180 mm
+  [PASS] revolved: tiered_solid_rotated__medium (13.2s) — volume +0.0000%; max dev 0.0180 mm
+  [PASS] revolved: tiered_through_bore_rotated__medium (16.9s) — volume +0.0000%; max dev 0.0180 mm
+  [PASS] revolved: cone_torus__medium (20.5s) — volume +0.0000%; max dev 0.0335 mm
+  [PASS] revolved: hemisphere__medium (5.6s) — volume +0.0000%; max dev 0.0267 mm
+  [PASS] revolved: cone_torus_rotated__medium (17.5s) — volume -0.0000%; max dev 0.0335 mm
+  [PASS] revolved: spherical_cap__medium (6.0s) — volume -0.0000%; max dev 0.0249 mm
+  [PASS] revolved: hollow_sphere__medium (11.3s) — volume -0.0007%; max dev 0.0527 mm
+  [PASS] revolved: cylinder_cylindrical_cavity__medium (12.5s) — volume +0.0000%; max dev 0.0104 mm
+  [PASS] revolved: cylinder_dome__medium (4.0s) — volume +0.0000%; max dev 0.0273 mm
+  [PASS] revolved: cylinder_dome_rotated__medium (4.5s) — volume -0.0000%; max dev 0.0277 mm
+  [PASS] revolved: nested_cone_torus_ring__medium (14.4s) — volume -0.0000%; max dev 0.0838 mm
+  [XFAIL] real: Stock_with_A3_v2.step (237.7s) — fidelity gate rejected; max dev 46.6964 mm
+  [PASS] revolved: capsule_rotated__medium (8.1s) — volume -0.0020%; max dev 0.0284 mm
+  [PASS] revolved: stepped_dome_rotated__medium (7.4s) — volume -0.0000%; max dev 0.0277 mm
+  [PASS] revolved: cylinder_spherical_zone__medium (7.3s) — volume -0.0000%; max dev 0.0240 mm
+  [PASS] revolved: cone_spherical_cap_rotated__medium (7.3s) — volume -0.0003%; max dev 0.0403 mm
+  [PASS] plates: plate_varied_fillets__fine (129.3s) — volume +0.0000%; max dev 0.0227 mm
+  [PASS] revolved: torus_fillet_spherical_dome_rotated__medium (11.3s) — volume +0.0000%; max dev 0.0275 mm
+  [PASS] revolved: cylinder_dome_through_bore_rotated__medium (11.8s) — volume -0.0000%; max dev 0.0267 mm
+  [PASS] revolved: tiered_spherical_cavity__medium (41.9s) — volume +0.0000%; max dev 0.0308 mm
+  [PASS] real: stl/5-10_arc_with_flats_extruded_low_detail.stl (3.9s) — max dev 0.0157 mm
+  [PASS] real: stl/5-10_arc_with_flats_extruded_medium_detail.stl (4.3s) — max dev 0.0107 mm
+  [PASS] real: stl/5-10_arc_with_flats_extruded_fine_detail.stl (4.6s) — max dev 0.0027 mm
+  [PASS] real: stl/Funnel_Cake_Medium_Difficulty.stl (22.2s) — volume +0.0015%; max dev 0.0200 mm
+  [PASS] real: 3mf/Funnel_Cake_Medium_Difficulty.3mf (18.2s) — volume +0.0242%; max dev 0.0200 mm
+  [XFAIL] real: stl/Stock.stl (11.4s) — declined
+  [XFAIL] real: stl/Stock_Extremely_Simple.stl (8.8s) — declined
+  [XFAIL] real: stl/Stock_Very_Simple.stl (11.4s) — fidelity gate rejected; volume -91.4175%; max dev 3.6414 mm
+  [PASS] real: stl/Shoulder_Pad.stl (30.5s) — max dev 0.3172 mm
+  [PASS] real: stl/Funnel_Cake_Hard_Difficulty.stl (40.5s) — volume +0.0031%; max dev 0.3759 mm
+  [XFAIL] real: stl/Stock_Simple.stl (21.3s) — fidelity gate rejected; volume +0.8289%; max dev 1.5241 mm
+  [PASS] real: stl/Funnel_Cake_Easy_Difficulty.stl (12.8s) — volume -0.0014%; max dev 0.0171 mm
+  [PASS] real: stl/Funnel_Cake_Very_Easy_Difficulty.stl (12.3s) — volume -0.0108%; max dev 0.0171 mm
+  [XFAIL] real: stl/Spring Winder Bottom.stl (28.9s) — fidelity gate rejected; max dev 6.5587 mm
+  [PASS] real: stl/Angle_Bracket_Fillet_Hard.stl (18.5s) — volume +0.0130%; max dev 0.0182 mm
+  [PASS] real: stl/Angle_Bracket_Fillet_Easy.stl (9.1s) — volume +0.0257%; max dev 0.0120 mm
+  [PASS] real: stl/Angle_Bracket_Fillet_Medium.stl (11.7s) — volume -0.0125%; max dev 0.0120 mm
+  [XFAIL] real: Stock_A3_Very_Simple.step (8.8s) — declined
+  [PASS] real: stl/Funnel_Cake_Easiest_Difficulty.stl (17.3s) — volume -0.0018%; max dev 0.0171 mm
+  [PASS] real: stl/Angle_Bracket_Fillet_Very_Easy.stl (5.5s) — volume -0.0028%; max dev 0.0120 mm
+  [XFAIL] real: stl/Spring Winder Top.stl (76.7s) — fidelity gate rejected; max dev 38.7717 mm
+  [PASS] real: stl/Part_Holder.stl (597.6s) — volume -0.2648%; max dev 0.9556 mm
+
+=== Stage timings ===
+  pytest                      739.1 s
+  core fixtures               247.9 s
+  end-to-end                  597.6 s
+  total wall time            1584.6 s
+
+=== Case timings (slowest first) ===
+  STATUS   STAGE         TIME  CASE
+  PASS     real        597.6s  stl/Part_Holder.stl  — volume -0.2648%; max dev 0.9556 mm
+  XFAIL    real        237.7s  Stock_with_A3_v2.step  — fidelity gate rejected; max dev 46.6964 mm
+  PASS     core        200.4s  football_b10_a30__fine
+  PASS     plates      129.3s  plate_varied_fillets__fine  — volume +0.0000%; max dev 0.0227 mm
+  PASS     real        118.6s  stl/Chair Tray.stl  — volume -0.5354%; max dev 1.2358 mm
+  XFAIL    real        107.2s  stl/Filament_Feeder_Meshbody.stl  — fidelity gate rejected; volume +0.0559%; max dev 2.8100 mm
+  PASS     core        105.9s  filleted_cyl__fine
+  PASS     real         94.5s  stl/Tent_Frame_2-375_Cuts.stl  — volume -0.1528%; max dev 1.7654 mm
+  PASS     core         87.4s  filleted_box_all__fine
+  FAIL     real         87.0s  3mf/4_Squares_Medium_Difficulty.3mf  — fidelity gate rejected; volume +0.4825%; max dev 4.0040 mm
+  XFAIL    real         76.7s  stl/Spring Winder Top.stl  — fidelity gate rejected; max dev 38.7717 mm
+  PASS     core         75.0s  pill_R5_L20__fine
+  XFAIL    real         53.3s  Stock_A3_Simple.step  — fidelity gate rejected; max dev 25.8787 mm
+  PASS     plates       53.2s  plate_mitered_rounds__fine  — volume +0.0009%; max dev 0.0166 mm
+  PASS     core         43.0s  cone_R10_H25__fine
+  PASS     revolved     41.9s  tiered_spherical_cavity__medium  — volume +0.0000%; max dev 0.0308 mm
+  PASS     real         40.5s  stl/Funnel_Cake_Hard_Difficulty.stl  — volume +0.0031%; max dev 0.3759 mm
+  PASS     real         30.5s  stl/Shoulder_Pad.stl  — max dev 0.3172 mm
+  XFAIL    real         28.9s  stl/Spring Winder Bottom.stl  — fidelity gate rejected; max dev 6.5587 mm
+  PASS     plates       24.1s  plate_blind_cone__fine  — volume -0.0000%; max dev 0.0109 mm
+  PASS     real         22.2s  stl/Funnel_Cake_Medium_Difficulty.stl  — volume +0.0015%; max dev 0.0200 mm
+  PASS     core         21.4s  twobody_cyl__fine
+  XFAIL    real         21.3s  stl/Stock_Simple.stl  — fidelity gate rejected; volume +0.8289%; max dev 1.5241 mm
+  PASS     core         20.6s  football_b10_a30__medium
+  PASS     revolved     20.5s  cone_torus__medium  — volume +0.0000%; max dev 0.0335 mm
+  PASS     real         18.5s  stl/Angle_Bracket_Fillet_Hard.stl  — volume +0.0130%; max dev 0.0182 mm
+  PASS     real         18.2s  3mf/Funnel_Cake_Medium_Difficulty.3mf  — volume +0.0242%; max dev 0.0200 mm
+  PASS     plates       18.0s  plate_slot_hole__fine  — volume -0.0000%; max dev 0.0072 mm
+  PASS     revolved     17.5s  cone_torus_rotated__medium  — volume -0.0000%; max dev 0.0335 mm
+  PASS     real         17.3s  stl/Funnel_Cake_Easiest_Difficulty.stl  — volume -0.0018%; max dev 0.0171 mm
+  PASS     core         17.0s  filleted_cyl__medium
+  PASS     revolved     16.9s  tiered_through_bore_rotated__medium  — volume +0.0000%; max dev 0.0180 mm
+  PASS     plates       16.3s  plate_stepped_notched__fine  — volume -0.0000%; max dev 0.0062 mm
+  PASS     revolved     16.2s  tiered_stepped_bore__medium  — volume +0.0000%; max dev 0.0180 mm
+  PASS     plates       16.2s  plate_mixed_fillets__fine  — volume -0.0000%; max dev 0.0120 mm
+  PASS     revolved     15.6s  cylinder_through_bore__medium  — volume +0.0000%; max dev 0.0169 mm
+  PASS     revolved     15.2s  tiered_through_bore__medium  — volume +0.0000%; max dev 0.0180 mm
+  PASS     plates       14.7s  plate_pocket_step__fine  — volume -0.0000%; max dev 0.0049 mm
+  PASS     revolved     14.4s  nested_cone_torus_ring__medium  — volume -0.0000%; max dev 0.0838 mm
+  PASS     core         13.4s  filleted_box_all__medium
+  PASS     revolved     13.2s  tiered_solid_rotated__medium  — volume +0.0000%; max dev 0.0180 mm
+  PASS     core         13.0s  plate_holes__fine
+  PASS     revolved     12.9s  tiered_blind_bore__medium  — volume +0.0000%; max dev 0.0180 mm
+  PASS     real         12.8s  stl/Funnel_Cake_Easy_Difficulty.stl  — volume -0.0014%; max dev 0.0171 mm
+  PASS     revolved     12.6s  tiered_solid__medium  — volume +0.0000%; max dev 0.0180 mm
+  PASS     revolved     12.5s  cylinder_cylindrical_cavity__medium  — volume +0.0000%; max dev 0.0104 mm
+  PASS     real         12.3s  stl/Funnel_Cake_Very_Easy_Difficulty.stl  — volume -0.0108%; max dev 0.0171 mm
+  PASS     revolved     11.8s  cylinder_dome_through_bore_rotated__medium  — volume -0.0000%; max dev 0.0267 mm
+  PASS     real         11.7s  stl/Angle_Bracket_Fillet_Medium.stl  — volume -0.0125%; max dev 0.0120 mm
+  XFAIL    real         11.4s  stl/Stock_Very_Simple.stl  — fidelity gate rejected; volume -91.4175%; max dev 3.6414 mm
+  XFAIL    real         11.4s  stl/Stock.stl  — declined
+  PASS     revolved     11.3s  torus_fillet_spherical_dome_rotated__medium  — volume +0.0000%; max dev 0.0275 mm
+  PASS     revolved     11.3s  hollow_sphere__medium  — volume -0.0007%; max dev 0.0527 mm
+  PASS     core         10.2s  filleted_box4__fine
+  PASS     core         10.1s  pill_R5_L20__medium
+  PASS     core         10.1s  twobody_cyl__medium
+  PASS     core         10.0s  plate_holes__medium
+  PASS     plates        9.9s  plate_mixed_holes__fine  — volume +0.0000%; max dev 0.0100 mm
+  PASS     core          9.7s  cyl_R10_H30__fine
+  PASS     core          9.6s  rotated_cyl__fine
+  PASS     real          9.1s  stl/Angle_Bracket_Fillet_Easy.stl  — volume +0.0257%; max dev 0.0120 mm
+  XFAIL    real          8.8s  stl/Stock_Extremely_Simple.stl  — declined
+  XFAIL    real          8.8s  Stock_A3_Very_Simple.step  — declined
+  PASS     core          8.6s  twobody_cyl__coarse
+  PASS     core          8.5s  football_b10_a30__coarse
+  PASS     revolved      8.1s  capsule_rotated__medium  — volume -0.0020%; max dev 0.0284 mm
+  PASS     core          8.0s  plate_holes__coarse
+  PASS     revolved      7.4s  stepped_dome_rotated__medium  — volume -0.0000%; max dev 0.0277 mm
+  PASS     revolved      7.3s  cone_spherical_cap_rotated__medium  — volume -0.0003%; max dev 0.0403 mm
+  PASS     revolved      7.3s  cylinder_spherical_zone__medium  — volume -0.0000%; max dev 0.0240 mm
+  PASS     core          6.7s  filleted_box4__medium
+  PASS     revolved      6.0s  spherical_cap__medium  — volume -0.0000%; max dev 0.0249 mm
+  PASS     revolved      5.6s  hemisphere__medium  — volume +0.0000%; max dev 0.0267 mm
+  PASS     core          5.6s  cyl_R10_H30__medium
+  PASS     real          5.5s  stl/Angle_Bracket_Fillet_Very_Easy.stl  — volume -0.0028%; max dev 0.0120 mm
+  PASS     core          5.5s  rotated_cyl__medium
+  PASS     core          5.4s  filleted_box_all__coarse
+  PASS     real          4.6s  stl/5-10_arc_with_flats_extruded_fine_detail.stl  — max dev 0.0027 mm
+  PASS     revolved      4.5s  cylinder_dome_rotated__medium  — volume -0.0000%; max dev 0.0277 mm
+  PASS     real          4.3s  stl/5-10_arc_with_flats_extruded_medium_detail.stl  — max dev 0.0107 mm
+  PASS     revolved      4.0s  cylinder_dome__medium  — volume +0.0000%; max dev 0.0273 mm
+  PASS     core          3.9s  prism96_R5_H40__coarse
+  PASS     real          3.9s  stl/5-10_arc_with_flats_extruded_low_detail.stl  — max dev 0.0157 mm
+  PASS     core          3.8s  prism96_R5_H40__fine
+  PASS     core          3.8s  prism96_R5_H40__medium
+  PASS     core          2.4s  filleted_box4__coarse
+  PASS     core          1.8s  filleted_cyl__coarse
+  PASS     core          1.6s  rotated_cyl__coarse
+  PASS     core          1.5s  cone_R10_H25__coarse
+  PASS     core          1.4s  cyl_R10_H30__coarse
+  PASS     core          1.1s  cone_R10_H25__medium
+  PASS     core          1.0s  pill_R5_L20__coarse
+  PASS     core          0.6s  tetris_T__coarse
+  PASS     core          0.6s  tetris_T__fine
+  PASS     core          0.6s  tetris_T__medium
+  PASS     core          0.5s  chamfered_box__coarse
+  PASS     core          0.5s  chamfered_box__fine
+  PASS     core          0.5s  chamfered_box__medium
+  PASS     core          0.4s  tetris_L__coarse
+  PASS     core          0.4s  tetris_L__fine
+  PASS     core          0.4s  tetris_L__medium
+  PASS     core          0.1s  cube_20__coarse
+  PASS     core          0.1s  cube_20__fine
+  PASS     core          0.1s  cube_20__medium
+  FAIL     core          0.0s  user/Chair_Tray/chair_tray  — fixture harness check failed
+  FAIL     core          0.0s  user/Filament_Feeder_Meshbody/filament_feeder_meshbody  — fixture harness check failed
+  FAIL     core          0.0s  user/Part_Holder/part_holder  — fixture harness check failed
+  FAIL     core          0.0s  user/Tent_Frame_2-375_Cuts/tent_frame_2-375_cuts  — fixture harness check failed
+
+  Pytest files (process wall time, including startup)
+              517.5s  tests/test_skip_fillets.py
+              419.9s  tests/test_part_holder_fixes.py
+              221.6s  tests/test_funnel_cake_hard_fixes.py
+              192.0s  tests/test_recovery.py
+              185.7s  tests/test_pipeline.py
+              180.9s  tests/test_units.py
+              162.5s  tests/test_spheroid_recovery.py
+              139.1s  tests/test_chair_tray_fixes.py
+              126.2s  tests/test_revolved.py
+              109.5s  tests/test_cap_rim_fillets.py
+               95.3s  tests/test_spring_winder_fixes.py
+               88.6s  tests/test_tent_frame_fixes.py
+               82.1s  tests/test_cavities.py
+               74.5s  tests/test_extruded_profile.py
+               30.3s  tests/test_filename_robustness.py
+               26.9s  tests/test_skip_chamfers.py
+               26.4s  tests/test_segmentation_cleanup.py
+               13.9s  tests/test_3mf.py
+               10.9s  tests/test_planar_polyhedra.py
+                9.8s  tests/test_shoulder_pad.py
+                9.8s  tests/test_unfilled_volume.py
+                9.3s  tests/test_filament_feeder_fixes.py
+                7.1s  tests/test_fidelity_reasons.py
+                5.9s  tests/test_analytic_relief.py
+                5.6s  tests/test_sector_union.py
+                2.8s  tests/test_contour_cleanup.py
+                0.3s  tests/test_golden_outputs.py
+
+  Pytest: slowest 10 tests (all tests are in summary.json)
+  PASS     pytest      402.7s  tests.test_part_holder_fixes::test_part_holder_multibay_and_interior_pockets
+  PASS     pytest      207.8s  tests.test_skip_fillets::test_skip_fillets_removes_plate_edge_fillets
+  FAIL     pytest      155.5s  tests.test_units::test_units_flag_ignored_for_3mf
+  PASS     pytest      108.5s  tests.test_chair_tray_fixes::test_chair_tray_pockets_and_cup_holder_regression
+  PASS     pytest      106.2s  tests.test_skip_fillets::test_default_preserves_plate_fillets
+  PASS     pytest       99.9s  tests.test_cap_rim_fillets::test_chair_tray_top_rim_recovery
+  PASS     pytest       84.9s  tests.test_tent_frame_fixes::test_tent_frame_fixture_pure_analytic_exit_0
+  PASS     pytest       65.0s  tests.test_spring_winder_fixes::test_spring_winder_pipeline_fidelity_pinned[Spring Winder Top.stl-84254.939-399113.9465--54]
+  PASS     pytest       47.8s  tests.test_funnel_cake_hard_fixes::test_synthetic_variable_rim_revolved_solid
+  PASS     pytest       47.1s  tests.test_funnel_cake_hard_fixes::test_funnel_cake_hard_e2e_exit_zero
+
+Results: 432 PASS, 6 FAIL, 10 XFAIL, 2 SKIP
+  FAILED: tests.test_units::test_units_flag_ignored_for_3mf — see log; log: /home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/logs/027_tests_test_units.py.log
+  FAILED: user/Chair_Tray/chair_tray — fixture harness check failed; log: /home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/logs/028_test_fixtures_full.log
+  FAILED: user/Filament_Feeder_Meshbody/filament_feeder_meshbody — fixture harness check failed; log: /home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/logs/028_test_fixtures_full.log
+  FAILED: user/Part_Holder/part_holder — fixture harness check failed; log: /home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/logs/028_test_fixtures_full.log
+  FAILED: user/Tent_Frame_2-375_Cuts/tent_frame_2-375_cuts — fixture harness check failed; log: /home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/logs/028_test_fixtures_full.log
+  FAILED: 3mf/4_Squares_Medium_Difficulty.3mf — fidelity gate rejected; volume +0.4825%; max dev 4.0040 mm; log: /home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/logs/070_3mf_4_Squares_Medium_Difficulty.3mf.log
+Artifacts: /home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr
+LOCAL TESTS FAILED

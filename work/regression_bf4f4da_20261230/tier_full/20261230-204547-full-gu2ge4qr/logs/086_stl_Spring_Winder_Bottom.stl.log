@@ -1,0 +1,671 @@
+main: min_fam=20 (auto: 10600 tris)
+faces=10600  unique vertices=5290  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 10600}
+adjacent face pairs: 15900
+hinges with dihedral > 0.05 deg: 10998
+dihedral percentiles (1,5,25,50,75,95,99): [0.147, 0.147, 4.867, 4.867, 89.927, 90.073, 90.073]
+unique hinge directions (pre-merge): 1298   top support: [908, 113, 90, 89, 89, 89, 89, 89, 89, 89, 89, 89]
+unique hinge directions (post-merge 0.5 deg): 656   top support: [917, 418, 416, 416, 413, 357, 355, 354, 239, 237, 237, 237]
+  dir=(-0.0000,+1.0000,-0.0000)  hinges=917
+  dir=(+0.0230,+1.0000,+0.0200)  hinges=418
+  dir=(+0.0300,-1.0000,+0.0040)  hinges=416
+  dir=(+0.0300,+1.0000,+0.0010)  hinges=416
+  dir=(+0.0260,-1.0000,-0.0160)  hinges=413
+  dir=(+0.0270,+1.0000,-0.0140)  hinges=357
+  dir=(+0.0170,-1.0000,+0.0250)  hinges=355
+  dir=(+0.0170,+1.0000,-0.0250)  hinges=354
+  dir=(+0.0270,-1.0000,+0.0140)  hinges=239
+  dir=(+0.0150,+1.0000,+0.0260)  hinges=237
+  dir=(+0.0190,-1.0000,-0.0230)  hinges=237
+  dir=(+0.0080,+1.0000,-0.0290)  hinges=237
+  axis=(-0.0000,+1.0000,-0.0000)  band faces=6438  comps>=40 faces: 40
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0230,+0.9995,+0.0200)  band faces=204  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0300,-0.9995,+0.0040)  band faces=199  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0300,+0.9995,+0.0010)  band faces=216  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0260,-0.9995,-0.0160)  band faces=218  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0270,+0.9995,-0.0140)  band faces=173  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0170,-0.9995,+0.0250)  band faces=196  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0170,+0.9995,-0.0250)  band faces=205  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0270,-0.9995,+0.0140)  band faces=163  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0150,+0.9995,+0.0260)  band faces=199  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0190,-0.9996,-0.0230)  band faces=208  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0080,+0.9995,-0.0290)  band faces=202  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0100,-0.9996,-0.0280)  band faces=195  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0080,-0.9995,+0.0290)  band faces=203  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0050,+0.9995,+0.0300)  band faces=198  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+1.0000,-0.0000,+0.0000)  band faces=3775  comps>=40 faces: 1
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.7781,+0.0000,-0.6281)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.8287,-0.0000,+0.5598)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.7781,-0.0000,+0.6281)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.8287,+0.0000,-0.5598)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.2109,+0.0000,-0.9775)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.2109,-0.0000,+0.9775)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.5239,+0.0000,-0.8518)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9429,+0.0000,+0.3330)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9429,-0.0000,-0.3330)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.5239,+0.0000,+0.8518)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9677,-0.0000,-0.2519)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.6607,-0.0000,+0.7507)  band faces=3734  comps>=40 faces: 3
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.1270,+0.0000,-0.9919)  band faces=3726  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.1270,-0.0000,+0.9919)  band faces=3726  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.6607,+0.0000,-0.7507)  band faces=3734  comps>=40 faces: 3
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.3729,+0.0000,-0.9279)  band faces=3726  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.3729,+0.0000,+0.9279)  band faces=3726  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9677,-0.0000,+0.2519)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.8729,-0.0000,+0.4879)  band faces=3730  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9112,-0.0000,+0.4121)  band faces=3731  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.4500,+0.0000,-0.8930)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.4500,-0.0000,+0.8930)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9964,+0.0000,-0.0850)  band faces=3726  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.8729,+0.0000,-0.4879)  band faces=3729  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.7219,-0.0000,-0.6919)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9964,-0.0000,+0.0850)  band faces=3726  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9112,+0.0000,-0.4121)  band faces=3728  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0420,-0.0000,+0.9991)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0420,+0.0000,-0.9991)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9856,+0.0000,-0.1689)  band faces=3726  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.2930,-0.0000,+0.9561)  band faces=3727  comps>=40 faces: 5
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.2930,+0.0000,-0.9561)  band faces=3727  comps>=40 faces: 5
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9856,+0.0000,+0.1689)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.5949,-0.0000,+0.8038)  band faces=3726  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.5949,-0.0000,-0.8038)  band faces=3726  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.7219,-0.0000,+0.6919)  band faces=3725  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0290,-0.9996,-0.0060)  band faces=215  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0280,+0.9995,+0.0110)  band faces=207  comps>=40 faces: 0
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(-0.0000,-0.0000,+1.0000)  band faces=3708  comps>=40 faces: 4
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.8541,-0.0000,+0.5201)  band faces=3653  comps>=40 faces: 1
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.8541,+0.0000,-0.5201)  band faces=3654  comps>=40 faces: 1
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9907,-0.0000,-0.1360)  band faces=3649  comps>=40 faces: 2
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9907,-0.0000,+0.1360)  band faces=3648  comps>=40 faces: 2
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.5769,-0.0000,-0.8168)  band faces=3644  comps>=40 faces: 2
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.5769,+0.0000,+0.8168)  band faces=3644  comps>=40 faces: 2
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0030,-1.0000,-0.0030)  band faces=1693  comps>=40 faces: 7
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.6827,-0.0000,-0.7307)  band faces=3647  comps>=40 faces: 1
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0680,-0.0000,+0.9977)  band faces=3644  comps>=40 faces: 2
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.0680,+0.0000,-0.9977)  band faces=3644  comps>=40 faces: 2
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9792,-0.0000,-0.2030)  band faces=3618  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+  axis=(+0.9792,+0.0000,+0.2030)  band faces=3618  comps>=40 faces: 6
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.902e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.563e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.672e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   160 verts=   124  R=    1.6000  resid=8.854e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.260e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=4.723e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=8.158e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+     patch faces=   148 verts=   111  R=    1.6000  resid=7.943e-07  r-range=[1.600,1.600]  span=355.1deg  full=True
+
+patch circle fits with rel-resid < 0.0001: 40 / 40
+distinct fitted radii: [1.6, 2.5, 4.75, 5.6]
+wrote 40 patches -> /tmp/cadrev_main_018fln9z/hinge_patches.json
+        area   faces  planes   ratio  normal
+    10533.86    3606       5   721.2  (-0.0, 1.0, -0.0)
+     1319.85      25       4     6.2  (1.0, 0.0, 0.0)
+      269.06      49      12     4.1  (-0.0, -0.0, 1.0)
+       70.14      23       1    23.0  (0.70711, 0.70711, 0.0)
+       41.64      38       7     5.4  (-0.63109, -0.0, 0.77571)
+       41.64      38       7     5.4  (0.63109, 0.0, 0.77571)
+       41.64      38       7     5.4  (0.81697, 0.0, -0.57668)
+       41.64      38       7     5.4  (0.94226, 0.0, 0.33488)
+       41.64      38       7     5.4  (0.94226, 0.0, -0.33488)
+       41.64      38       7     5.4  (0.99767, -0.0, 0.06824)
+       41.64      38       7     5.4  (0.99767, 0.0, -0.06824)
+       36.64      60      58     1.0  (0.0, -0.00128, 1.0)
+       36.03      59      59     1.0  (0.9991, 0.00128, -0.04244)
+       36.03      59      59     1.0  (0.9991, -0.00128, 0.04244)
+       35.55      32       6     5.3  (-0.13617, -0.0, 0.99069)
+       35.55      32       6     5.3  (0.51958, 0.0, 0.85442)
+       35.55      32       6     5.3  (-0.51958, -0.0, 0.85442)
+       35.55      32       6     5.3  (0.81697, 0.0, 0.57668)
+       35.41      58      58     1.0  (0.95617, 0.00128, 0.29282)
+       35.41      58      58     1.0  (0.95617, -0.00128, -0.29282)
+
+planar-recoverable area (<=4 planes/group): 5516.3 mm^2
+faceted area (needs fitting):               14019.8 mm^2
+faceted fraction: 71.8%
+wrote 3135 patches -> /tmp/cadrev_main_018fln9z/plane_patches.json
+faces=10600  unique vertices=5290  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 10600}
+faces=10600  unique vertices=5290  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 10600}
+wrote 3 cones -> /tmp/cadrev_main_018fln9z/cones.json
+main: patches cylinders=40 planes=3135 spheres=0 tori=0 cones=3 -> route
+route: assemble (39 hole cylinder patch(es) -> subtractive assemble)
+source Spring Winder Bottom.stl: 10600 faces, 1 patch-bearing component(s)
+  component 0: base=section slabs (axis=0, slabs=11) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=64460.0368 manifold=YES
+
+SUMMARY: output=/home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/steps/086_stl_Spring_Winder_Bottom.stl.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=64460.0368
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: FAIL volume=64120.1370 -> 64460.0368 mm3 (error 0.530%) Euler=-10 -> -8 genus=6 -> 5 topology=MISMATCH deviation max=6.5587 mm (in->out 4.5000, out->in 6.5587, limit 0.5931)
+WARNING: fidelity body 0: topology mismatch Euler -10 -> -8, closed True -> True
+WARNING: fidelity body 0: surface deviation 6.5587 mm > 0.5931 mm
+fidelity: FAIL (0.210 s)
+RESULT: FIDELITY_FAILED exit=4 in=/home/dustin/cadrev/fixtures/stl/Spring Winder Bottom.stl out=/home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/steps/086_stl_Spring_Winder_Bottom.stl.step solids=1 volume=64460.0368 (output retained for inspection) reason=deviation,topology

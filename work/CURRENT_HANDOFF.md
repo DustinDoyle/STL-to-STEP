@@ -67,6 +67,29 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
 ## 2. Verified state at handoff (all-input comparison + Shoulder_Pad promotion + Layer-3 plan + GUI Layer-3 parser + --recovery drop-down + GUI exit-5 APPROXIMATED, rebased on Dustin's `bc66785` → `ae40eb2` → `4e52ca6` → `aa88284` — re-verify, don't trust)
 
+> **Latest (2026-12-30 — REGRESSION dossier for Grok: Dustin's cap-rim
+> merge breaks `4_Squares_Medium_Difficulty.3mf`; root cause isolated AND
+> fix validated; main push HELD):** `bf4f4da` (cap-fillet deferral
+> triage) breaks `tests/test_units.py::test_units_flag_ignored_for_3mf`
+> (exit 4, body 2). Probe-confirmed mechanism: the deferred re-application
+> guard (assemble.py ~7510) skips a legitimate fillet cut when OCC
+> `Common` returns an empty intersect on a near-tangent tool/base pair —
+> even though the tool-bbox region is 100% solid material (material-
+> fraction probe) and `base.cut(tool)` removes the full spandrel
+> (force-cut probe E0d → rc=0, geometry identical to pre-regression, vol
+> 708446.71). The rim path (`recover_cap_rim_fillets`/`_bridge_cap_rim_gaps`)
+> is a NO-OP here and fully exonerated. **The fix is Grok's** (`assemble.py`
+> is on the never-edit list); validated fix direction = cut-and-verify
+> instead of intersect-and-skip — dossier §9. Everything is committed in
+> `work/regression_bf4f4da_20261230/` (dossier + all logs + probe patch +
+> `run_probe.sh`). Test evidence on red main: pytest 1/339/2 (sole failure
+> = sentinel); goldens 2-pass-on-red (don't cover squares — gap); tier
+> full 432/6/10/2 (6 = sentinel + squares gate + 4 KNOWN user-GT FAILs).
+> **Push state:** local main `7bba6b7` (ahead 3, unpushed) is red;
+> origin/main `b0d116e` red; push held until Grok's fix + green suite.
+> **Next:** Dustin → Grok with the dossier; resume planar-decimation
+> feature work (multi-solid export + phase-3 merge gate) meanwhile.
+
 > **Latest (2026-12-30, late-night session II — planar-decimation PHASE 2
 > COMPLETE as `d334062`; ONE DECISION NEEDED on degenerate tris):**
 > `step_export.py` (323 lines) + `tests/test_step_export.py` (10 tests)

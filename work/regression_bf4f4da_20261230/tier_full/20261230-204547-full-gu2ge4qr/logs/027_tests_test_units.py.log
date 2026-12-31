@@ -1,0 +1,24 @@
+..........................F..                                            [100%]
+=================================== FAILURES ===================================
+_______________________ test_units_flag_ignored_for_3mf ________________________
+
+squares_3mf = '/home/dustin/cadrev/fixtures/3mf/4_Squares_Medium_Difficulty.3mf'
+tmp_path = PosixPath('/tmp/pytest-of-dustin/pytest-267/test_units_flag_ignored_for_3m0')
+
+    def test_units_flag_ignored_for_3mf(squares_3mf, tmp_path):
+        """3MF carries its own declared unit: --units must NOT rescale it.
+        Volumes identical with and without the flag; note printed (Dustin
+        2026-12-28 unit-handling semantics)."""
+        out_a = str(tmp_path / "a.step")
+        out_b = str(tmp_path / "b.step")
+        p_a = run_main(squares_3mf, out_a)
+        p_b = run_main(squares_3mf, out_b, "--units", "cm")
+>       assert p_a.returncode == 0, p_a.stderr[-400:]
+E       AssertionError: 
+E       assert 4 == 0
+E        +  where 4 = CompletedProcess(args=['/home/dustin/cadrev/.venv/bin/python', '/home/dustin/cadrev/main.py', '/home/dustin/cadrev/fix...ored_for_3m0/a.step solids=4 volume=711735.1798 (output retained for inspection) reason=deviation,volume\n', stderr='').returncode
+
+tests/test_units.py:227: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_units.py::test_units_flag_ignored_for_3mf - AssertionError: 
+1 failed, 28 passed in 179.45s (0:02:59)

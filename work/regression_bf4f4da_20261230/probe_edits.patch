@@ -1,0 +1,162 @@
+diff --git a/assemble.py b/assemble.py
+index e182b66..1be6fca 100644
+--- a/assemble.py
++++ b/assemble.py
+@@ -7390,11 +7390,13 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
+         report["skipped_edge_fillets"] = len(remaining_fillets)
+         remaining_fillets = []
+     deferred_cap_fillets = []
++    _probe_rim = os.environ.get("CADREV_PROBE_RIM", "0") == "1"
+     if (contour_axis is not None and bbox is not None
+             and comp_fids is not None and len(comp_fids)
+             and not _simplify_rebuild and not bosses
+             and not report.get("transverse_bays")
+-            and os.environ.get("CADREV_CAP_RIM_FILLETS", "1") != "0"):
++            and os.environ.get("CADREV_CAP_RIM_FILLETS", "1") != "0"
++            and os.environ.get("CADREV_PROBE_NO_DEFER", "0") != "1"):
+         _lo_c = float(bbox[contour_axis])
+         _hi_c = float(bbox[3 + contour_axis])
+         _keep_now = []
+@@ -7410,6 +7412,13 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
+             else:
+                 _keep_now.append(pt)
+         remaining_fillets = _keep_now
++        if _probe_rim:
++            print(f"  [probe-rim] cap-fillet triage: {len(deferred_cap_fillets)} "
++                  f"deferred, {len(remaining_fillets)} kept, bbox={list(bbox)}")
++            for _dp in deferred_cap_fillets:
++                print(f"  [probe-rim]   deferred: r={float(_dp['radius']):.4f} "
++                      f"z={float(_dp['point'][contour_axis]):.4f} "
++                      f"span={float(_dp['angle_span_deg']):.2f}")
+     for pt in remaining_fillets:
+         span = float(pt["angle_span_deg"])
+         if not (1.0 < span < 175.0):
+@@ -7490,7 +7499,9 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
+                 n_cut += sum(tf_stats.values())
+         except Exception as exc:
+             print(f"  tilted/floor features skipped: {exc}")
+-    for pt in deferred_cap_fillets:
++        if _probe_rim:
++            print(f"  [probe-rim] post-tilted/floor: base_vol={base.Volume():.4f}")
++    for _i, pt in enumerate(deferred_cap_fillets):
+         span = float(pt["angle_span_deg"])
+         if not (1.0 < span < 175.0):
+             print(f"  fillet cut skipped: unsupported span {span:.4f} deg")
+@@ -7498,7 +7509,31 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
+         try:
+             _tool = build_fillet_tool(pt)
+             _tv = _tool.Volume()
+-            if _tv > 1e-6 and base.intersect(_tool).Volume() <= 0.25 * _tv:
++            if _probe_rim:
++                _tbb = _tool.BoundingBox()
++                _bbb = base.BoundingBox()
++                print(f"  [probe-rim] deferred#{_i}: tool_vol={_tv:.4f} "
++                      f"tool_bb=[{_tbb.xmin:.2f},{_tbb.ymin:.2f},{_tbb.zmin:.2f},"
++                      f"{_tbb.xmax:.2f},{_tbb.ymax:.2f},{_tbb.zmax:.2f}] "
++                      f"base_bb=[{_bbb.xmin:.2f},{_bbb.ymin:.2f},{_bbb.zmin:.2f},"
++                      f"{_bbb.xmax:.2f},{_bbb.ymax:.2f},{_bbb.zmax:.2f}] "
++                      f"base_vol={base.Volume():.4f} pt={pt}")
++                import cadquery as _cq
++                _pbox = _cq.Solid.makeBox(
++                    _tbb.xmax - _tbb.xmin, _tbb.ymax - _tbb.ymin,
++                    _tbb.zmax - _tbb.zmin,
++                    _cq.Vector(_tbb.xmin, _tbb.ymin, _tbb.zmin))
++                _mat = base.intersect(_pbox).Volume()
++                _boxv = ((_tbb.xmax - _tbb.xmin) * (_tbb.ymax - _tbb.ymin)
++                         * (_tbb.zmax - _tbb.zmin))
++                print(f"  [probe-rim]   material in tool-bbox: {_mat:.4f}"
++                      f"/{_boxv:.4f} = {_mat / _boxv:.4f}")
++            _iv = base.intersect(_tool).Volume()
++            _force_cut = os.environ.get("CADREV_PROBE_FORCE_CUT", "0") == "1"
++            if (not _force_cut and _tv > 1e-6 and _iv <= 0.25 * _tv):
++                if _probe_rim:
++                    print(f"  [probe-rim] deferred fillet SKIPPED: intersect "
++                          f"{_iv:.4f} <= 0.25*{_tv:.4f}")
+                 continue
+             cand = _clean_fillet_cut_result(base.copy().cut(_tool, tol=FUZZ_TOL))
+             if (len(cand.Solids()) == 1 and cand.isValid()
+@@ -7506,7 +7541,16 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
+                     and _solid_tessellates(cand)):
+                 base = cand
+                 n_cut += 1
+-        except Exception:
++                if _probe_rim:
++                    print(f"  [probe-rim] deferred fillet APPLIED: "
++                          f"intersect={_iv:.4f} post_vol={base.Volume():.4f}")
++            elif _probe_rim:
++                print(f"  [probe-rim] deferred fillet REJECTED: solids="
++                      f"{len(cand.Solids())} valid={cand.isValid()} "
++                      f"manifold={check_manifold(cand)}")
++        except Exception as _exc:
++            if _probe_rim:
++                print(f"  [probe-rim] deferred fillet FAILED: {_exc!r}")
+             continue
+     report["cuts"] = n_cut
+     report["corner_triples"] = len(triples)
+@@ -7649,6 +7693,9 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
+                     need_slab = False
+                     if before is None:
+                         need_slab = True
++                        if _probe_rim:
++                            print("  [probe-rim] slab-gate: before=None "
++                                  "(compare raised ValueError) -> need_slab")
+                     elif not before["passed"]:
+                         cbody = section_slabs._mesh_from_triangles(T)
+                         climit = max(0.02, 0.005 * cbody["diag"])
+@@ -7657,6 +7704,14 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
+                                 or euler_mismatch
+                                 or before["deviation"] > 4.0 * climit):
+                             need_slab = True
++                        if _probe_rim:
++                            print(f"  [probe-rim] slab-gate: before FAILED "
++                                  f"vol_err={before['volume_error']:.4f} "
++                                  f"dev={before['deviation']:.4f} "
++                                  f"climit={climit:.4f} "
++                                  f"euler_base={section_slabs._solid_euler(base)} "
++                                  f"euler_mesh={cbody['euler']} "
++                                  f"-> need_slab={need_slab}")
+                     if need_slab:
+                         try:
+                             import tubular_joint
+@@ -7699,6 +7754,11 @@ def assemble_component(pt_list, faces, bbox, spheres=None, tori=None, comp_fids=
+                                 or (after["volume_error"] < 0.5 * before["volume_error"]
+                                     and after["deviation"] <= 1.05 * before["deviation"])
+                             )
++                            if _probe_rim:
++                                print(f"  [probe-rim] slab-gate: candidate "
++                                      f"vol_err={after['volume_error']:.4f} "
++                                      f"dev={after['deviation']:.4f} "
++                                      f"passed={after['passed']} -> better={better}")
+                             if (better and recovered.isValid()
+                                     and check_manifold(recovered) == 0):
+                                 report = {
+diff --git a/tilted_features.py b/tilted_features.py
+index 218655f..8ddbd9a 100644
+--- a/tilted_features.py
++++ b/tilted_features.py
+@@ -859,6 +859,15 @@ def recover_cap_rim_fillets(base, T, N, bbox, contour_axis,
+         return base, 0
+     if os.environ.get("CADREV_CAP_RIM_FILLETS", "1") == "0":
+         return base, 0
++    _probe_rim_tf = os.environ.get("CADREV_PROBE_RIM", "0") == "1"
++    if os.environ.get("CADREV_PROBE_NO_RIM", "0") == "1":
++        if _probe_rim_tf:
++            print(f"  [probe-rim] cap-rim path DISABLED (probe), base_vol="
++                  f"{base.Volume():.4f}")
++        return base, 0
++    if _probe_rim_tf:
++        print(f"  [probe-rim] cap-rim path ENTER: base_vol={base.Volume():.4f} "
++              f"contour_axis={contour_axis}")
+ 
+     ax = int(contour_axis)
+     lo = np.asarray(bbox[:3], dtype=float)
+@@ -1263,6 +1272,9 @@ def recover_cap_rim_fillets(base, T, N, bbox, contour_axis,
+         )
+         n_applied += n_br
+ 
++    if _probe_rim_tf:
++        print(f"  [probe-rim] cap-rim path EXIT: n_applied={n_applied} "
++              f"out_vol={cur.Volume():.4f}")
+     return cur, n_applied
+ 
+ 

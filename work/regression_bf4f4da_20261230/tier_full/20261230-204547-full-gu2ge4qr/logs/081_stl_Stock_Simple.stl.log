@@ -1,0 +1,128 @@
+main: min_fam=20 (auto: 5200 tris)
+faces=5200  unique vertices=2600  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 5200}
+adjacent face pairs: 7800
+hinges with dihedral > 0.05 deg: 4760
+dihedral percentiles (1,5,25,50,75,95,99): [0.068, 0.174, 1.562, 4.842, 10.003, 92.133, 113.974]
+unique hinge directions (pre-merge): 3245   top support: [514, 290, 162, 34, 34, 8, 7, 7, 7, 6, 6, 6]
+unique hinge directions (post-merge 0.5 deg): 2154   top support: [537, 300, 175, 34, 34, 33, 30, 29, 21, 19, 19, 15]
+  dir=(-0.0000,+1.0000,-0.0000)  hinges=537
+  dir=(+0.0000,+0.9760,-0.2170)  hinges=300
+  dir=(+0.0000,+0.9730,-0.2320)  hinges=175
+  dir=(+1.0000,-0.0000,-0.0000)  hinges=34
+  dir=(+0.0000,+0.0000,+1.0000)  hinges=34
+  dir=(+0.0000,-1.0000,-0.0000)  hinges=33
+  dir=(+0.0480,-0.0000,+0.9990)  hinges=30
+  dir=(+0.0220,-1.0000,+0.0110)  hinges=29
+  dir=(+0.0520,-0.0000,-0.9990)  hinges=21
+  dir=(+0.0080,+1.0000,-0.0220)  hinges=19
+  dir=(+0.0130,+1.0000,-0.0060)  hinges=19
+  dir=(+0.0400,+0.0000,-0.9990)  hinges=15
+  axis=(-0.0000,+1.0000,-0.0000)  band faces=1612  comps>=40 faces: 3
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+  axis=(+0.0000,+0.9762,-0.2170)  band faces=822  comps>=40 faces: 4
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+  axis=(+0.0000,+0.9727,-0.2319)  band faces=678  comps>=40 faces: 2
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+  axis=(+1.0000,-0.0000,-0.0000)  band faces=893  comps>=40 faces: 1
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+  axis=(+0.0000,+0.0000,+1.0000)  band faces=863  comps>=40 faces: 1
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+  axis=(+0.0000,-1.0000,-0.0000)  band faces=1612  comps>=40 faces: 3
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+  axis=(+0.0480,-0.0000,+0.9988)  band faces=821  comps>=40 faces: 1
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+  axis=(+0.0220,-0.9997,+0.0110)  band faces=95  comps>=40 faces: 0
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+  axis=(+0.0520,-0.0000,-0.9986)  band faces=806  comps>=40 faces: 1
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    92 verts=    63  R=    7.0000  resid=2.633e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+     patch faces=    94 verts=    63  R=    7.0000  resid=3.412e-06  r-range=[7.000,7.000]  span=90.0deg  full=False
+
+patch circle fits with rel-resid < 0.0001: 4 / 4
+distinct fitted radii: [7.0]
+wrote 4 patches -> /tmp/cadrev_main_cn6zayfj/hinge_patches.json
+        area   faces  planes   ratio  normal
+    12805.28      72       4    18.0  (1.0, 0.0, -0.0)
+     1562.06     791       2   395.5  (0.0, 1.0, 0.0)
+      776.57      18       3     6.0  (0.0, -0.0, 1.0)
+      653.99      19       2     9.5  (0.0, 0.23167, 0.9728)
+      190.76      22       2    11.0  (0.70711, 0.0, 0.7071)
+      166.83      14       1    14.0  (-0.0, 0.5, 0.86603)
+      145.11      15       2     7.5  (0.70711, -0.15339, -0.69027)
+      136.16      16       2     8.0  (0.70711, 0.15339, 0.69027)
+      119.48      11       1    11.0  (0.98961, 0.03118, 0.14033)
+      114.34       8       1     8.0  (-0.56806, 0.0, 0.82299)
+      114.34       8       1     8.0  (0.74851, -0.0, -0.66313)
+      114.34       8       1     8.0  (-0.23932, 0.0, 0.97094)
+      114.34       8       1     8.0  (0.88545, -0.0, -0.46473)
+      114.34       8       1     8.0  (0.93502, -0.0, -0.3546)
+      114.34       8       1     8.0  (0.99271, -0.0, -0.12053)
+      114.34       8       1     8.0  (0.82298, -0.0, -0.56807)
+      114.34       8       1     8.0  (0.97094, -0.0, -0.23931)
+      114.33       8       1     8.0  (-0.35461, 0.0, 0.93502)
+      114.33       8       1     8.0  (-0.12053, 0.0, 0.99271)
+      114.33       8       1     8.0  (-0.46473, 0.0, 0.88545)
+
+planar-recoverable area (<=4 planes/group): 35913.9 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 1188 patches -> /tmp/cadrev_main_cn6zayfj/plane_patches.json
+faces=5200  unique vertices=2600  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 5200}
+faces=5200  unique vertices=2600  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 5200}
+main: patches cylinders=4 planes=1188 spheres=0 tori=0 cones=0 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 1192 patches: 4 cylinder, 1188 plane
+  cylinder R=7.0000 span=90.0deg h=86.308 -> sector solid (vol=3321.5040)
+  cylinder R=7.0000 span=90.0deg h=80.477 -> sector solid (vol=3097.1098)
+  cylinder R=7.0000 span=90.0deg h=86.308 -> sector solid (vol=3321.5040)
+  cylinder R=7.0000 span=90.0deg h=80.477 -> sector solid (vol=3097.1098)
+  mesh input Stock_Simple.stl: triangles=5200  watertight=True  non-manifold edges=0  signed volume=71684.8498
+  plane patches: 1188 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid   -1 [/home/dustin/cadrev/fixtures/stl/Stock_Simple.stl]: patches=  1188  levels/axis=[22, 2, 23]  non-axis-aligned=  1132  vol_ratio=nan  box=no
+
+SUMMARY: output=/home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/steps/081_stl_Stock_Simple.stl.step  solids=4 (cylinders=4, boxes=0)  non-manifold: 0/4 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: source=71684.8498  reconstructed=12837.2277  ratio=0.179079
+WARNING: unfilled volume (additive reconstruction): 58847.6221 mm3 (82.092% of input); input=71684.8498 mm3 output=12837.2277 mm3; output solids=4; 4 sector/arc prism(s): possible missing flat-block/concave-fill region bounded by walls and interfaces with arc/sector prisms. No additional fill applied.
+cylinder deviation (source verts -> fitted surface): max=9.415e-06 rms~2.922e-06 over 4 patches
+plane deviation: max=4.345e-01 over 1188 patches
+face coverage: 5200 / 5200 source faces (100.0%)
+fidelity: input bodies=1 output solids=4
+WARNING: fidelity body-count mismatch: input=1 output=4
+fidelity: body 0 -> solid 0: FAIL volume=71684.8498 -> 3321.5040 mm3 (error 95.367%) Euler=0 -> 2 genus=1 -> 0 topology=MISMATCH deviation max=72.6911 mm (in->out 72.6911, out->in 4.7418, limit 0.6812)
+WARNING: fidelity body 0: volume error 95.367% > 2.000%
+WARNING: fidelity body 0: topology mismatch Euler 0 -> 2, closed True -> True
+WARNING: fidelity body 0: surface deviation 72.6911 mm > 0.6812 mm
+WARNING: fidelity solid 1: extra output solid (output volume=3097.1098 mm3, Euler=2)
+WARNING: fidelity solid 2: extra output solid (output volume=3321.5040 mm3, Euler=2)
+WARNING: fidelity solid 3: extra output solid (output volume=3097.1098 mm3, Euler=2)
+fidelity: FAIL (0.030 s)
+main: additive result failed fidelity; trying subtractive assembly for filleted features
+source Stock_Simple.stl: 5200 faces, 1 patch-bearing component(s)
+  component 0: base=section slabs (axis=0, slabs=9) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=72279.0628 manifold=YES
+
+SUMMARY: output=/tmp/cadrev_main_cn6zayfj/fillet_fallback.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=72279.0628
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: FAIL volume=71684.8498 -> 72279.0628 mm3 (error 0.829%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=1.5241 mm (in->out 1.5241, out->in 1.4174, limit 0.6812)
+WARNING: fidelity body 0: surface deviation 1.5241 mm > 0.6812 mm
+fidelity: FAIL (0.112 s)
+main: retained superior subtractive fallback for inspection (still failed fidelity)
+RESULT: FIDELITY_FAILED exit=4 in=/home/dustin/cadrev/fixtures/stl/Stock_Simple.stl out=/home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/steps/081_stl_Stock_Simple.stl.step solids=1 volume=72279.0628 (output retained for inspection) reason=deviation

@@ -1,0 +1,148 @@
+main: min_fam=20 (auto: 7068 tris)
+faces=7068  unique vertices=3538  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 7068}
+adjacent face pairs: 10602
+hinges with dihedral > 0.05 deg: 10602
+dihedral percentiles (1,5,25,50,75,95,99): [0.314, 0.471, 1.98, 3.09, 4.749, 5.935, 10.707]
+unique hinge directions (pre-merge): 2020   top support: [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]
+unique hinge directions (post-merge 0.5 deg): 1678   top support: [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]
+  dir=(+1.0000,-0.0000,-0.0000)  hinges=60
+  dir=(+0.9950,+0.1050,+0.0000)  hinges=60
+  dir=(+0.9950,-0.1050,+0.0000)  hinges=60
+  dir=(+0.9780,+0.2080,+0.0000)  hinges=60
+  dir=(+0.6690,+0.7430,+0.0000)  hinges=60
+  dir=(+0.6690,-0.7430,+0.0000)  hinges=60
+  dir=(+0.9780,-0.2080,+0.0000)  hinges=60
+  dir=(+0.5880,+0.8090,+0.0000)  hinges=60
+  dir=(+0.5880,-0.8090,+0.0000)  hinges=60
+  dir=(+0.3090,+0.9510,+0.0000)  hinges=60
+  dir=(+0.4070,+0.9140,-0.0000)  hinges=60
+  dir=(+0.4070,-0.9140,-0.0000)  hinges=60
+  axis=(+1.0000,-0.0000,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.9945,+0.1049,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.9945,-0.1049,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.9781,+0.2080,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.6691,+0.7431,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.6691,-0.7431,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.9781,-0.2080,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.5879,+0.8089,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.5879,-0.8089,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.3090,+0.9511,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.4068,+0.9135,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.4068,-0.9135,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.9511,-0.3090,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.8089,+0.5879,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.5000,+0.8660,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.5000,-0.8660,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.8089,-0.5879,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.3090,-0.9511,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.8660,-0.5000,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.8660,+0.5000,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.9135,+0.4068,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.2080,+0.9781,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.9511,+0.3090,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.7431,+0.6691,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.7431,-0.6691,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.1049,-0.9945,+0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.1049,+0.9945,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.2080,-0.9781,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.9135,-0.4068,-0.0000)  band faces=120  comps>=40 faces: 0
+  axis=(+0.5447,-0.8386,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.6292,+0.7772,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.7071,-0.7071,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.3579,-0.9338,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.8386,-0.5447,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.7772,+0.6292,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.3579,+0.9338,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.9338,+0.3579,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.8386,+0.5447,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.4540,-0.8910,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.4540,+0.8910,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.5447,+0.8386,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.9878,-0.1560,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.9659,-0.2590,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.9878,+0.1560,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.7071,+0.7071,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.9659,+0.2590,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.9986,-0.0520,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.9986,+0.0520,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.2590,-0.9659,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.1560,+0.9878,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.9338,-0.3579,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.8910,-0.4540,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.2590,+0.9659,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.8910,+0.4540,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.1560,-0.9878,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.6292,-0.7772,+0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.7772,-0.6292,-0.0000)  band faces=112  comps>=40 faces: 0
+  axis=(+0.0520,+0.9986,+0.0000)  band faces=64  comps>=40 faces: 0
+  axis=(+0.0520,-0.9986,-0.0000)  band faces=64  comps>=40 faces: 0
+  axis=(+0.0000,+1.0000,+0.0000)  band faces=60  comps>=40 faces: 0
+
+patch circle fits with rel-resid < 0.0001: 0 / 0
+no cylindrical families -> curvature is general (blends/spheres), per-axis fitting cannot work
+wrote 0 patches -> /tmp/cadrev_main_64mi7lx0/hinge_patches.json
+        area   faces  planes   ratio  normal
+        2.11       4       2     2.0  (0.95032, 0.30878, -0.03927)
+        2.11       4       2     2.0  (0.95032, 0.30878, 0.03927)
+        2.11       4       2     2.0  (0.95032, -0.30878, 0.03927)
+        2.11       4       2     2.0  (0.95032, -0.30878, -0.03927)
+        2.11       4       2     2.0  (0.30878, 0.95032, 0.03927)
+        2.11       4       2     2.0  (0.30878, 0.95032, -0.03927)
+        2.11       4       2     2.0  (-0.30878, 0.95032, 0.03927)
+        2.11       4       2     2.0  (-0.30878, 0.95032, -0.03927)
+        2.11       4       2     2.0  (0.80839, 0.58733, 0.03927)
+        2.11       4       2     2.0  (0.80839, 0.58733, -0.03927)
+        2.11       4       2     2.0  (-0.58733, 0.80839, 0.03927)
+        2.11       4       2     2.0  (-0.58733, 0.80839, -0.03927)
+        2.11       4       2     2.0  (0.80839, -0.58733, 0.03927)
+        2.11       4       2     2.0  (0.80839, -0.58733, -0.03927)
+        2.11       4       2     2.0  (0.58733, 0.80839, 0.03927)
+        2.11       4       2     2.0  (0.58733, 0.80839, -0.03927)
+        2.11       4       2     2.0  (0.86536, 0.49961, 0.03927)
+        2.11       4       2     2.0  (0.86536, 0.49961, -0.03927)
+        2.11       4       2     2.0  (0.86536, -0.49961, 0.03927)
+        2.11       4       2     2.0  (0.86536, -0.49961, -0.03927)
+
+planar-recoverable area (<=4 planes/group): 2420.0 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 5072 patches -> /tmp/cadrev_main_64mi7lx0/plane_patches.json
+faces=7068  unique vertices=3538  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 7068}
+faces=7068  unique vertices=3538  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 7068}
+wrote 2 spheres, 0 tori -> /tmp/cadrev_main_64mi7lx0/primitives.json
+main: patches cylinders=0 planes=5072 spheres=2 tori=0 cones=0 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 5074 patches: 0 cylinder, 5072 plane, 2 sphere
+  sphere center=(0.0000,0.0000,0.0000) R=12.0000 -> sphere solid (vol=7238.2294)
+  sphere center=(-0.0000,0.0000,-0.0000) R=7.0000 -> sphere solid (vol=1436.7551)
+  mesh input hollow_sphere__medium.stl: triangles=7068  watertight=True  non-manifold edges=0  signed volume=5777.3540
+  plane patches: 5072 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid   -1 [/home/dustin/cadrev/fixtures/synthetic_revolved/hollow_sphere__medium.stl]: patches=  5072  levels/axis=[2, 4, 0]  non-axis-aligned=  5060  vol_ratio=nan  box=no
+
+SUMMARY: output=/home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/steps/048_hollow_sphere__medium.step  solids=2 (cylinders=0, boxes=0)  non-manifold: 0/2 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: source=5777.3540  reconstructed=8674.9844  ratio=1.501550
+cylinder deviation (source verts -> fitted surface): max=7.062e-07 rms~2.105e-07 over 2 patches
+plane deviation: max=3.563e-02 over 5072 patches
+face coverage: 7068 / 7068 source faces (100.0%)
+fidelity: input bodies=1 output solids=2
+WARNING: fidelity body-count mismatch: input=1 output=2
+fidelity: body 0 -> solid 0: FAIL volume=5777.3540 -> 7238.2294 mm3 (error 25.286%) Euler=4 -> 2 genus=? -> 0 topology=MISMATCH deviation max=5.0277 mm (in->out 5.0277, out->in 0.0562, limit 0.2077)
+WARNING: fidelity body 0: volume error 25.286% > 2.000%
+WARNING: fidelity body 0: topology mismatch Euler 4 -> 2, closed True -> True
+WARNING: fidelity body 0: surface deviation 5.0277 mm > 0.2077 mm
+WARNING: fidelity solid 1: extra output solid (output volume=1436.7551 mm3, Euler=2)
+fidelity: FAIL (0.694 s)
+main: trying revolved assembly for internal cavities
+source hollow_sphere__medium.stl: 7068 faces, 2 patch-bearing component(s)
+  component 0: base=revolved profile with 1 internal cavity(s) -> vol=5801.4348 manifold=YES
+
+SUMMARY: output=/tmp/cadrev_main_64mi7lx0/axis_revolved_fallback.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=5801.4348
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: PASS volume=5777.3540 -> 5801.4348 mm3 (error 0.417%) Euler=4 -> 4 genus=? -> ? topology=match deviation max=0.0527 mm (in->out 0.0469, out->in 0.0527, limit 0.2077)
+fidelity: PASS (0.457 s)
+main: accepted revolved fallback
+RESULT: OK exit=0 in=/home/dustin/cadrev/fixtures/synthetic_revolved/hollow_sphere__medium.stl out=/home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/steps/048_hollow_sphere__medium.step solids=1 volume=5801.4348

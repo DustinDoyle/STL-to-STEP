@@ -1,0 +1,100 @@
+main: min_fam=20 (auto: 2550 tris)
+faces=2550  unique vertices=1275  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2550}
+adjacent face pairs: 3825
+hinges with dihedral > 0.05 deg: 1631
+dihedral percentiles (1,5,25,50,75,95,99): [0.103, 1.754, 7.132, 82.814, 90.0, 100.255, 103.365]
+unique hinge directions (pre-merge): 449   top support: [205, 156, 130, 40, 40, 9, 9, 9, 8, 8, 8, 5]
+unique hinge directions (post-merge 0.5 deg): 243   top support: [205, 157, 130, 40, 40, 31, 30, 16, 16, 15, 14, 14]
+  dir=(-0.0000,+1.0000,-0.0000)  hinges=205
+  dir=(+0.0000,+0.9730,-0.2320)  hinges=157
+  dir=(-0.0000,+0.9760,-0.2170)  hinges=130
+  dir=(+0.0000,+0.0000,+1.0000)  hinges=40
+  dir=(+1.0000,+0.0000,-0.0000)  hinges=40
+  dir=(+0.0480,+0.0000,+0.9990)  hinges=31
+  dir=(+0.0480,+0.0000,-0.9990)  hinges=30
+  dir=(+0.1420,-0.0000,+0.9900)  hinges=16
+  dir=(+0.1420,+0.0000,-0.9900)  hinges=16
+  dir=(+0.7880,+0.0000,-0.6160)  hinges=15
+  dir=(+0.8960,+0.0000,-0.4440)  hinges=14
+  dir=(+0.8920,+0.0000,+0.4530)  hinges=14
+  axis=(-0.0000,+1.0000,-0.0000)  band faces=753  comps>=40 faces: 2
+     patch faces=    25 verts=    44  R=    9.0000  resid=3.418e-06  r-range=[9.000,9.000]  span=63.6deg  full=False
+  axis=(+0.0000,+0.9727,-0.2319)  band faces=564  comps>=40 faces: 2
+     patch faces=    25 verts=    44  R=    9.0000  resid=3.418e-06  r-range=[9.000,9.000]  span=63.6deg  full=False
+  axis=(-0.0000,+0.9762,-0.2170)  band faces=449  comps>=40 faces: 4
+     patch faces=    25 verts=    44  R=    9.0000  resid=3.418e-06  r-range=[9.000,9.000]  span=63.6deg  full=False
+  axis=(+0.0000,+0.0000,+1.0000)  band faces=1013  comps>=40 faces: 1
+     patch faces=    25 verts=    44  R=    9.0000  resid=3.418e-06  r-range=[9.000,9.000]  span=63.6deg  full=False
+  axis=(+1.0000,+0.0000,-0.0000)  band faces=1001  comps>=40 faces: 1
+     patch faces=    25 verts=    44  R=    9.0000  resid=3.418e-06  r-range=[9.000,9.000]  span=63.6deg  full=False
+  axis=(+0.0480,+0.0000,+0.9988)  band faces=981  comps>=40 faces: 1
+     patch faces=    25 verts=    44  R=    9.0000  resid=3.418e-06  r-range=[9.000,9.000]  span=63.6deg  full=False
+  axis=(+0.0480,+0.0000,-0.9988)  band faces=980  comps>=40 faces: 1
+     patch faces=    25 verts=    44  R=    9.0000  resid=3.418e-06  r-range=[9.000,9.000]  span=63.6deg  full=False
+
+patch circle fits with rel-resid < 0.0001: 1 / 1
+distinct fitted radii: [9.0]
+wrote 1 patches -> /tmp/cadrev_main_ufdk3tcr/hinge_patches.json
+        area   faces  planes   ratio  normal
+     2717.13      52       4    13.0  (1.0, 0.0, 0.0)
+     1047.80     961       2   480.5  (-0.0, 1.0, 0.0)
+      265.89      16       2     8.0  (0.0, 0.23167, 0.9728)
+      244.01      16       2     8.0  (0.0, -0.0, 1.0)
+       65.05      13       2     6.5  (0.70711, 0.15339, 0.69027)
+       63.11      11       2     5.5  (0.70711, 0.0, 0.7071)
+       36.03       8       1     8.0  (0.98961, 0.03118, 0.14033)
+       36.03       8       1     8.0  (0.86334, -0.10947, -0.4926)
+       36.03       8       1     8.0  (0.61088, 0.17175, 0.77287)
+       36.03       8       1     8.0  (-0.61088, 0.17175, 0.77287)
+       35.90       7       1     7.0  (0.79172, 0.13252, 0.59634)
+       35.53       7       1     7.0  (0.98961, -0.03118, -0.14033)
+       35.41       6       1     6.0  (0.86334, 0.10947, 0.4926)
+       35.17       8       1     8.0  (0.79172, 0.0, -0.61089)
+       35.17       6       1     6.0  (0.9631, 0.0, 0.26913)
+       35.17       8       1     8.0  (0.9631, -0.0, -0.26913)
+       35.17       6       1     6.0  (0.79172, 0.0, 0.61088)
+       35.17       6       1     6.0  (0.92078, 0.0, 0.39007)
+       35.17       8       1     8.0  (0.92078, 0.0, -0.39007)
+       35.17       6       1     6.0  (0.86334, -0.0, 0.50462)
+
+planar-recoverable area (<=4 planes/group): 10245.6 mm^2
+faceted area (needs fitting):               0.0 mm^2
+faceted fraction: 0.0%
+wrote 349 patches -> /tmp/cadrev_main_ufdk3tcr/plane_patches.json
+faces=2550  unique vertices=1275  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2550}
+faces=2550  unique vertices=1275  (Euler V=8844 if closed manifold)
+faces-by-vertex-count: {3: 2550}
+main: patches cylinders=1 planes=349 spheres=0 tori=0 cones=0 -> route
+route: reconstruct (no hole features -> additive reconstruct)
+loaded 350 patches: 1 cylinder, 349 plane
+  cylinder R=9.0000 span=63.6deg h=30.500 -> sector solid (vol=1371.4275)
+  mesh input Stock_Very_Simple.stl: triangles=2550  watertight=True  non-manifold edges=0  signed volume=15979.2847
+  plane patches: 349 across 1 solid group(s) -> boxes in 0 solid(s)
+    solid   -1 [/home/dustin/cadrev/fixtures/stl/Stock_Very_Simple.stl]: patches=   349  levels/axis=[19, 2, 4]  non-axis-aligned=   318  vol_ratio=nan  box=no
+
+SUMMARY: output=/home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/steps/082_stl_Stock_Very_Simple.stl.step  solids=1 (cylinders=1, boxes=0)  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: source=15979.2847  reconstructed=1371.4275  ratio=0.085825
+WARNING: unfilled volume (additive reconstruction): 14607.8572 mm3 (91.417% of input); input=15979.2847 mm3 output=1371.4275 mm3; output solids=1; 1 sector/arc prism(s): possible missing flat-block/concave-fill region bounded by walls and interfaces with arc/sector prisms. No additional fill applied.
+cylinder deviation (source verts -> fitted surface): max=7.956e-06 rms~3.613e-06 over 1 patches
+plane deviation: max=5.744e-01 over 349 patches
+face coverage: 2550 / 2550 source faces (100.0%)
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: FAIL volume=15979.2847 -> 1371.4275 mm3 (error 91.417%) Euler=0 -> 2 genus=1 -> 0 topology=MISMATCH deviation max=45.9128 mm (in->out 45.9128, out->in 6.0821, limit 0.3786)
+WARNING: fidelity body 0: volume error 91.417% > 2.000%
+WARNING: fidelity body 0: topology mismatch Euler 0 -> 2, closed True -> True
+WARNING: fidelity body 0: surface deviation 45.9128 mm > 0.3786 mm
+fidelity: FAIL (0.025 s)
+main: additive result failed fidelity; trying subtractive assembly for filleted features
+source Stock_Very_Simple.stl: 2550 faces, 1 patch-bearing component(s)
+  component 0: base=section slabs (axis=1, slabs=1) holes=0 fillets=0 concave_fillets=0 bosses=0 corner_triples=0 -> vol=15971.9902 manifold=YES
+
+SUMMARY: output=/tmp/cadrev_main_ufdk3tcr/fillet_fallback.step  solids=1  non-manifold: 0/1 solid(s), 0 edge(s) -> WATERTIGHT/MANIFOLD
+volume: assembled=15971.9902
+fidelity: input bodies=1 output solids=1
+fidelity: body 0 -> solid 0: FAIL volume=15979.2847 -> 15971.9902 mm3 (error 0.046%) Euler=0 -> 0 genus=1 -> 1 topology=match deviation max=3.6414 mm (in->out 3.6414, out->in 3.5598, limit 0.3786)
+WARNING: fidelity body 0: surface deviation 3.6414 mm > 0.3786 mm
+fidelity: FAIL (0.062 s)
+RESULT: FIDELITY_FAILED exit=4 in=/home/dustin/cadrev/fixtures/stl/Stock_Very_Simple.stl out=/home/dustin/cadrev/work/regression_bf4f4da_20261230/tier_full/20261230-204547-full-gu2ge4qr/steps/082_stl_Stock_Very_Simple.stl.step solids=1 volume=1371.4275 (output retained for inspection) reason=deviation,topology,volume
+WARNING: unfilled volume (final output): 14607.8572 mm3 (91.417% of input); input=15979.2847 mm3 output=1371.4275 mm3; input bodies=1 output solids=1; residual topology gap: Euler 0 -> 2, closed True -> True; 1 sector/arc prism(s): possible missing flat-block/concave-fill region bounded by walls and interfaces with arc/sector prisms. No additional fill applied.
