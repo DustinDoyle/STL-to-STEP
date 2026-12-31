@@ -85,8 +85,13 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > `run_probe.sh`). Test evidence on red main: pytest 1/339/2 (sole failure
 > = sentinel); goldens 2-pass-on-red (don't cover squares — gap); tier
 > full 432/6/10/2 (6 = sentinel + squares gate + 4 KNOWN user-GT FAILs).
-> **Push state:** local main `7bba6b7` (ahead 3, unpushed) is red;
-> origin/main `b0d116e` red; push held until Grok's fix + green suite.
+> **Push state:** UPDATED 2026-12-30 — Dustin directed a push; merged
+> origin/main (`fc90614` concave-torus clip + `d73a69c` per-loop fillet
+> pass; both touch only `tilted_features.py`, sentinel STILL red at
+> vol 711735.1798 `reason=deviation,volume`; their 49 tests pass) as
+> `087d228` and pushed `d73a69c..087d228`. Local == origin/main, red;
+> dossier is now on origin for Grok to pull. Green-suite gate waived by
+> Dustin's explicit push directive.
 > **Next:** Dustin → Grok with the dossier; resume planar-decimation
 > feature work (multi-solid export + phase-3 merge gate) meanwhile.
 

@@ -5,6 +5,23 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-30 (merge + PUSH — Dustin directed; green-suite gate waived):_
+- Merged origin/main (`fc90614` concave-torus bridge clip + `d73a69c`
+  per-loop face-fillet pass — both touch only `tilted_features.py` +
+  tests/goldens, NOT `assemble.py`) into local main as `087d228`; sole
+  conflict was `work/STATE.md` (both sides prepended entries), resolved
+  keeping all entries newest-first.
+- **Post-merge verification:** sentinel
+  `test_units_flag_ignored_for_3mf` STILL RED, byte-identical failure
+  (exit 4, vol 711735.1798, `reason=deviation,volume`, body 2) — the
+  new commits do not fix the regression. New commits' own tests:
+  `test_cap_rim_fillets.py` + `test_chair_tray_fixes.py` +
+  `test_skip_fillets.py` = **49 passed**.
+- **Pushed `d73a69c..087d228`** (5 commits: GUI widths, Spring Winder
+  pins, merge, dossier, merge). Local == origin/main, red. The Grok
+  dossier is now on origin; main push gate was explicitly waived by
+  Dustin ("Please push").
+
 _2026-12-30 (regression investigation — Dustin's cap-rim merge breaks
 `4_Squares_Medium_Difficulty.3mf`; root cause isolated + fix validated;
 Grok-ready dossier committed at `work/regression_bf4f4da_20261230/`):_
