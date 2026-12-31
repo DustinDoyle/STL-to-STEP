@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-31 → next agent (branch `fix/spring-winder-exit0`: Spring Winder Top+Bottom EXIT 0 via decimation-recovery fallback — E2E VERIFIED locally, NOT pushed — Dustin's morning go-ahead + ONE policy decision (§2, §3); main untouched at `bdeba26`)
+# CURRENT_HANDOFF — 2026-12-31 → next agent (branch `fix/spring-winder-exit0`: Spring Winder Top+Bottom EXIT 0 via decimation-recovery fallback — E2E VERIFIED locally; PUSHED 2026-12-31 per Dustin's go-ahead @ `fa9475b`; ONE policy decision (golden ledger) still open (§2, §3); main untouched at `bdeba26`)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -65,13 +65,13 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (branch `fix/spring-winder-exit0` = both Spring Winder fixtures exit 0 via decimation-recovery fallback, NOT pushed; ONE DECISION NEEDED — default-on policy vs the golden-output ledger, §2/§3 below — re-verify, don't trust)
+## 2. Verified state at handoff (branch `fix/spring-winder-exit0` = both Spring Winder fixtures exit 0 via decimation-recovery fallback; PUSHED 2026-12-31 per Dustin's go-ahead; ONE DECISION NEEDED — default-on policy vs the golden-output ledger, §2/§3 below — re-verify, don't trust)
 
 > **Latest (2026-12-31 night II — Spring Winder EXIT-0 session, branch
 > `fix/spring-winder-exit0` (worktree `/tmp/opencode/cadrev-sw`, base
 > `253a3b8` = `diagnose/spring-winder-quality` @ `b920dd3` + merged
 > `feature/planar-decimation` `42e2ed7`): BOTH fixtures now exit 0
-> end-to-end through `main.run()`; NOT pushed; one POLICY DECISION flagged
+> end-to-end through `main.run()`; pushed 2026-12-31 per Dustin's go-ahead; one POLICY DECISION flagged
 > for Dustin below (§Decision).** Dustin's directive: iterate until both
 > Spring Winder fixtures exit 0, general-purpose only, `assemble.py` /
 > `tilted_features.py` / `section_slabs.py` never touched, no push without
@@ -233,14 +233,14 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 >   empty `out/`).
 > - NOT run on this branch yet: tier medium/full (smoke passed incl.
 >   the real-parts section) — see risk note above.
-> **Not pushed.** Next: Dustin's (A)/(B)/(C) call; tier medium/full; if
+> **PUSHED 2026-12-31 per Dustin's go-ahead.** Next: Dustin's (A)/(B)/(C) call; tier medium/full; if
 > adopted, the same integration onto main after his merge of
 > `diagnose/spring-winder-quality` + `feature/planar-decimation`.
 
 > **Latest (2026-12-31 night — Spring Winder Top/Bottom quality session:
 > root cause diagnosed + general-purpose tessellation fix implemented and
-> verified LOCALLY on branch `diagnose/spring-winder-quality`; NOT pushed —
-> Dustin's morning go-ahead required; main stays at `bdeba26`):** Dustin
+> verified LOCALLY on branch `diagnose/spring-winder-quality`; PUSHED
+> 2026-12-31 per Dustin's go-ahead; main stays at `bdeba26`):** Dustin
 > asked for diagnosis + fix of the two Spring Winder fixtures' poor STEP
 > outputs (both rc=4; Top's output was a 373%-error bbox box). Ground rules:
 > general-purpose fixes only, no Spring-Winder-specific hacks, `assemble.py`

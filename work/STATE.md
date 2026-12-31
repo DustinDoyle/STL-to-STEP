@@ -7,8 +7,8 @@ ledger._
 
 _2026-12-31 night II (Spring Winder EXIT-0 session — branch
 `fix/spring-winder-exit0`, worktree `/tmp/opencode/cadrev-sw`, base
-`253a3b8`; LOCAL ONLY, NOT pushed — Dustin's morning go-ahead + one policy
-decision required):_
+`253a3b8`; PUSHED 2026-12-31 per Dustin's go-ahead — one policy decision
+(golden ledger) still required):_
 - **Task:** Dustin's directive: iterate until BOTH Spring Winder fixtures
   exit 0 through `main.run()`, general-purpose improvements only,
   `assemble.py` / `tilted_features.py` / `section_slabs.py` never touched,
@@ -75,8 +75,8 @@ decision required):_
 
 _2026-12-31 night (Spring Winder Top/Bottom quality session — root cause +
 general-purpose tessellation fix on branch `diagnose/spring-winder-quality`;
-LOCAL ONLY, NOT pushed — Dustin's morning go-ahead required; main untouched
-at `bdeba26`):_
+LOCAL ONLY, NOT pushed — Dustin's morning go-ahead required (UPDATE:
+PUSHED 2026-12-31 per Dustin's go-ahead); main untouched at `bdeba26`):_
 - **Task:** Dustin asked to diagnose + fix the two Spring Winder fixtures'
   poor STEP outputs (both rc=4; Top's output was a 373%-error bbox box),
   with general-purpose improvements only and no Spring-Winder-specific
