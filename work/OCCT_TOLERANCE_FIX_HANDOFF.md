@@ -216,3 +216,225 @@ if len(before["sorted_face_areas"]) == len(after["sorted_face_areas"]):
    - The `3 mm` top-rim quarter-cylinder cut (`x=79.5, y=-97.91..-95.00, z=50`) succeeds cleanly without touching disk.
    - `max_edge_tol` drops from `~0.2084 mm` to `< 0.02 mm`.
    - `BRepCheck_Analyzer(healed).IsValid()` is `True`, face count and Euler characteristic match, and global fit checks pass.
+
+## Gemini Followed up with more - Dustin
+
+
+Follow-Up Ideas to Test (Ranked by Impact)
+
+
+1. Copy the exact ShapeFix pipeline that STEPControl_Reader runs (Zero Disk I/O)
+
+Instead of ShapeFix_Shape with default settings, STEPControl_Reader runs XSAlgo_AlgoContainer::ProcessShape using OCCT's ShapeProcess resource sequence (FixShape with wire-level 3D/2D gap fixing enabled, plus ConvertToBSpline / DirectFaces / SameParameter). Specifically, you can run ShapeFix_Wire directly on the z=50 and z=0 faces (and any face adjacent to a > 0.05 mm edge) after deep-copying:
+• Deep copy first: copied = BRepBuilderAPI_Copy(shape, True, False).Shape()
+• Upgrade geometry to exact analytics: Run ShapeUpgrade_ShapeConvertToBezier or ShapeCustom.DirectFaces_s(copied) / ShapeCustom.ConvertToRevolution_s(copied) so rational B-spline curves/surfaces that represent circles or cylinders are converted back to exact Geom_Circle / Geom_CylindricalSurface.
+• Heal wires on the affected faces (ShapeFix_Wire): On every face bordering a > 0.05 mm edge (including z=50 and z=0), run ShapeFix_Wire with:
+	• FixReorder(), FixConnected(), FixEdgeCurves()
+	• FixDegenerated(), FixSelfIntersection()
+	• FixLacking(), FixClosed(), FixGaps3d(), FixGaps2d()
+This is the exact step that re-trims the z=50 and z=0 planar wires to match the cylinder boundaries without touching disk.
+
+2. Inspect what STEPControl_Writer actually wrote for those 20 edges
+
+Before writing more C++/OCP healing code, run a 10-line diagnostic on the already-captured Chair Tray pre-cut solid:
+• Check BRepAdaptor_Curve(edge).GetType() on those 20 loose edges before STEP save vs. after STEP reload.
+• If they are GeomAbs_BSplineCurve before save and GeomAbs_Circle after reload, that proves STEP export/import is converting B-spline intersection curves into exact Geom_Circle curves (which then forces the incident faces' trim wires to shift by ~0.2 mm).
+• Also check ShapeAnalysis_Wire (CheckGap3d, CheckGap2d, CheckSmall, CheckSelfIntersection) on the z=50 and z=0 faces before and after reload to see the exact wire defect STEP repaired.
+
+3. Keep _roundtrip_step_solid as the pragmatic default—and optimize it with a RAM disk or STEPControl stream
+
+Grok’s benchmark shows _roundtrip_step_solid takes 1.8 s, runs only conditionally when a cut fails and max_edge_tol > 0.05, and already passes all validation gates reliably:
+• Why keeping it is safe right now: In tilted_features.py, it is strictly gated behind a failed cut + max_edge_tol > 0.05 + post-reload topology/Euler/fit checks.
+• Quick win if speed matters: On Linux/WSL2, writing the temporary STEP file to /dev/shm (tmpfs RAM disk) instead of standard disk eliminates disk latency, and setting write.step.schema = 4 (AP203/AP214 minimal) cuts translator overhead without changing the geometric healing behavior.
+---
+
+Here is a compact diagnostic script using verified OCP 7.9.3.1 bindings (BRepAdaptor_Curve, BRepGProp, and ShapeAnalysis_Wire) to inspect the loose edges and the z=50 / z=0 planar wires before and after STEP reload.
+
+from OCP.BRep import BRep_Tool
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+from OCP.BRepGProp import BRepGProp
+from OCP.GeomAbs import GeomAbs_CurveType, GeomAbs_Plane
+from OCP.GProp import GProp_GProps
+from OCP.ShapeAnalysis import ShapeAnalysis_Wire
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_WIRE
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopoDS import TopoDS
+
+
+def inspect_solid_quirk(shape, label: str, tol_thresh: float = 0.05) -> None:
+    print(f"=== {label} ===")
+    exp_e = TopExp_Explorer(shape, TopAbs_EDGE)
+    while exp_e.More():
+        e = TopoDS.Edge_s(exp_e.Current())
+        tol = BRep_Tool.Tolerance_s(e)
+        if tol > tol_thresh:
+            ctype = GeomAbs_CurveType(BRepAdaptor_Curve(e).GetType()).name
+            print(f"  Edge tol={tol:.4f} mm | type={ctype}")
+        exp_e.Next()
+
+    exp_f = TopExp_Explorer(shape, TopAbs_FACE)
+    while exp_f.More():
+        f = TopoDS.Face_s(exp_f.Current())
+        surf = BRepAdaptor_Surface(f)
+        if surf.GetType() == GeomAbs_Plane:
+            z = surf.Plane().Location().Z()
+            if abs(z) < 1e-3 or abs(z - 50.0) < 1e-3:
+                props = GProp_GProps()
+                BRepGProp.SurfaceProperties_s(f, props)
+                exp_w = TopExp_Explorer(f, TopAbs_WIRE)
+                while exp_w.More():
+                    saw = ShapeAnalysis_Wire(TopoDS.Wire_s(exp_w.Current()), f, 1e-4)
+                    saw.CheckGap3d()
+                    saw.CheckGap2d()
+                    print(
+                        f"  Plane z={z:.1f} area={props.Mass():.2f} mm2 | "
+                        f"gap3d={saw.MaxDistance3d():.4f} gap2d={saw.MaxDistance2d():.4f} "
+                        f"self_int={saw.CheckSelfIntersection()}"
+                    )
+                    exp_w.Next()
+        exp_f.Next()
+
+#Gemini's Comments:
+
+How to Run It
+
+Call inspect_solid_quirk(pre_cut_solid, "IN_MEMORY") and inspect_solid_quirk(reloaded_solid, "STEP_RELOADED") in your existing Chair Tray capture script (diag_step.py / check_step.py) to compare:
+1. Curve types (GeomAbs_Circle vs. GeomAbs_BSplineCurve): Whether the 20 loose edges (tol > 0.05 mm) change curve representation across the STEP round-trip.
+2. Wire gaps & self-intersections (gap3d, gap2d, self_int): Whether the outer or inner wire loops on the z=50 and z=0 planes carry open 3D/2D vertex gaps or self-intersections in memory that disappear after STEP reload.
+
+#Gemini also posted:
+
+Here is an OCP 7.9.3.1-compatible in-memory prototype that deep-copies the input solid via BRepBuilderAPI_Copy, converts eligible B-spline surfaces/curves back to exact analytic revolutions via ShapeCustom.ConvertToRevolution_s, and runs targeted ShapeFix_Wire / ShapeFix_Edge gap and curve repairs on faces bordering loose edges.
+
+In-Memory Repair Prototype (OCP 7.9.3.1)
+
+from OCP.BRep import BRep_Tool
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.ShapeBuild import ShapeBuild_ReShape
+from OCP.ShapeCustom import ShapeCustom
+from OCP.ShapeFix import ShapeFix_Edge, ShapeFix_ShapeTolerance, ShapeFix_Wire
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_WIRE
+from OCP.TopExp import TopExp, TopExp_Explorer
+from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+from OCP.TopoDS import TopoDS, TopoDS_Shape
+
+
+def _max_edge_tolerance(shape: TopoDS_Shape) -> float:
+    max_tol = 0.0
+    exp = TopExp_Explorer(shape, TopAbs_EDGE)
+    while exp.More():
+        tol = BRep_Tool.Tolerance_s(TopoDS.Edge_s(exp.Current()))
+        if tol > max_tol:
+            max_tol = tol
+        exp.Next()
+    return max_tol
+
+
+def heal_solid_in_memory_v2(
+    shape: TopoDS_Shape,
+    tol_threshold: float = 0.05,
+    precision: float = 1e-4,
+) -> TopoDS_Shape:
+    """
+    Deep-copy `shape`, recover exact analytic surfaces/curves where possible,
+    and heal wire 3D/2D gaps on faces incident to high-tolerance edges.
+    Returns the original `shape` untouched if validation or tolerance gates fail.
+    """
+    orig_max_tol = _max_edge_tolerance(shape)
+    if orig_max_tol <= tol_threshold:
+        return shape
+
+    # 1. Deep-copy topology and geometry so the caller's input is never mutated in place
+    copied = BRepBuilderAPI_Copy(shape, True, False).Shape()
+
+    # 2. Convert rational B-spline surfaces/curves back to exact analytic revolutions/circles
+    analytic = ShapeCustom.ConvertToRevolution_s(copied)
+    if analytic.IsNull():
+        analytic = copied
+
+    # 3. Map edges -> incident faces to isolate faces bordering bloated edges (e.g., z=50, z=0, cylinder joins)
+    edge_to_faces = TopTools_IndexedDataMapOfShapeListOfShape()
+    TopExp.MapShapesAndAncestors_s(analytic, TopAbs_EDGE, TopAbs_FACE, edge_to_faces)
+
+    target_faces = []
+    seen_face_hashes = set()
+
+    for idx in range(1, edge_to_faces.Extent() + 1):
+        edge = TopoDS.Edge_s(edge_to_faces.FindKey(idx))
+        if BRep_Tool.Degenerated_s(edge):
+            continue
+        if BRep_Tool.Tolerance_s(edge) <= tol_threshold:
+            continue
+
+        face_list = edge_to_faces.FindFromIndex(idx)
+        # Iterate OCP TopTools_ListOfShape via First()/Next() or Python iterator
+        for item in face_list:
+            face = TopoDS.Face_s(item)
+            f_hash = hash(face)
+            if f_hash not in seen_face_hashes:
+                seen_face_hashes.add(f_hash)
+                target_faces.append(face)
+
+    if not target_faces:
+        return shape
+
+    # 4. Run targeted wire-level healing (matching STEPControl_Reader's wire repair stage)
+    context = ShapeBuild_ReShape()
+    sfe = ShapeFix_Edge()
+
+    for face in target_faces:
+        work_face = TopoDS.Face_s(context.Apply(face))
+        exp_w = TopExp_Explorer(work_face, TopAbs_WIRE)
+        while exp_w.More():
+            wire = TopoDS.Wire_s(exp_w.Current())
+            sfw = ShapeFix_Wire(wire, work_face, precision)
+            sfw.SetContext(context)
+            sfw.SetMaxTolerance(tol_threshold)
+
+            sfw.FixReorder()
+            sfw.FixConnected()
+            sfw.FixEdgeCurves()
+            sfw.FixDegenerated()
+            sfw.FixSelfIntersection()
+            sfw.FixLacking(True)
+            sfw.FixClosed()
+            sfw.FixGaps3d()
+            sfw.FixGaps2d()
+
+            if sfw.Perform():
+                new_wire = sfw.Wire()
+                if not new_wire.IsSame(wire):
+                    context.Replace(wire, new_wire)
+            exp_w.Next()
+
+    healed = context.Apply(analytic)
+
+    # 5. Recompute SameParameter and limit tolerance envelopes on healed edges
+    exp_e = TopExp_Explorer(healed, TopAbs_EDGE)
+    while exp_e.More():
+        edge = TopoDS.Edge_s(exp_e.Current())
+        if BRep_Tool.Tolerance_s(edge) > tol_threshold:
+            sfe.FixSameParameter(edge, precision)
+        exp_e.Next()
+
+    tol_limiter = ShapeFix_ShapeTolerance()
+    tol_limiter.LimitTolerance(healed, precision, tol_threshold, TopAbs_EDGE)
+
+    # 6. Strict acceptance gates: must be valid and measurably tighten max edge tolerance
+    if not BRepCheck_Analyzer(healed).IsValid():
+        return shape
+    if _max_edge_tolerance(healed) >= orig_max_tol:
+        return shape
+
+    return healed
+
+# More Gemini Comments:
+
+Key Safeguards Built Into This Version
+
+• Zero in-place mutation. BRepBuilderAPI_Copy(shape, True, False) clones both the topological TShape graph and underlying Geom curves/surfaces up front, guaranteeing shape stays completely unaltered if any gate rejects healed.
+• OCP 7.9.3.1-safe iteration. Avoids .cbegin() on TopTools_ListOfShape by iterating directly over face_list (for item in face_list:) and using ShapeBuild_ReShape to substitute repaired wires cleanly into their parent faces.
+• Analytic recovery before wire trimming. Calling ShapeCustom.ConvertToRevolution_s before ShapeFix_Wire allows FixEdgeCurves, FixGaps3d, and FixGaps2d to snap warped trim loops (such as the z=50 and z=0 caps) onto exact analytic boundaries.
+If you want, I can:
+Update tests/test_pcurve_heal.py to test heal_solid_in_memory_v2 against the captured Chair Tray pre-cut .brep / .step fixtureShow how to add ShapeCustom.DirectFaces_s if any cylindrical or conical faces were stored as B-spline surfaces prior to the boolean cut
