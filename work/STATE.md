@@ -5,10 +5,24 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-31 (reboot prep — repo-wide; full entry on
+`diagnose/spring-winder-quality` STATE.md):_
+- `/tmp/opencode` rescued and now EMPTY: this worktree moved →
+  `/home/dustin/cadrev-fix-spring-winder-exit0`; ~1.5 GB of scratch →
+  `/home/dustin/cadrev-artifacts/tmp-rescue-20261231/` (README maps the
+  cited evidence); 4 regeneratable scratch worktrees + `fresh_clone`
+  removed after verification (zero unique content).
+- NEW STANDING CONVENTION (AGENTS.md): `/tmp/opencode` = ephemeral temp
+  ONLY; permanent scratch pad = `/home/dustin/cadrev-scratch/`; preserved
+  evidence = `/home/dustin/cadrev-artifacts/`; worktrees =
+  `/home/dustin/cadrev-<branch>` siblings. Details: CURRENT_HANDOFF
+  reboot block.
+
 _2026-12-31 night II (Spring Winder EXIT-0 session — branch
-`fix/spring-winder-exit0`, worktree `/tmp/opencode/cadrev-sw`, base
-`253a3b8`; PUSHED 2026-12-31 per Dustin's go-ahead — one policy decision
-(golden ledger) still required):_
+`fix/spring-winder-exit0`, worktree `/home/dustin/cadrev-fix-spring-winder-exit0`
+(moved out of `/tmp/opencode/cadrev-sw` in the 2026-12-31 reboot rescue),
+base `253a3b8`; PUSHED 2026-12-31 per Dustin's go-ahead — one policy
+decision (golden ledger) still required):_
 - **Task:** Dustin's directive: iterate until BOTH Spring Winder fixtures
   exit 0 through `main.run()`, general-purpose improvements only,
   `assemble.py` / `tilted_features.py` / `section_slabs.py` never touched,

@@ -35,6 +35,24 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > any GUI on-screen smoke test (G6). The venv (`.venv/`) and the repo
 > itself persist on disk. Re-run the §0 ritual to confirm.
 
+> **Reboot context (2026-12-31, pre-reboot rescue):** `/tmp/opencode` was
+> rescued and is now EMPTY. This worktree moved via `git worktree move`
+> from `/tmp/opencode/cadrev-sw` to
+> `/home/dustin/cadrev-fix-spring-winder-exit0`; ~1.5 GB of probe scripts /
+> logs / STEP outputs went to
+> `/home/dustin/cadrev-artifacts/tmp-rescue-20261231/` (README inside maps
+> the cited evidence: `diag_face5.py`, `sw_top/bottom.log`,
+> `fullsuite_final.log`, `top_cleaned.stl`, exit-0 `e2e_*.step`). Four
+> regeneratable scratch worktrees (`probe-rim`, `tri-pre/mid/b0d116e`) and
+> the derived `fresh_clone/` were removed after verification (recreation
+> commands: rescue README + regression dossier lines 455-456). **NEW
+> STANDING CONVENTION (AGENTS.md):** `/tmp/opencode` = ephemeral session
+> temp ONLY; permanent scratch pad = `/home/dustin/cadrev-scratch/`;
+> preserved evidence = `/home/dustin/cadrev-artifacts/`; worktrees =
+> `/home/dustin/cadrev-<branch>` siblings; committed docs/tools = `work/`.
+> Post-reboot: re-run the §0 ritual; worktrees are `/home/dustin/cadrev`
+> (diagnose), `/home/dustin/cadrev-planar-decimation`, and this one.
+
 ## 1. Hard rules (invariants — do not reinterpret, do not optimize around)
 
 1. **Never edit:** `hinge.py`, `cone_fit.py`, `primitives.py`,
@@ -68,7 +86,8 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 ## 2. Verified state at handoff (branch `fix/spring-winder-exit0` = both Spring Winder fixtures exit 0 via decimation-recovery fallback; PUSHED 2026-12-31 per Dustin's go-ahead; ONE DECISION NEEDED — default-on policy vs the golden-output ledger, §2/§3 below — re-verify, don't trust)
 
 > **Latest (2026-12-31 night II — Spring Winder EXIT-0 session, branch
-> `fix/spring-winder-exit0` (worktree `/tmp/opencode/cadrev-sw`, base
+> `fix/spring-winder-exit0` (worktree `/home/dustin/cadrev-fix-spring-winder-exit0`,
+> moved out of `/tmp/opencode` in the 2026-12-31 reboot rescue; base
 > `253a3b8` = `diagnose/spring-winder-quality` @ `b920dd3` + merged
 > `feature/planar-decimation` `42e2ed7`): BOTH fixtures now exit 0
 > end-to-end through `main.run()`; pushed 2026-12-31 per Dustin's go-ahead; one POLICY DECISION flagged
@@ -1203,8 +1222,11 @@ commit, push.
   diffs ~1e-4 rel are normal (Dustin's b044f5f passes raw STL
   triangles through for exact volume).
 - **G6. `DISPLAY=:0` available** for real GUI testing; no xvfb.
-- **G7. Fresh clone for self-containment checks:**
-  `/tmp/opencode/fresh_clone` (clone origin/main; run pytest there).
+- **G7. Fresh clone for self-containment checks:** recreate on demand
+  (`git clone` origin/main into /tmp/opencode — EPHEMERAL — or
+  /home/dustin/cadrev-scratch/; run pytest there). The old
+  `/tmp/opencode/fresh_clone` was removed in the 2026-12-31 reboot rescue
+  (HEAD `675edf6` was an ancestor of origin/main — zero unique content).
 - **G8. STEP bytes are NOT a reliable pin — geometry is.** OCCT STEP
   serialisation emits epsilon-level noise (e.g. `CARTESIAN_POINT`
   `-1.23e-16` vs `0.`) that varies run-to-run AND under parallel load

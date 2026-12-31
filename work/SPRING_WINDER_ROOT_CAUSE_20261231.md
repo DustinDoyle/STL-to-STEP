@@ -104,11 +104,13 @@ near-faithful result into the bbox fallback.
 - Fresh runs on current main (branch tree): `main.py` on both fixtures →
   exit=4 both; volumes 64,460.0368 (Bottom) / 399,113.9 (Top) — matches
   `tests/test_spring_winder_fixes.py` pins exactly. Logs:
-  `/tmp/opencode/sw_bottom.log`, `/tmp/opencode/sw_top.log` (regeneratable).
+  `/home/dustin/cadrev-artifacts/tmp-rescue-20261231/sw_bottom.log` +
+  `sw_top.log` (rescued from /tmp/opencode 2026-12-31).
 - Prior full-pipeline logs: `work/regression_bf4f4da_20261230/tier_full/
   20261230-204547-full-gu2ge4qr/logs/086_..._Bottom.stl.log`,
   `087_..._Top.stl.log` (routing + facet-coverage lines quoted above).
-- Probe scripts (scratch, `/tmp/opencode/`, regeneratable):
+- Probe scripts (rescued to `/home/dustin/cadrev-artifacts/tmp-rescue-20261231/`
+  on 2026-12-31):
   `inspect_spring_winder.py` (input inspection), `diag_spring_winder.py`
   (template fit + output), `diag_probes.py` (slab build per axis),
   `diag_verify.py` (compare raises; sliver-removal control),
