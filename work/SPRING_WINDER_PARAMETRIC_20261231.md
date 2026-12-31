@@ -54,7 +54,9 @@ Ported `mesh_hygiene.py` + `tests/test_mesh_hygiene.py` (10/10 PASS) from `origi
 - **All surface:** `in->out` p50 `0.0010`, p95 `0.2536`, p99 `0.9001`, max `2.5187 mm` (`1.59%` > 0.75 mm); `out->in` p50 `0.0010`, p95 `0.3220`, p99 `0.8866`, max `2.7717 mm` (`1.39%` > 0.75 mm).
 - **Excluding back-wall engraving (`|X|<12.5, Y∈[7.5,18.5], Z<-49`):** `in->out` p95 `0.2365`, p99 `0.8179`, max `2.5187 mm` (`1.31%` > 0.75 mm); `out->in` p95 `0.3111`, p99 `0.8813`, max `2.7717 mm` (`1.36%` > 0.75 mm).
 - **Engraving region only:** `in->out` p95 `0.9976`, max `1.0007 mm` (`25.70%` > 0.75 mm); `out->in` p95 `0.7377`, max `0.9604 mm` (`4.73%` > 0.75 mm).
-- **Remaining non-engraving hotspots (> 0.75 mm):** (1) `[-4, -2, -51]` (`~2.5 mm`) where the 30° underside plane meets the curved back wall; (2) `[-17, -4.3, 47]` (`~2.0–2.8 mm`) a local fillet/step on the `Y=-4.3` (`local Y=3.0`) flange.
+- **Diagnosis of the two non-engraving hotspots (> 0.75 mm):**
+  1. **`[-17, -4.3, 47]` (`local [20.4, 3.0, 101.6]`, `2.6–2.8 mm` `out->in`):** verified via `BRepClass3d_SolidClassifier` to be **`TopAbs_IN`** (strictly inside the STEP solid) — **not a B-Rep geometry error**. It is an OCCT `BRepMesh_IncrementalMesh` triangulation bridge across the concave `y=3.0` planar face (`face 96`, the same face noted in `work/SPRING_WINDER_ROOT_CAUSE_20261231.md`).
+  2. **`[-4, -2, -51]` (`~2.5 mm` `in->out`):** a real 1,469-triangle curved blend/fillet (`area ~197 mm²`, `n_med ≈ [0.29, -0.85, 0]`) where the 30° underside plane blends into the `X=31.1` wall and `R=52` curved back wall, plus a `1.2–1.7 mm` step along the 30° transition roof `plane(2)`. Overlap-weighted slab sampling was tested and regressed Euler `-66 -> -68` without reducing `[-4, -2, -51]`, so `5845288` was kept unchanged.
 
 ## 4. Regression & Golden Results (all verified on Stage C `5845288`)
 
@@ -62,7 +64,7 @@ Ported `mesh_hygiene.py` + `tests/test_mesh_hygiene.py` (10/10 PASS) from `origi
 - **Part_Holder:** exit 0, 1,873 faces (`1819P, 54Cy`), volume `295,415.6595 mm³` (-0.274%), Euler `-22` — exact baseline.
 - **4_Squares_Medium_Difficulty.3mf:** exit 0, 4 solids, 50 faces, volume `708,446.7136 mm³` — exact baseline.
 - **Spring Winder Bottom:** exit 0, 122 faces, volume `64,112.5528 mm³` (-0.012%), Euler `-10`, max dev `0.0221 mm`.
-- **`tests/test_spring_winder_fixes.py` + `tests/test_mesh_hygiene.py`:** 12/12 PASS.
+- **Full pytest suite (all 28 files, `-k "not test_gui_unit_choices_cover_known_units"`):** **346 passed, 0 failed, 10 skipped, 1 deselected** (chunk 1: 289 passed / 1 deselected; chunk 2: 41 passed; chunk 3: 12 passed; chunk 4: 4 passed / 10 skipped).
 - **Golden suite (`/workspace/gr28-logs/golden_all.py`, 62 fixtures):** **0 changes vs `golden_baseline.log`** (only the 4 pre-existing ledger diffs remain).
 
 ## 5. Remaining Next Steps
