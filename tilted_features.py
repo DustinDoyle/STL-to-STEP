@@ -1601,7 +1601,8 @@ def _roundtrip_step_solid(solid, check_manifold, solid_tessellates):
     """Export solid to a temporary STEP file and re-import it to rebuild 2D
     pcurves and tighten loose sub-shape tolerances. Returns the reloaded solid
     only if it stays single/valid/manifold, preserves Euler characteristic and
-    face count, and actually tightens max edge tolerance; else None."""
+    face count, and actually tightens max edge tolerance; else None.
+    Relies on an OCCT side effect; see work/OCCT_TOLERANCE_QUIRK.md."""
     tol_before = _max_edge_tolerance(solid)
     euler_before = _solid_euler(solid)
     nfaces_before = len(solid.Faces())

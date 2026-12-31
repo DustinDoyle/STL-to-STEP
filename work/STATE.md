@@ -56,6 +56,9 @@ docs-only commit on main; main suite GREEN at `9362f5c`):_
   integration stays a separate tiny change on main.
 
 _2026-12-31 (cut-and-verify for fillet cuts; fixes the bf4f4da regression):_
+- **Open quirk:** the STEP save + reload fallback relies on an OCCT side effect
+  that is not understood yet; see `work/OCCT_TOLERANCE_QUIRK.md` (follow-up:
+  identify which face boundaries are rebuilt).
 - **Dossier:** fixes the regression documented in
   `work/regression_bf4f4da_20261230/REGRESSION_DOSSIER.md` (§5, §7.4-7.5, §9).
   OCC `Common` can return an empty intersection for near-coplanar/near-tangent
