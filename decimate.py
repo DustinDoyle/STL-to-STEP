@@ -25,6 +25,8 @@ orientation as the patch they replace.
 """
 from __future__ import annotations
 
+import os
+import sys
 from collections import defaultdict
 
 import numpy as np
@@ -989,3 +991,175 @@ def decimate_mesh(verts, tris, tol=DEFAULT_TOL, angle=DEFAULT_ANGLE,
         "angle": angle,
     })
     return DecimateResult(out_verts_arr, out_tris_arr, stats)
+
+
+# --------------------------------------------------------------------------
+# CLI (phase 4):  decimate.py IN OUT [--planar-tol T] [--strict]
+# --------------------------------------------------------------------------
+# End-to-end tool: faceted mesh IN -> shape-preserving decimation -> STEP OUT.
+# Dustin's decision (2026-12-30): the output stays in the STEP family, so the
+# pipeline is  load -> decimate_mesh (collinear-sliver collapse + planar
+# retessellation) -> step_export.mesh_to_step -> verify_step round-trip gate.
+#
+# Heavy imports (trimesh; cadquery/OCP via step_export) are LAZY so that
+# `import decimate` remains the lightweight numpy-only engine documented at the
+# top of this file.  Nothing below the CLI banner runs on import.
+#
+# Exit codes follow the repo contract:
+#   0 OK | 1 ERROR | 2 DECLINED | 3 USAGE | 4 FIDELITY
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_DECLINED = 2
+EXIT_USAGE = 3
+EXIT_FIDELITY = 4
+
+IN_EXTS = (".stl", ".3mf")          # faceted mesh inputs (trimesh)
+STEP_IN_EXTS = (".step", ".stp")    # triangulated STEP inputs (cadquery)
+OUT_EXTS = (".step", ".stp")        # STEP family output (Dustin's decision)
+
+
+def _load_mesh(path):
+    """(verts, tris) float64/int64 from a faceted mesh file.
+
+    STL/3MF go through trimesh (force="mesh" merges duplicate vertices);
+    STEP/STP are tessellated with cadquery.  Raises ValueError for any other
+    extension.  Lazy imports keep this module numpy-only on `import`.
+    """
+    ext = os.path.splitext(path)[1].lower()
+    if ext in IN_EXTS:
+        import trimesh
+        m = trimesh.load(path, force="mesh")
+        return (np.asarray(m.vertices, dtype=np.float64),
+                np.asarray(m.faces, dtype=np.int64))
+    if ext in STEP_IN_EXTS:
+        import cadquery as cq
+        shape = cq.importers.importStep(path)
+        solid = shape.val() if hasattr(shape, "val") else shape
+        cq_verts, cq_tris = solid.tessellate(DEFAULT_TOL)
+        verts = np.array([(v.x, v.y, v.z) for v in cq_verts], dtype=np.float64)
+        tris = np.array(cq_tris, dtype=np.int64)
+        return verts, tris
+    raise ValueError(f"unsupported input extension {ext!r} "
+                     f"(expected one of {IN_EXTS + STEP_IN_EXTS})")
+
+
+def _build_cli_parser():
+    import argparse
+
+    class _Parser(argparse.ArgumentParser):
+        """argparse that exits with our own USAGE code, not argparse's 2, so
+        the documented exit-code contract stays true for bad flags."""
+
+        def error(self, message):  # pragma: no cover - exercised via CLI
+            self.print_usage(sys.stderr)
+            print(f"usage error: {message}", file=sys.stderr)
+            sys.exit(EXIT_USAGE)
+
+    p = _Parser(
+        prog="decimate.py",
+        description="Reduce triangle count on a faceted (mostly planar) mesh "
+                    "without changing its shape, then export a STEP solid.",
+        epilog="Exit codes: 0=OK 1=ERROR 2=DECLINED 3=USAGE 4=FIDELITY")
+    p.add_argument("input",
+                   help=f"faceted mesh to decimate "
+                        f"({', '.join(IN_EXTS + STEP_IN_EXTS)})")
+    p.add_argument("output",
+                   help=f"STEP output path ({', '.join(OUT_EXTS)})")
+    p.add_argument("--planar-tol", type=float, default=DEFAULT_TOL,
+                   metavar="T",
+                   help="planarity distance tolerance in mm for patch grouping "
+                        "(default: %(default)s)")
+    p.add_argument("--strict", action="store_true",
+                   help="merge only exactly-coplanar patches (tol -> 0)")
+    return p
+
+
+def run_cli(argv=None):
+    """CLI entry point. Returns the process exit code (does not sys.exit)."""
+    parser = _build_cli_parser()
+    args = parser.parse_args(argv)
+
+    in_path, out_path = args.input, args.output
+    tol = 0.0 if args.strict else args.planar_tol
+
+    if not os.path.isfile(in_path):
+        print(f"usage error: input not found: {in_path}", file=sys.stderr)
+        return EXIT_USAGE
+    if not out_path.lower().endswith(OUT_EXTS):
+        print(f"usage error: output must end in one of {OUT_EXTS}, "
+              f"got: {out_path!r}", file=sys.stderr)
+        return EXIT_USAGE
+    if tol < 0.0:
+        print(f"usage error: --planar-tol must be >= 0, got {tol}",
+              file=sys.stderr)
+        return EXIT_USAGE
+
+    try:
+        verts, tris = _load_mesh(in_path)
+    except ValueError as exc:
+        print(f"usage error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    except Exception as exc:  # unreadable / malformed input
+        print(f"ERROR: failed to load {in_path}: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    print(f"loaded {in_path}: V={len(verts)} F={len(tris)}")
+
+    # 1) decimate (sliver collapse + planar retessellation), invariants gated
+    try:
+        res = decimate_mesh(verts, tris, tol=tol, collapse_degenerate=True)
+    except DecimateInvariantError as exc:
+        print(f"DECLINED: decimation invariant violated: {exc}",
+              file=sys.stderr)
+        return EXIT_DECLINED
+    except Exception as exc:
+        print(f"ERROR: decimation failed: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    st = res.stats
+    print(f"decimated: F {st['n_tri_in']} -> {st['n_tri_out']} "
+          f"(merged {st['n_merged']}/{st['n_mergeable']} patches, "
+          f"collapsed {st['n_slivers_collapsed']} slivers, "
+          f"{st['n_merge_failed']} patches kept)")
+    print(f"  watertight in/out: {st['watertight_in']}/{st['watertight_out']}  "
+          f"volume in/out: {st['volume_in']:.6g} / {st['volume_out']:.6g}  "
+          f"rel_volume_delta: {st['rel_volume_delta']:.3e}")
+
+    # 2) STEP export (sew -> solid -> validate -> write)
+    try:
+        import step_export as SE
+        step_res = SE.mesh_to_step(res.verts, res.tris, out_path, tol=tol)
+    except Exception as exc:
+        # StepExportError (sew/solid/round-trip gate) -> DECLINED; else ERROR
+        code = EXIT_DECLINED if type(exc).__name__ == "StepExportError" \
+            else EXIT_ERROR
+        print(f"{'DECLINED' if code == EXIT_DECLINED else 'ERROR'}: "
+              f"STEP export failed: {exc}", file=sys.stderr)
+        return code
+
+    print(f"STEP exported: faces={step_res.stats['n_faces']} "
+          f"(patch={step_res.stats['n_patch_faces']} "
+          f"tri={step_res.stats['n_tri_faces']}) "
+          f"volume={step_res.stats['volume']:.6g}")
+
+    # 3) round-trip verification (re-import, 1 solid, volume agreement)
+    try:
+        report = SE.verify_step(out_path, solid=step_res.solid)
+    except Exception as exc:
+        print(f"FIDELITY_FAILED: STEP round-trip verification failed: {exc}",
+              file=sys.stderr)
+        return EXIT_FIDELITY
+
+    print(f"verified: valid={report['valid']} solids=1 "
+          f"rel_volume_delta={report['rel_volume_delta']:.3e}")
+    print(f"RESULT: OK exit={EXIT_OK} in={in_path} out={out_path} "
+          f"tris_in={st['n_tri_in']} tris_out={st['n_tri_out']} "
+          f"faces={step_res.stats['n_faces']} "
+          f"volume={step_res.stats['volume']:.6g}")
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    import os
+    import sys
+    raise SystemExit(run_cli())
