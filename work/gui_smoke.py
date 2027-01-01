@@ -2,20 +2,24 @@
 GUI help/Options menu + unit-of-measure handling; Dustin 2026-12-29:
 folder memory + exit-4 fidelity diagnostics + --recovery policy flag,
 Dustin's 4e52ca6, then exit-5 APPROXIMATED status/note, Dustin's
-aa88284). Builds the real window on
+aa88284; 2026-12-31: conversion-mode radio, feature/gui-3mf-to-stl).
+Builds the real window on
 DISPLAY=:0, asserts the new controls exist, exercises _build_command
 flag-append logic, folder memory (dialogs reopen in the last folder;
 working dir + destination folder persist), the exit-4 fidelity parser /
 note / csv-only report + Layer-3 reason=-token parsing
 (work/PLAN_exit4_useful.md Layers 1-3) + the exit-5 APPROXIMATED row /
-note (incl. the gate-verdict suffix) / csv capture, then destroys
-without saving settings."""
+note (incl. the gate-verdict suffix) / csv capture + the conversion-mode
+radio (template swap, control greying/restore, mode persistence via a
+patched SETTINGS_PATH, and the 3mf _run_worker output collection), then
+destroys without saving settings."""
 import csv
 import json
 import os
 import shutil
 import sys
 import tempfile
+import time
 import tkinter as tk
 from pathlib import Path
 
@@ -312,6 +316,107 @@ try:
     app.chamfer_simplify_var.set(False)
     app.chamfer_level_var.set("Off")
     app.recovery_var.set("parametric")
+
+    # --- Conversion-mode radio (feature/gui-3mf-to-stl) ---
+    check("mode: CONVERSION_MODES is (step, 3mf)",
+          gui.CONVERSION_MODES == ("step", "3mf"))
+    check("mode: 3mf default template targets convert_3mf.py -o {output}",
+          "convert_3mf.py" in gui.DEFAULT_CMD_TEMPLATE_3MF
+          and "{input}" in gui.DEFAULT_CMD_TEMPLATE_3MF
+          and "{output}" in gui.DEFAULT_CMD_TEMPLATE_3MF
+          and "-o" in gui.DEFAULT_CMD_TEMPLATE_3MF)
+    check("mode: persisted mode is a valid choice",
+          app.mode_var.get() in gui.CONVERSION_MODES,
+          repr(app.mode_var.get()))
+    # ttk.Radiobutton's winfo_class is "TRadiobutton" (not a Button), so
+    # match the class directly; the labels are the radio's texts.
+    def find_class(widget, cls):
+        found = []
+        for child in widget.winfo_children():
+            try:
+                if isinstance(child, cls):
+                    found.append(child)
+            except tk.TclError:
+                pass
+            found.extend(find_class(child, cls))
+        return found
+
+    _all_radios = find_class(root, ttk.Radiobutton)
+    _step_radios = [w for w in _all_radios
+                    if w.cget("text") == "STEP reconstruction (main.py)"]
+    _tmf_radios = [w for w in _all_radios
+                   if w.cget("text") == "3MF -> STL export (convert_3mf.py)"]
+    check("mode: both radio buttons exist",
+          len(_step_radios) == 1 and len(_tmf_radios) == 1,
+          f"step={len(_step_radios)} 3mf={len(_tmf_radios)} of {len(_all_radios)}")
+
+    # Toggle behaviour.  The persistence check needs a scratch
+    # SETTINGS_PATH so Dustin's real gui_settings.json stays untouched
+    # (the final no-write assertion below would catch a leak).
+    _orig_mode = app.mode_var.get()
+    _orig_cmd = app.cmd_var.get()
+    # the preceding _build_command checks left a custom template in
+    # cmd_var; the swap below only fires for the DEFAULT templates (a
+    # custom template is user property), so start from the default
+    app.cmd_var.set(gui.DEFAULT_CMD_TEMPLATE)
+    _mode_tmp = Path(tempfile.mkdtemp(dir="/tmp/opencode",
+                                      prefix="gui_smoke_mode_"))
+    _orig_settings_path = gui.SETTINGS_PATH
+    try:
+        gui.SETTINGS_PATH = _mode_tmp / "settings.json"
+        app.mode_var.set("3mf")
+        app._apply_mode_ui()
+        root.update_idletasks()
+        check("mode 3mf: template swapped to the converter default",
+              app.cmd_var.get() == gui.DEFAULT_CMD_TEMPLATE_3MF,
+              app.cmd_var.get())
+        _greyed = ("units_box", "tol_entry", "schema_box", "out_units_box",
+                   "recovery_box", "collision_box", "fillet_check",
+                   "fillet_level_box", "chamfer_check", "chamfer_level_box")
+        _bad_state = [(n, str(getattr(app, n).cget("state")))
+                      for n in _greyed
+                      if str(getattr(app, n).cget("state")) != "disabled"]
+        check("mode 3mf: main.py-only controls greyed out",
+              not _bad_state, str(_bad_state))
+        check("mode 3mf: click persists the mode",
+              json.loads(gui.SETTINGS_PATH.read_text(encoding="utf-8"))
+              .get("mode") == "3mf")
+        # units_var still carries "cm"/"inch" from the flag-append
+        # checks above: 3mf mode must ignore them entirely
+        _cmd3 = app._build_command(dummy_in, _mode_tmp)
+        check("mode 3mf: no main.py-only flags emitted",
+              "convert_3mf.py" in _cmd3
+              and not any(_f in _cmd3 for _f in ("--units", "--out-units",
+                                                 "--skip-fillets",
+                                                 "--skip-chamfers",
+                                                 "--recovery")), _cmd3)
+        app.mode_var.set("step")
+        app._apply_mode_ui()
+        root.update_idletasks()
+        check("mode step: template swapped back",
+              app.cmd_var.get() == gui.DEFAULT_CMD_TEMPLATE,
+              app.cmd_var.get())
+        check("mode step: readonly drop-downs restored (not editable)",
+              str(app.units_box.cget("state")) == "readonly"
+              and str(app.recovery_box.cget("state")) == "readonly"
+              and str(app.collision_box.cget("state")) == "readonly"
+              and str(app.fillet_level_box.cget("state")) == "readonly"
+              and str(app.chamfer_level_box.cget("state")) == "readonly"
+              and str(app.tol_entry.cget("state")) == "normal"
+              and str(app.fillet_check.cget("state")) == "normal")
+        # a custom template survives the swap untouched
+        app.cmd_var.set("mytool {input} {output}")
+        app.mode_var.set("3mf")
+        app._apply_mode_ui()
+        check("mode swap leaves a custom template alone",
+              app.cmd_var.get() == "mytool {input} {output}",
+              app.cmd_var.get())
+    finally:
+        gui.SETTINGS_PATH = _orig_settings_path
+        app.mode_var.set(_orig_mode)
+        app._apply_mode_ui(persist=False)
+        app.cmd_var.set(_orig_cmd)
+        shutil.rmtree(_mode_tmp, ignore_errors=True)
 
     # settings persistence keys are read at init (in_units/out_units validated)
     check("settings path is repo-local", gui.SETTINGS_PATH == REPO / "gui_settings.json")
@@ -959,6 +1064,70 @@ try:
                   "written but is not a fidelity pass; inspect it before "
                   "use"),
               repr(notes4[-1][3]) if notes4 else "no rows")
+
+        # 3mf mode (feature/gui-3mf-to-stl): the worker hands the
+        # destination DIRECTORY to convert_3mf.py and collects the
+        # <stem>*.stl files it wrote (stem glob + mtime window); the
+        # "If file exists" policy does not apply and stale outputs from
+        # an earlier run of the same stem stay out.
+        notes5 = []
+        dest7 = work_dir / "dest7"
+        dest7.mkdir()
+        in_3mf = work_dir / "plate.3mf"
+        in_3mf.write_bytes(b"PK\x03\x04 fake 3mf")
+        # stale output from an "earlier run" of the same stem
+        _stale = dest7 / "plate__stale_run.stl"
+        _stale.write_bytes(b"stale")
+        _old_ts = time.time() - 7200
+        os.utime(_stale, (_old_ts, _old_ts))
+
+        class _FakePopen3mf:
+            returncode = 0
+
+            def __init__(self, args, **kwargs):
+                # the real converter writes its outputs during the run
+                (dest7 / "plate.stl").write_bytes(b"solid a\nendsolid a\n")
+                (dest7 / "plate__part01_Body.stl").write_bytes(
+                    b"solid b\nendsolid b\n")
+
+            def communicate(self):
+                return "convert_3mf: wrote 2 part files\n", ""
+
+        app._update_row = lambda iid, status, t, ok, ex, note: notes5.append(
+            (iid, status, ex, note))
+        _saved_mode_worker = app.mode_var.get()
+        _saved_files_worker = app.files
+        try:
+            app.files = [in_3mf]
+            app.mode_var.set("3mf")
+            app.cmd_var.set(gui.DEFAULT_CMD_TEMPLATE_3MF)
+            gui.subprocess.Popen = _FakePopen3mf
+            app._run_worker(dest7)
+            check("worker 3mf: OK row lists the converter's outputs",
+                  bool(notes5) and notes5[-1][1] == "OK"
+                  and notes5[-1][3] == "plate.stl, plate__part01_Body.stl",
+                  repr(notes5[-1][:3]) if notes5 else "no rows")
+            csvs7 = sorted(dest7.glob("conversion_report_*.csv"))
+            check("worker 3mf: exactly one csv written",
+                  len(csvs7) == 1, str(len(csvs7)))
+            if csvs7:
+                with csvs7[0].open(newline="", encoding="utf-8") as f:
+                    rows7 = list(csv.DictReader(f))
+                check("worker 3mf: csv output_file lists both parts",
+                      bool(rows7)
+                      and rows7[0]["output_file"] == (
+                          str(dest7 / "plate.stl") + ", "
+                          + str(dest7 / "plate__part01_Body.stl")),
+                      repr(rows7[0]["output_file"]) if rows7 else "-")
+                check("worker 3mf: csv output_bytes = sum of both parts",
+                      bool(rows7)
+                      and int(rows7[0]["output_bytes"]) == (
+                          (dest7 / "plate.stl").stat().st_size
+                          + (dest7 / "plate__part01_Body.stl").stat().st_size),
+                      rows7[0]["output_bytes"] if rows7 else "-")
+        finally:
+            app.mode_var.set(_saved_mode_worker)
+            app.files = _saved_files_worker
 
         # _write_reports direct: schema uniformity + unknown-key robustness
         dest3 = work_dir / "dest3"

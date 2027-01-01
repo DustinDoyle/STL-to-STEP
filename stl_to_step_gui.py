@@ -1,4 +1,5 @@
 import csv
+import glob
 import json
 import os
 import re
@@ -17,6 +18,17 @@ from tkinter import filedialog, messagebox, ttk
 # Placeholders available: {input}, {output}, {units}, {tolerance}, {schema}, {extra}
 # -----------------------------------------------------------------------------
 DEFAULT_CMD_TEMPLATE = 'python main.py "{input}" "{output}"'
+
+# Conversion mode radio (feature/gui-3mf-to-stl): "step" runs the main.py
+# STL/STEP -> STEP reconstruction harness; "3mf" runs convert_3mf.py, which
+# exports slicer .3mf projects as watertight .stl part files.  In 3mf mode
+# {output} is the destination DIRECTORY -- convert_3mf names its outputs
+# itself (<stem>.stl / <stem>__<name>.stl / <stem>__partNN_<name>.stl) --
+# and the main.py-only controls (units, tolerance, schema, recovery,
+# fillet/chamfer simplification, collision policy) are greyed out.
+# Persisted via gui_settings.json key "mode".
+CONVERSION_MODES = ("step", "3mf")
+DEFAULT_CMD_TEMPLATE_3MF = 'python convert_3mf.py "{input}" -o "{output}"'
 
 # UI preferences (batch-table column widths, folder memory) persisted
 # here between runs, next to this script.  Git-ignored (see .gitignore).
@@ -96,6 +108,21 @@ WHAT THIS DOES
   The fidelity gate compares the OUTPUT solids against the INPUT body
   and decides OK vs FIDELITY-rejected; the gate is honest, not tuned
   to pass.
+
+CONVERSION MODES (mode radio)
+  "STEP reconstruction (main.py)" is the standard harness above:
+  every queued .stl/.step file runs main.py once and writes a .step.
+  "3MF -> STL export (convert_3mf.py)" runs convert_3mf.py instead:
+  each queued .3mf is exported as watertight .stl part files named
+  <stem>.stl / <stem>__partNN_<name>.stl inside the Destination
+  folder (the {output} placeholder is the destination directory).
+  The 3MF carries its own unit, so the unit/recovery/fillet/chamfer
+  drop-downs and the "If file exists" policy do not apply in this
+  mode and are greyed out; Extra args still works (--merge-plate,
+  --plate N, --center, --emit-manifest, --strict-watertight).
+  Exit codes follow the converter's table: 0 = OK, 1 = error,
+  2 = strict-watertight rejection or bad arguments.  The mode is
+  remembered between sessions (gui_settings.json).
 
 EXIT CODES (per file, column "exit")
   0  OK              converted and passed the fidelity gate
@@ -216,6 +243,107 @@ def batch_report_path(dest_dir: Path, stamp: str, mode: str) -> Path:
     else:
         base = dest_dir / f"conversion_report_{stamp}"
     return base.with_suffix(".csv")
+
+
+def build_command(template, in_path, out_path, *, mode="step", units="",
+                  out_units="", tolerance="", schema="", recovery="",
+                  extra="", fillet_simplify=False, fillet_level="Off",
+                  chamfer_simplify=False, chamfer_level="Off"):
+    """Expand the command template and append the CLI flags the GUI
+    controls when the template does not already carry them.  Pure +
+    module-level so tests can exercise it without Tk (same design as
+    decimate_gui.build_command).
+
+    mode="step" (main.py harness): --units/--out-units/--skip-fillets/
+    --skip-chamfers/--recovery are appended from the GUI controls when
+    the template has no placeholder for them; {tolerance}/{schema} are
+    placeholder-only (main.py accepts but ignores them).
+    mode="3mf" (convert_3mf.py): the main.py-only flags are never
+    appended -- convert_3mf has no --units/--out-units/--skip-fillets/
+    --skip-chamfers/--recovery options (it normalizes units from the
+    3MF archive itself).  Extra args stays available in both modes
+    (--merge-plate, --plate N, --center, --emit-manifest,
+    --strict-watertight).  In 3mf mode out_path is the destination
+    DIRECTORY the converter writes its <stem>*.stl outputs into.
+    """
+    tmpl = (template or "").strip() or (
+        DEFAULT_CMD_TEMPLATE_3MF if mode == "3mf" else DEFAULT_CMD_TEMPLATE)
+    cmd = tmpl.format(
+        input=str(in_path),
+        output=str(out_path),
+        units=(units or "").strip(),
+        tolerance=(tolerance or "").strip(),
+        schema=(schema or "").strip(),
+        out_units=(out_units or "").strip(),
+        recovery=(recovery or "").strip(),
+        extra=(extra or "").strip(),
+    )
+    # If placeholders weren't used in the template, append extra args cleanly
+    extra = (extra or "").strip()
+    if extra and "{extra}" not in tmpl:
+        cmd = f"{cmd} {extra}"
+    if mode == "3mf":
+        # convert_3mf.py implements none of the main.py-only flags below;
+        # emitting them would make the converter exit 2 (argparse).
+        return cmd
+    # Units: the drop-downs are the primary control (Dustin 2026-12-28);
+    # append the flags when the template has no placeholder for them.
+    units = (units or "").strip()
+    if units and "{units}" not in tmpl:
+        cmd = f"{cmd} --units {units}"
+    out_units = (out_units or "").strip()
+    if out_units and "{out_units}" not in tmpl:
+        cmd = f"{cmd} --out-units {out_units}"
+    # Fillet/chamfer simplification (Dustin 2026-12-28; fine-grained
+    # level emission 2026-12-29).  The drop-down level maps to an
+    # explicit main.py word (Low->low, Medium->med, High->high; High
+    # suppresses deeply integrated blends on top of med with med
+    # fallback, c49801c).  The flags are skipped when the template
+    # already carries them.  Chamfer emission uses Dustin's 6e56659
+    # --skip-chamfers (same word set; its med/high currently run as
+    # low until implemented).
+    if fillet_simplify and (fillet_level or "Off") != "Off":
+        if "--skip-fillets" not in cmd:
+            level = FILLET_LEVEL_FLAGS.get(fillet_level, "low")
+            cmd = f"{cmd} --skip-fillets {level}"
+    if chamfer_simplify and (chamfer_level or "Off") != "Off":
+        if "--skip-chamfers" not in cmd:
+            level = CHAMFER_LEVEL_FLAGS.get(chamfer_level, "low")
+            cmd = f"{cmd} --skip-chamfers {level}"
+    # Recovery policy (Dustin's 4e52ca6 --recovery, 2026-12-29):
+    # appended only when the mode differs from the pipeline default
+    # ("parametric" is main.py's default, so the standard command
+    # line stays clean); skipped when the template already carries
+    # the flag (same guard as --skip-fillets/--skip-chamfers).
+    recovery = (recovery or "").strip()
+    if recovery and recovery != "parametric" and "{recovery}" not in tmpl:
+        if "--recovery" not in cmd:
+            cmd = f"{cmd} --recovery {recovery}"
+    return cmd
+
+
+def collect_converted_outputs(dest_dir, stem, since_wall):
+    """The STL files convert_3mf.py wrote for input `stem` into
+    `dest_dir` since unix timestamp `since_wall` (the per-file batch
+    start).  The converter names its outputs <stem>.stl,
+    <stem>__<name>.stl or <stem>__partNN_<name>.stl, so a stem glob
+    plus an mtime window picks out just this conversion's outputs
+    (stale outputs from an earlier run of the same stem are older).
+    glob.escape keeps pathological stems (e.g. "we[ird]") from being
+    read as glob character classes.  A 1-second slack covers coarse
+    filesystem timestamp granularity.  Returns a sorted list of Paths
+    (empty when nothing was written)."""
+    pattern = str(Path(dest_dir) / (glob.escape(str(stem)) + "*.stl"))
+    slack = 1.0
+    found = []
+    for candidate in glob.glob(pattern):
+        try:
+            p = Path(candidate)
+            if p.is_file() and p.stat().st_mtime >= since_wall - slack:
+                found.append(p)
+        except OSError:
+            continue
+    return sorted(found)
 
 
 # Plain-English explanations of the conversion tools' exit codes, shown in
@@ -665,6 +793,38 @@ class STLToSTEPGui:
     def _build_ui(self):
         pad = {"padx": 8, "pady": 4}
 
+        # --- Conversion Mode (feature/gui-3mf-to-stl) ---
+        # "step" = the main.py STL/STEP -> STEP reconstruction harness;
+        # "3mf" = convert_3mf.py slicer-project -> watertight .stl part
+        # export.  Switching modes swaps the command template (when it
+        # still carries the other mode's default) and greys out the
+        # main.py-only controls; the mode persists via the "mode" key of
+        # gui_settings.json.
+        mode_frame = ttk.LabelFrame(self.root, text="Conversion Mode")
+        mode_frame.pack(fill="x", **pad)
+        saved_mode = self._load_settings().get("mode", "step")
+        if saved_mode not in CONVERSION_MODES:
+            saved_mode = "step"
+        self.mode_var = tk.StringVar(value=saved_mode)
+        for col, (mode_val, mode_label) in enumerate((
+                ("step", "STEP reconstruction (main.py)"),
+                ("3mf", "3MF -> STL export (convert_3mf.py)"))):
+            ttk.Radiobutton(mode_frame, text=mode_label, value=mode_val,
+                            variable=self.mode_var,
+                            command=self._apply_mode_ui).grid(
+                row=0, column=col, sticky="w", padx=6, pady=4)
+        ToolTip(mode_frame,
+                "Which converter \"Run Batch\" drives, one file per run.\n"
+                "STEP reconstruction queues .stl/.step through main.py\n"
+                "(parametric B-Rep + fidelity gate, one .step per file).\n"
+                "3MF export queues .3mf slicer projects through\n"
+                "convert_3mf.py (watertight .stl part files written into\n"
+                "the Destination folder; the units/recovery/fillet/"
+                "chamfer controls\nand the file-exists policy are\n"
+                "main.py-only and grey out in this mode).  Extra args\n"
+                "still work in both modes (--merge-plate, --plate N,\n"
+                "--center, --emit-manifest, --strict-watertight for 3mf).")
+
         # --- CLI Configuration ---
         cfg_frame = ttk.LabelFrame(self.root, text="CLI Command Configuration")
         cfg_frame.pack(fill="x", **pad)
@@ -682,7 +842,10 @@ class STLToSTEPGui:
                 "when the template has no such placeholder.  The Recovery\n"
                 "policy drop-down likewise appends --recovery when the mode is\n"
                 "not the pipeline default (parametric).  {tolerance}/{schema}\n"
-                "are still reserved (main.py accepts, ignores).")
+                "are still reserved (main.py accepts, ignores).\n"
+                "In 3mf mode the template is convert_3mf.py's and {output}\n"
+                "is the Destination folder (the converter names its .stl\n"
+                "outputs itself); the main.py-only flags are never appended.")
 
         ttk.Label(cfg_frame, text="Working dir (main.py folder):").grid(row=1, column=0, sticky="w", padx=6, pady=4)
         # Default to the folder this script lives in (= repo root, where
@@ -852,10 +1015,10 @@ class STLToSTEPGui:
         if self.fillet_simplify_var.get() and self.fillet_level_var.get() == "Off":
             self.fillet_level_var.set("Low")  # checked implies an active level
 
-        ttk.Checkbutton(simp_frame, text="Ignore fillets",
-                        variable=self.fillet_simplify_var,
-                        command=self._on_fillet_check).grid(
-            row=0, column=0, sticky="w", padx=6, pady=4)
+        self.fillet_check = ttk.Checkbutton(simp_frame, text="Ignore fillets",
+                                            variable=self.fillet_simplify_var,
+                                            command=self._on_fillet_check)
+        self.fillet_check.grid(row=0, column=0, sticky="w", padx=6, pady=4)
         ttk.Label(simp_frame, text="Aggressiveness:").grid(
             row=0, column=1, sticky="e", padx=(12, 0))
         self.fillet_level_box = ttk.Combobox(simp_frame, textvariable=self.fillet_level_var,
@@ -886,10 +1049,10 @@ class STLToSTEPGui:
         if self.chamfer_simplify_var.get() and self.chamfer_level_var.get() == "Off":
             self.chamfer_level_var.set("Low")
 
-        ttk.Checkbutton(simp_frame, text="Ignore chamfers",
-                        variable=self.chamfer_simplify_var,
-                        command=self._on_chamfer_check).grid(
-            row=1, column=0, sticky="w", padx=6, pady=4)
+        self.chamfer_check = ttk.Checkbutton(simp_frame, text="Ignore chamfers",
+                                             variable=self.chamfer_simplify_var,
+                                             command=self._on_chamfer_check)
+        self.chamfer_check.grid(row=1, column=0, sticky="w", padx=6, pady=4)
         ttk.Label(simp_frame, text="Aggressiveness:").grid(
             row=1, column=1, sticky="e", padx=(12, 0))
         self.chamfer_level_box = ttk.Combobox(simp_frame, textvariable=self.chamfer_level_var,
@@ -1008,9 +1171,46 @@ class STLToSTEPGui:
         # file intake that actually works (see parse_pasted_paths).
         self.root.bind("<Control-v>", self._on_ctrl_v)
 
+        # Apply the persisted conversion mode (template swap + control
+        # greying) now that every widget it touches exists; persist=False
+        # keeps startup from rewriting gui_settings.json (work/gui_smoke.py
+        # pins that invariant).
+        self._apply_mode_ui(persist=False)
+
     # -------------------------------------------------------------------------
     # UI Handlers
     # -------------------------------------------------------------------------
+    def _apply_mode_ui(self, persist=True):
+        """React to the conversion-mode radio: swap the command template
+        when it still carries the other mode's default (a custom template
+        is always left alone) and enable/disable the main.py-only
+        controls.  Called on every radio click (persist=True saves the
+        mode at once) and once at the end of _build_ui with
+        persist=False so startup never rewrites gui_settings.json."""
+        is_3mf = self.mode_var.get() == "3mf"
+        current = self.cmd_var.get().strip()
+        if is_3mf and current == DEFAULT_CMD_TEMPLATE:
+            self.cmd_var.set(DEFAULT_CMD_TEMPLATE_3MF)
+        elif not is_3mf and current == DEFAULT_CMD_TEMPLATE_3MF:
+            self.cmd_var.set(DEFAULT_CMD_TEMPLATE)
+        # Widgets that grey out in 3mf mode, each with the state it takes
+        # when re-enabled: the read-only drop-downs must come back as
+        # "readonly" (not "normal", which would make them editable).
+        for widget, enabled_state in (
+                (self.units_box, "readonly"),
+                (self.tol_entry, "normal"),
+                (self.schema_box, "readonly"),
+                (self.out_units_box, "readonly"),
+                (self.recovery_box, "readonly"),
+                (self.collision_box, "readonly"),
+                (self.fillet_check, "normal"),
+                (self.fillet_level_box, "readonly"),
+                (self.chamfer_check, "normal"),
+                (self.chamfer_level_box, "readonly")):
+            widget.config(state="disabled" if is_3mf else enabled_state)
+        if persist:
+            self._save_settings()
+
     def _load_settings(self) -> dict:
         """User preferences (e.g. column widths); empty dict if absent/corrupt."""
         try:
@@ -1066,6 +1266,9 @@ class STLToSTEPGui:
                 c: int(self.tree.column(c, "width")) for c in self.tree["columns"]
             }
             settings["collision_policy"] = self.collision_var.get()
+            # Conversion mode radio (feature/gui-3mf-to-stl): "step" or
+            # "3mf"; applied at startup by _apply_mode_ui.
+            settings["mode"] = self.mode_var.get()
             settings["in_units"] = self.units_var.get()
             settings["out_units"] = self.out_units_var.get()
             settings["write_reports"] = bool(self.write_reports_var.get())
@@ -1486,61 +1689,34 @@ class STLToSTEPGui:
         self.status_var.set("Cancelling...")
 
     def _build_command(self, in_path: Path, out_path: Path) -> str:
-        tmpl = self.cmd_var.get().strip()
-        cmd = tmpl.format(
-            input=str(in_path),
-            output=str(out_path),
-            units=self.units_var.get().strip(),
-            tolerance=self.tol_var.get().strip(),
-            schema=self.schema_var.get().strip(),
-            out_units=self.out_units_var.get().strip(),
-            recovery=self.recovery_var.get().strip(),
-            extra=self.extra_var.get().strip(),
+        """Instance wrapper around the pure module-level build_command():
+        reads the GUI controls and forwards them (same pattern as
+        decimate_gui._build_command).  out_path is the destination
+        DIRECTORY in 3mf mode -- convert_3mf.py names its .stl outputs
+        itself -- and a .step file path in step mode."""
+        return build_command(
+            self.cmd_var.get(),
+            in_path,
+            out_path,
+            mode=self.mode_var.get(),
+            units=self.units_var.get(),
+            out_units=self.out_units_var.get(),
+            tolerance=self.tol_var.get(),
+            schema=self.schema_var.get(),
+            recovery=self.recovery_var.get(),
+            extra=self.extra_var.get(),
+            fillet_simplify=bool(self.fillet_simplify_var.get()),
+            fillet_level=self.fillet_level_var.get(),
+            chamfer_simplify=bool(self.chamfer_simplify_var.get()),
+            chamfer_level=self.chamfer_level_var.get(),
         )
-        # If placeholders weren't used in the template, append extra args cleanly
-        extra = self.extra_var.get().strip()
-        if extra and "{extra}" not in tmpl:
-            cmd = f"{cmd} {extra}"
-        # Units: the drop-downs are the primary control (Dustin 2026-12-28);
-        # append the flags when the template has no placeholder for them.
-        units = self.units_var.get().strip()
-        if units and "{units}" not in tmpl:
-            cmd = f"{cmd} --units {units}"
-        out_units = self.out_units_var.get().strip()
-        if out_units and "{out_units}" not in tmpl:
-            cmd = f"{cmd} --out-units {out_units}"
-        # Fillet/chamfer simplification (Dustin 2026-12-28; fine-grained
-        # level emission 2026-12-29).  The drop-down level maps to an
-        # explicit main.py word (Low->low, Medium->med, High->high;
-        # High suppresses deeply integrated blends on top of
-        # med with med fallback, c49801c).  The flags are skipped when
-        # the template already carries them.  Chamfer emission uses
-        # Dustin's 6e56659 --skip-chamfers (same word set; its med/high
-        # currently run as low until implemented).
-        if self.fillet_simplify_var.get() and self.fillet_level_var.get() != "Off":
-            if "--skip-fillets" not in cmd:
-                level = FILLET_LEVEL_FLAGS.get(self.fillet_level_var.get(), "low")
-                cmd = f"{cmd} --skip-fillets {level}"
-        if self.chamfer_simplify_var.get() and self.chamfer_level_var.get() != "Off":
-            if "--skip-chamfers" not in cmd:
-                level = CHAMFER_LEVEL_FLAGS.get(self.chamfer_level_var.get(), "low")
-                cmd = f"{cmd} --skip-chamfers {level}"
-        # Recovery policy (Dustin's 4e52ca6 --recovery, 2026-12-29):
-        # appended only when the mode differs from the pipeline default
-        # ("parametric" is main.py's default, so the standard command
-        # line stays clean); skipped when the template already carries
-        # the flag (same guard as --skip-fillets/--skip-chamfers).
-        recovery = self.recovery_var.get().strip()
-        if recovery and recovery != "parametric" and "{recovery}" not in tmpl:
-            if "--recovery" not in cmd:
-                cmd = f"{cmd} --recovery {recovery}"
-        return cmd
 
     def _run_worker(self, dest: Path):
         results = []
         total = len(self.files)
         cwd = self.cwd_var.get().strip() or None
         collision_mode = self.collision_var.get()
+        is_3mf = self.mode_var.get() == "3mf"
         sticky_action = None  # set once the user opts into "apply to all"
         manual_stem = None    # user-typed rename for the CURRENT file only
         batch_start = time.perf_counter()
@@ -1551,9 +1727,19 @@ class STLToSTEPGui:
                 break
 
             iid = str(in_path.resolve())
-            out_path = dest / f"{in_path.stem}.step"
+            if is_3mf:
+                # convert_3mf.py names its outputs itself
+                # (<stem>.stl / <stem>__<name>.stl /
+                # <stem>__partNN_<name>.stl): the destination
+                # directory IS the output, the "if file exists"
+                # policy does not apply, and the files this run
+                # writes are collected by stem glob + mtime window
+                # after the command finishes.
+                out_path = dest
+            else:
+                out_path = dest / f"{in_path.stem}.step"
 
-            if out_path.exists():
+            if not is_3mf and out_path.exists():
                 action = collision_mode.lower()
                 if action == "ask":
                     if sticky_action is not None:
@@ -1595,6 +1781,10 @@ class STLToSTEPGui:
             self._update_row(iid, "Running…", "-", "-", "-", "")
             cmd_str = self._build_command(in_path, out_path)
             t0 = time.perf_counter()
+            # Wall-clock start for the 3mf-mode output window
+            # (collect_converted_outputs compares file mtimes;
+            # time.perf_counter() is monotonic and cannot).
+            since_wall = time.time()
             exit_code = None
             stderr_text = ""
             stdout_text = ""
@@ -1623,7 +1813,20 @@ class STLToSTEPGui:
 
             elapsed = round(time.perf_counter() - t0, 3)
             in_bytes = in_path.stat().st_size if in_path.exists() else 0
-            out_bytes = out_path.stat().st_size if out_path.exists() else 0
+            if is_3mf:
+                # The converter's outputs for this file: everything
+                # matching <stem>*.stl in the destination written since
+                # this run started (stale outputs from an earlier run of
+                # the same stem are older and stay out).
+                outputs = collect_converted_outputs(
+                    dest, in_path.stem, since_wall)
+                out_bytes = sum(p.stat().st_size for p in outputs)
+                output_field = (", ".join(str(p) for p in outputs)
+                                or str(dest))
+            else:
+                outputs = []
+                out_bytes = out_path.stat().st_size if out_path.exists() else 0
+                output_field = str(out_path)
             stderr_snippet = " ".join(stderr_text.strip().split())[:240]
 
             # Fidelity diagnostics (work/PLAN_exit4_useful.md Layer 2):
@@ -1650,7 +1853,7 @@ class STLToSTEPGui:
 
             results.append({
                 "input_file": str(in_path),
-                "output_file": str(out_path),
+                "output_file": output_field,
                 "status": status,
                 "duration_s": elapsed,
                 "input_bytes": in_bytes,
@@ -1662,7 +1865,14 @@ class STLToSTEPGui:
             })
 
             if status == "OK":
-                note = out_path.name
+                if is_3mf:
+                    # Name the .stl files the converter wrote (the
+                    # destination directory alone says nothing).
+                    note = (_clip_middle(", ".join(p.name for p in outputs), 200)
+                            if outputs else
+                            "exit 0 — no .stl files found in destination")
+                else:
+                    note = out_path.name
             else:
                 # Plain-English explanation of the exit code in the note
                 # column itself (Dustin 2026-12-28), followed by the raw
