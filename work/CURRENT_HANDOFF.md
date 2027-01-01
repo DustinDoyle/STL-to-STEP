@@ -145,13 +145,24 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > intermediate figure). Local main = origin/main = `beb19e1`.
 > **GUI live-queue port finished** on `feature/gui-3mf-to-stl` @ `79ce593`
 > (pushed): suite **367 passed / 10 skipped / 0 failed**; gui_smoke REPO
-> resolved from script location. **Inbox triage:** all 46 `/inbox` parts
-> run through the fixed pipeline → 8 rc=0 / 4 rc=2 / 34 rc=4 (results:
-> `cadrev-scratch/inbox_triage_angle_tests_0addf51_20270101.txt`; the
-> `deviation max=` column greps the FIRST match — rc column is the
-> signal). Baseline comparison (unfixed main, full logs) + full suite on
-> `beb19e1` were still running at session end (logs in
-> `cadrev-scratch/pytest_logs/` + `/tmp/opencode/inbox_out/`).
+> resolved from script location. **Full suite on `beb19e1`: 362 passed /
+> 2 skipped / 0 failed** (log `cadrev-scratch/pytest_logs/
+> main_beb19e1_full.log`). **Inbox triage (46 parts, fixed vs unfixed
+> baseline): 8 rc=0 / 4 rc=2 / 34 rc=4, 45/46 rc identical.** All 4 rc=2
+> share ONE open routing class — "boxes in 0 solid(s)": non-axis-aligned
+> plane patches the box template cannot prismatize (same gap as Level 3;
+> fix direction = oblique planar-patch reconstruction):
+> `5-10_arc_with_flats_extruded.step`, `Stock_A3_Very_Simple.step`,
+> `Stock_Extremely_Simple.stl`, `Vacuum Port Nut.stl`.
+> ⚠ **ST60 Dustin Cover No Opening = Stage F regression signal
+> (rc=0 → rc=4, NOT the planar fix):** pre-Stage-F, `cavities.recover`
+> rescued ST60 at dev 0.8118 mm < 0.8420 limit (0.03 mm margin);
+> `beb19e1` degrades that rescue to dev 4.8086 mm / vol err 6.179%.
+> Only production delta `901e9b9→beb19e1` is `section_slabs.py` (Grok
+> Stage F); ST60 never reaches the planar fallback (main.py:773 gates on
+> DECLINED; `_run` returns FIDELITY). Suite-invisible (inbox out of
+> suite). Evidence: STATE.md top entry + baseline log. For Dustin/Grok —
+> Stage F changed this part's cavity sub-reconstruction.
 > **Open for Dustin:** non-.md review list for merges now ALSO includes
 > the angle_tests set (`planar_polyhedra.py`,
 > `tests/test_planar_polyhedra.py`, 9 fixtures, root-cause doc).

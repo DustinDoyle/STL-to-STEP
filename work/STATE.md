@@ -49,14 +49,44 @@ asleep, autonomous; dev branches pushed, nothing merged):_
   logic; gui_smoke REPO path resolved from script location. **Full suite:
   367 passed / 10 skipped / 0 failed (36:37).** 17/17 AST GUI tests,
   gui_smoke ALL PASS, live-queue probe green on branch.
-- **Inbox triage (all 46 `/inbox` parts through the FIXED pipeline,
-  angle_tests branch):** 8 × rc=0, 4 × rc=2 (2 are `.step` inputs;
-  `Stock_Extremely_Simple.stl`, `Vacuum Port Nut.stl`), 34 × rc=4.
-  Results: `cadrev-scratch/inbox_triage_angle_tests_0addf51_20270101.txt`.
-  GOTCHA: the `deviation max=` column greps the FIRST match (early-
-  candidate artifact — e.g. Ez-Up rc=0 shows 33.15); the `rc` column is
-  the signal. Baseline comparison (unfixed main `beb19e1`, full per-part
-  logs) running at session end to quantify the fix's inbox impact.
+- **Inbox triage (all 46 `/inbox` parts, FIXED branch vs unfixed-main
+  baseline):** 8 × rc=0, 4 × rc=2, 34 × rc=4; **45/46 rc identical**
+  baseline-vs-fixed. Results: `cadrev-scratch/
+  inbox_triage_angle_tests_0addf51_20270101.txt` +
+  `inbox_triage_baseline_beb19e1_20270101.txt` (baseline has full
+  per-part logs). GOTCHA: the `deviation max=` column greps the FIRST
+  match (early-candidate artifact); the `rc` column is the signal.
+  - **ST60 Dustin Cover No Opening = Stage F REGRESSION SIGNAL
+    (rc=0 → rc=4, NOT caused by the planar fix):** on `901e9b9` the
+    normal route fidelity-FAILs (17 solids, 78.75% unfilled) but
+    `cavities.recover` rescues with 1 solid at dev **0.8118 mm** <
+    0.8420 limit (0.03 mm margin!) / vol err 0.015% → rc=0. On
+    `beb19e1` the SAME cavity-rescue solid degrades to dev **4.8086 mm**
+    / vol err **6.179%** → rc=4 (garbage 17-solid output retained).
+    Only production-code delta `901e9b9→beb19e1` is `section_slabs.py`
+    (Grok Stage F) → attribution solid; ST60 never reaches the planar
+    fallback (`_run` returns FIDELITY, not DECLINED; main.py:773 gates
+    on DECLINED). Suite-invisible (inbox is out-of-suite). For
+    Dustin/Grok: Stage F changed the cavity sub-reconstruction of this
+    part; the pre-Stage-F pass was razor-thin, but 0.81→4.81 mm is not
+    noise. Logs: `/tmp/opencode/inbox_out_main/logs/ST60 Dustin Cover
+    No Opening .log` lines 124-168.
+  - Filament Bearing Roller: output volume differs between section_slabs
+    versions (100,013.17 vs 99,985.44 mm³, −0.028%), both rc=4;
+    `b59230e` (fix + Stage F) matches the baseline EXACTLY → the planar
+    fix has zero effect on it.
+  - **4 × rc=2 = one shared open routing class: "boxes in 0 solid(s)"**
+    (non-axis-aligned plane patches the box template cannot prismatize —
+    same gap as Level 3): `5-10_arc_with_flats_extruded.step` (6 patches,
+    2 non-axis-aligned), `Stock_A3_Very_Simple.step` (356/327; STEP
+    faceted-mesh warning), `Stock_Extremely_Simple.stl` (153/137; known
+    stabilizing XFAIL), `Vacuum Port Nut.stl` (1734/1596). Fix direction
+    = oblique planar-patch reconstruction (see angle_tests root-cause
+    doc §Level 3).
+  - rc=0 on fixed branch (8): 1913 Rail (dev 0.0000), 4_Squares_Medium,
+    Ez-Up Canopy Leg Support, Funnel_Cake Hard + Medium, ST60 Cover No
+    Opening (via cavities rescue — see regression above), Shoulder_Pad,
+    Trailer Light Bracket Strait.
 - **Open (unchanged):** Dustin's non-.md review for dev-branch merges
   (painted: `convert_3mf.py`+`tests/test_3mf.py`; GUI:
   `stl_to_step_gui.py`+`tests/test_gui_conversion_modes.py`+
