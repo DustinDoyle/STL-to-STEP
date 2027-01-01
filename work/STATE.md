@@ -5,6 +5,31 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2027-01-01 (late) (GUI-file exception + live-queue batch):_
+- **Permanent rule exception (Dustin):** `stl_to_step_gui.py` is
+  LOCAL-AGENT-OWNED — editable without prior permission; exempt from
+  the no-`.py`-on-main rule (recorded in `CURRENT_HANDOFF.md` §1 rule
+  11, commit `5cc16df`).
+- **Live-queue batch (main @ `aa33533`):** `_run_worker` no longer
+  iterates a start-of-batch snapshot — it re-reads `self.files` every
+  pass, so files ADDED mid-run are picked up in queue order, files
+  REMOVED before their turn are skipped, and inputs that VANISH from
+  disk are recorded SKIPPED; the batch never stops early. Verified
+  headless with the real worker + fake subprocess mutating the queue
+  mid-run (`cadrev-scratch/probe_scripts/test_queue_live.py`:
+  processed A,C,E — B removed, D vanished, E added — all correct).
+  `gui_smoke.py` 167/168 — the 1 failure (`skipped-style record`
+  report-name check) is PRE-EXISTING and environment-dependent: it
+  assumes per-run naming while Dustin's real `gui_settings.json` has
+  `log_mode: "daily"`; reproduces on unmodified code (stash-verified).
+  A one-line smoke fix (set `log_mode_var` to per-run in that check)
+  awaits Dustin's OK since `work/gui_smoke.py` is not exempt.
+  34/34 AST-extraction tests pass. **Merge note:** `main` and
+  `feature/gui-3mf-to-stl` now conflict in `_run_worker` (3mf mode
+  body vs live-queue loop) — small/mechanical to resolve at merge time.
+- Dev-branch review still pending (unchanged: painted-supports,
+  gui-3mf-to-stl, spring-winder pins).
+
 _2027-01-01 (fetch + deviation pins + dev-branch pushes + main-checkout
 rule):_
 - **Fetch:** no upstream movement — all origins unchanged since the
