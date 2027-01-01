@@ -113,10 +113,29 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
     any change, and keep the AST-extraction test convention (never import
     the tkinter GUI module directly in tests).
 
-## 2. Verified state at handoff (origin/main `569613f` = Grok parametric merged + Stage D, E2E re-verified; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `f69d159`, `test/spring-winder-e2e-pins` @ `9fbbc06`, `diagnose/spring-winder-quality` @ this commit — re-verify, don't trust)
+## 2. Verified state at handoff (origin/main `aa33533` = Grok parametric + diagnose-docs merge + GUI-file exception + live-queue batch; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `f69d159`, `test/spring-winder-e2e-pins` @ `9fbbc06` — re-verify, don't trust)
 
-> **Latest (2027-01-01 — fetch + deviation pins + dev-branch pushes +
-> main-checkout rule):** `git fetch` found **no upstream movement**
+> **Latest (2027-01-01, late — GUI-file exception + live-queue
+> batch):** Dustin granted a **permanent exception**:
+> `stl_to_step_gui.py` is local-agent-owned and may be edited without
+> prior permission (recorded in §1 rule 11, `5cc16df`). Acting on it,
+> **main @ `aa33533` makes the batch queue LIVE**: `_run_worker`
+> re-reads `self.files` every pass instead of iterating a start-of-batch
+> snapshot, so files added mid-run are picked up in queue order, files
+> removed before their turn are skipped, and inputs that vanish from
+> disk are recorded SKIPPED — the batch never stops early. Verified
+> headless with the real worker + a fake subprocess mutating the queue
+> mid-run (`cadrev-scratch/probe_scripts/test_queue_live.py`).
+> `gui_smoke.py` 167/168 — the one failure is pre-existing +
+> environment-dependent (report-name check assumes per-run naming;
+> Dustin's real settings use `log_mode: "daily"`; stash-verified on
+> unmodified code). A one-line smoke fix awaits Dustin's OK
+> (`work/gui_smoke.py` is not exempt). **Merge note:** main vs
+> `feature/gui-3mf-to-stl` now conflict in `_run_worker` (3mf body vs
+> live-queue loop) — small/mechanical at merge time.
+
+> **2027-01-01 — fetch + deviation pins + dev-branch pushes +
+> main-checkout rule:** `git fetch` found **no upstream movement**
 > (all origins unchanged: main/grok `569613f`, diagnose `6c77f25`→now
 > pushed further, planar-decimation `2423e35`). **Spring Winder Top/Bottom
 > now pinned through the deviation gate:** new branch
