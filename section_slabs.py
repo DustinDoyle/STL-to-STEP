@@ -1199,7 +1199,7 @@ def _extrude_face_along_axis(face, axis, lo, hi):
 
 
 def _build_drafted_band(body, axis, lo, hi, ang_deg, sample_level, wide_lo,
-                        registry=None, tol=0.04):
+                        registry=None, tol=0.04, seg_registry=None):
     """Build a tapered/chamfered slab on [lo, hi] via BRepOffsetAPI_DraftAngle.
 
     Extrudes the outer contour sampled at sample_level, selects outer wall faces
@@ -1218,7 +1218,7 @@ def _build_drafted_band(body, axis, lo, hi, ang_deg, sample_level, wide_lo,
     narrows, _ = _split_section_loops(body, axis, narrow_lv, registry=None)
     if len(outers) != 1 or not narrows:
         return None
-    face = _build_validated_face(outers[0], [], axis, lo, tol)
+    face = _build_validated_face(outers[0], [], axis, lo, tol, seg_registry=seg_registry)
     if face is None:
         return None
     raw = _extrude_face_along_axis(face, axis, lo, hi)
@@ -1328,6 +1328,7 @@ def _build_along_axis_drafted(body, axis, bands, cones=None):
             extend_hi[idx - 1] = hi
 
     registry = [] if _CANONICALIZE_LOOPS else None
+    seg_registry = {"lines": [], "arcs": []} if _CANONICALIZE_LOOPS else None
     intervals = list(enumerate(zip(ls[:-1], ls[1:])))
     order = sorted(
         intervals,
@@ -1346,7 +1347,8 @@ def _build_along_axis_drafted(body, axis, bands, cones=None):
             else:
                 sample = lo + eps if wide_lo else hi - eps
             s = _build_drafted_band(
-                body, axis, lo, hi, ang, sample, wide_lo, registry=registry
+                body, axis, lo, hi, ang, sample, wide_lo, registry=registry,
+                seg_registry=seg_registry
             )
             if s is not None:
                 any_drafted = True
@@ -1356,7 +1358,7 @@ def _build_along_axis_drafted(body, axis, bands, cones=None):
             mid = 0.5 * (lo + hi)
             elo = extend_lo.get(idx, lo)
             ehi = extend_hi.get(idx, hi)
-            s = _extrude_section(body, axis, mid, elo, ehi, registry=registry)
+            s = _extrude_section(body, axis, mid, elo, ehi, registry=registry, seg_registry=seg_registry)
         if s is None:
             return None, ls
         parts.append(s)
@@ -1715,6 +1717,42 @@ def _build_along_axis_oblique(body, axis, planes, cones=None):
         if s is None:
             return None, ls
         parts.append(s)
+        # If an underside oblique plane (n[axis] < -0.05) cuts through [lo, hi],
+        # also extrude the un-cut upper section clipped to the plane's 3D bbox
+        # so the oblique cutter trims a full solid without recessed grooves.
+        for p in use_planes:
+            if (float(p["n"][axis]) < -0.05
+                    and float(p["pmax"][axis]) > lo + 0.05
+                    and float(p["pmin"][axis]) < hi - 0.05):
+                uncut = (
+                    (hi + 0.10)
+                    if hi + 0.15 < float(p["pmax"][axis])
+                    else (hi - min(0.08, 0.05 * h))
+                )
+                if abs(uncut - sample) > 0.15:
+                    su = _extrude_section(
+                        body, axis, uncut, lo, hi,
+                        registry=registry, seg_registry=seg_registry,
+                    )
+                    if su is not None:
+                        import cadquery as cq
+                        p0 = p["pmin"] - 1.0
+                        p1 = p["pmax"] + 1.0
+                        p0[axis] = lo - 1.0
+                        p1[axis] = hi + 1.0
+                        cbox = cq.Solid.makeBox(
+                            float(p1[0] - p0[0]),
+                            float(p1[1] - p0[1]),
+                            float(p1[2] - p0[2]),
+                            cq.Vector(float(p0[0]), float(p0[1]), float(p0[2])),
+                        )
+                        try:
+                            su_clip = su.intersect(cbox)
+                            if su_clip is not None and su_clip.Solids():
+                                parts.append(su_clip)
+                        except Exception:
+                            pass
+                break
 
     sol = _fuse_shapes(parts)
     if sol is None:
