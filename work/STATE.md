@@ -5,6 +5,81 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2027-01-01 (day — Grok fidelity-concave pulled to main + ST60
+retraction + pins-branch staleness + angle_tests re-baseline):_
+- **Grok's fidelity-concave update pulled to local main (`07a48e4`,
+  fast-forward):** general `fidelity._tessellate` fix — phantom
+  triangles bridging concave cutouts/inner wires (OCCT mesher artifact)
+  are now detected via UV centroid classification
+  (`BRepTopAdaptor_FClass2d`) and refined/dropped. Measurement-only.
+  Quick verification 30/30 (fidelity_reasons + spring_winder +
+  mesh_hygiene + planar_polyhedra). **Full suite on `07a48e4`: 364
+  passed / 2 skipped / 0 failed** (34:25, exit=0; log
+  `cadrev-scratch/pytest_logs/main_07a48e4_full.log`; +2 vs `beb19e1`
+  = Grok's new concave-U tests).
+- **ST60 regression signal RETRACTED — resolved by `07a48e4`:** the
+  rc=0→rc=4 "Stage F regression" documented last night was a fidelity
+  MEASUREMENT artifact, not geometry. On `07a48e4` the same
+  `cavities.recover` rescue solid measures dev **0.8114 mm** < 0.8420
+  limit (vol err 0.026%) → **rc=0 restored**; the old 4.8086 mm was
+  phantom out-of-face triangles — exactly what the UV fix removes.
+  Caveat: margin vs limit stays ~0.03 mm — ST60 is a knife-edge PASS.
+  (See STATE nightly entry ST60 bullet, now marked RESOLVED.)
+- **Spring Winder Top on `07a48e4` (verified 2×, deterministic):**
+  rc=4 reason=deviation; headline max **1.5670 mm** (in→out 1.5670,
+  out→in 1.1719, limit 0.7497); retained vol **84,044.0680 mm³**
+  (−0.286% vs input, Euler −66→−66). Consistent with Dustin's
+  2026-12-31 ruling (Top stays exit 4 until engraved text is modeled —
+  decision recorded in `work/SPRING_WINDER_PARAMETRIC_20261231.md`).
+  Retained vol sits 0.025% below the test's nominal pin 84,065.0362 —
+  well inside the test's 0.5% rel tolerance; the fidelity-measurement
+  change shifted which candidate the recovery cascade retains, and the
+  result is run-to-run deterministic (2 identical CLI runs).
+- **⚠ NEW FINDING — `test/spring-winder-e2e-pins` dev pins are STALE:**
+  the branch pins Bottom dev **0.0221** / Top dev **1.6770** at rel 5%,
+  but current main measures **0.0201** (−9.5%) and **1.5670** (−6.6%) →
+  BOTH would fail the pin test if the branch were merged as-is. Volume
+  pins (64,112.5528 / 84,108.9975) still pass within 0.5% rel. The
+  branch needs re-pinning (Bottom → ~0.0201, Top → ~1.5670, post-fidelity-
+  fix numbers) before any merge. Documented for Dustin's merge review.
+- **angle_tests re-baselined onto Grok's new code (branch `angle_tests`
+  @ `480dca5`, pushed):** merged `origin/main@07a48e4` (→ `bf0e74f`,
+  clean) and re-ran all 9 fixtures: **unchanged — 8/9 rc=0 @ 0.0000 mm
+  dev; Level 3 rc=4** (fidelity FAIL vol err 99.372%, deviation max
+  265.0891 mm vs limit 3.1349, output 0.63% of input — the documented
+  oblique-patch routing gap). The fidelity fix moves no angle outcome
+  (passers are exact-analytic; Level 3 fails on VOLUME, which is
+  measurement-independent). **Full suite on `bf0e74f`: 359 passed / 10
+  skipped / 0 failed** (32:47, exit=0; log
+  `cadrev-scratch/pytest_logs/angle_tests_bf0e74f_full.log`). Root-cause
+  doc updated with a "Re-baseline" section (`480dca5`).
+- **Inbox re-run on `07a48e4` (all 46 parts) — COMPLETE:**
+  **8 rc=0 / 4 rc=2 / 34 rc=4.** vs baseline `beb19e1`: **45/46 rc
+  identical; the single change is ST60 Cover No Opening rc=4 → rc=0**
+  (the retraction, confirmed at full-inbox scale; its retained output
+  switches from the 17-solid garbage to the cavity-rescue solid, 1
+  solid / 68,661.2514 mm³). vs fixed angle_tests `0addf51`: **46/46 rc
+  identical**. All 45 other parts' output volumes byte-identical to
+  baseline → the fidelity fix is measurement-only, zero geometry
+  effect. The 4 rc=2 "boxes in 0 solid(s)" routing class unchanged
+  (open). Results: `cadrev-scratch/
+  inbox_triage_07a48e4_20270101.txt` (per-part logs in
+  `cadrev-scratch/inbox_triage_evidence_20270101/` for the key parts).
+- **Open (updated):** Dustin's non-.md review for dev-branch merges
+  (painted: `convert_3mf.py`+`tests/test_3mf.py`; GUI:
+  `stl_to_step_gui.py`+`tests/test_gui_conversion_modes.py`+
+  `work/gui_smoke.py`; pins: `tests/test_spring_winder_fixes.py` —
+  **now also needs dev re-pin first**; angle_tests set =
+  `planar_polyhedra.py` + `tests/test_planar_polyhedra.py` + 9 fixtures
+  + root-cause doc); gui_smoke one-line `log_mode` fix (mechanism fully
+  verified 2027-01-01: check asserts per-run name
+  `conversion_report_20261229_000000.csv` while Dustin's
+  `gui_settings.json` has `log_mode: "daily"` →
+  `conversion_report_20261229.csv`; fix = set `log_mode_var` to per-run
+  in that check); Top engraved-text gate — DECIDED 2026-12-31 (stays
+  exit 4 until text modeled); remaining question is only whether
+  modeling the text becomes a future work item.
+
 _2027-01-01 (Grok branch `grok/fidelity-concave` — merged to main):_
 - **General concave-face triangulation fix in `fidelity._tessellate` (`fidelity.py`, `tests/test_fidelity_reasons.py`):**
   - Root cause: OCCT's `BRepMesh_IncrementalMesh` can emit phantom triangles bridging across concave cutouts or inner wires on valid B-Rep faces (e.g. Spring Winder Top's `y=3.0` flange plane: 13–16 out-of-face triangles totaling `111 mm²`, mesh area `372.74 mm²` vs B-Rep `254.90 mm²`, causing a false `3.0000 mm` `out->in` hotspot).
@@ -62,21 +137,32 @@ asleep, autonomous; dev branches pushed, nothing merged):_
   `inbox_triage_baseline_beb19e1_20270101.txt` (baseline has full
   per-part logs). GOTCHA: the `deviation max=` column greps the FIRST
   match (early-candidate artifact); the `rc` column is the signal.
-  - **ST60 Dustin Cover No Opening = Stage F REGRESSION SIGNAL
-    (rc=0 → rc=4, NOT caused by the planar fix):** on `901e9b9` the
-    normal route fidelity-FAILs (17 solids, 78.75% unfilled) but
-    `cavities.recover` rescues with 1 solid at dev **0.8118 mm** <
-    0.8420 limit (0.03 mm margin!) / vol err 0.015% → rc=0. On
-    `beb19e1` the SAME cavity-rescue solid degrades to dev **4.8086 mm**
-    / vol err **6.179%** → rc=4 (garbage 17-solid output retained).
-    Only production-code delta `901e9b9→beb19e1` is `section_slabs.py`
-    (Grok Stage F) → attribution solid; ST60 never reaches the planar
-    fallback (`_run` returns FIDELITY, not DECLINED; main.py:773 gates
-    on DECLINED). Suite-invisible (inbox is out-of-suite). For
-    Dustin/Grok: Stage F changed the cavity sub-reconstruction of this
-    part; the pre-Stage-F pass was razor-thin, but 0.81→4.81 mm is not
-    noise. Logs: `/tmp/opencode/inbox_out_main/logs/ST60 Dustin Cover
-    No Opening .log` lines 124-168.
+  - **ST60 Dustin Cover No Opening = Stage F regression signal
+    (rc=0 → rc=4, NOT caused by the planar fix) — RESOLVED 2027-01-01 by
+    Grok's fidelity-concave fix (`main@07a48e4`); the 4.8086 mm was a
+    fidelity-MEASUREMENT artifact, not geometry:** on `07a48e4` the same
+    cavity rescue measures dev **0.8114 mm** < 0.8420 limit (vol err
+    0.026%) → **rc=0 restored**. The old `beb19e1` measurement (4.8086
+    mm) was phantom out-of-face triangles — exactly what
+    `fidelity._tessellate`'s new UV face classification removes. The
+    rescue solid's volume still differs slightly across section_slabs
+    versions (68,653.74 → 68,661.25 mm³) but its true deviation is
+    ~0.81 mm on both — and the margin vs the 0.8420 limit stays
+    razor-thin (~0.03 mm), so ST60 remains a knife-edge PASS, not a
+    robust one. Original analysis below kept for the record:
+    on `901e9b9` the normal route fidelity-FAILs (17 solids, 78.75%
+    unfilled) but `cavities.recover` rescues with 1 solid at dev
+    **0.8118 mm** < 0.8420 limit (0.03 mm margin!) / vol err 0.015% →
+    rc=0. On `beb19e1` the SAME cavity-rescue solid measured dev
+    **4.8086 mm** / vol err **6.179%** → rc=4 (garbage 17-solid output
+    retained). Only production-code delta `901e9b9→beb19e1` is
+    `section_slabs.py` (Grok Stage F) → attribution solid; ST60 never
+    reaches the planar fallback (`_run` returns FIDELITY, not DECLINED;
+    main.py:773 gates on DECLINED). Suite-invisible (inbox is
+    out-of-suite). Logs:
+    `/tmp/opencode/inbox_out_main/logs/ST60 Dustin Cover No Opening .log`
+    lines 124-168 (+ promoted evidence
+    `cadrev-scratch/inbox_triage_evidence_20270101/`).
   - Filament Bearing Roller: output volume differs between section_slabs
     versions (100,013.17 vs 99,985.44 mm³, −0.028%), both rc=4;
     `b59230e` (fix + Stage F) matches the baseline EXACTLY → the planar

@@ -1,4 +1,12 @@
-# CURRENT_HANDOFF — 2027-01-01 → next agent (**DOCS NOW LIVE ON `main` — Dustin's ruling 2027-01-01: main is the single source for all non-dev-specific documentation; commit docs directly to main, the `diagnose/spring-winder-quality` branch is retired (merged into main @ `6634a62`). NO `.py` file on main without Dustin's prior approval (local agents only — Grok / Grok Bots are exempt and keep their previous rule). All dev branches PUSHED — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `79ce593` (live-queue port + 3mf mode; suite 367/10/0), `test/spring-winder-e2e-pins` `9fbbc06` (deviation pins), **`angle_tests` `b59230e` (shallow-ridge planar fallback fix + fixtures + tests + root-cause doc, synced with Grok Stage F; suite 357/10/0)** — dev-branch → main merges still gated on Dustin's non-.md review. Local `main` = origin/main = `beb19e1` (Grok Stage F section-slab seams, verified 15/15). STANDING RULE: `/home/dustin/cadrev` is ALWAYS on `main` — development branches use sibling worktrees only**)
+# CURRENT_HANDOFF — 2027-01-01 → next agent (**DOCS NOW LIVE ON `main` — Dustin's ruling 2027-01-01: main is the single source for all non-dev-specific documentation; commit docs directly to main, the `diagnose/spring-winder-quality` branch is retired (merged into main @ `6634a62`). NO `.py` file on main without Dustin's prior approval (local agents only — Grok / Grok Bots are exempt and keep their previous rule). All dev branches PUSHED — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `79ce593` (live-queue port + 3mf mode; suite 367/10/0), `test/spring-winder-e2e-pins` `9fbbc06` (deviation pins — **dev pins now
+STALE vs `07a48e4`: re-pin before merge**), **`angle_tests` `480dca5`
+(shallow-ridge planar fallback fix + fixtures + tests + root-cause doc,
+re-baselined onto `main@07a48e4` = Grok Stage F + fidelity-concave UV
+fix; suite 359/10/0)** — dev-branch → main merges still gated on
+Dustin's non-.md review. Local `main` = origin/main = `07a48e4` (Grok
+fidelity-concave UV face-classification fix; suite 364/2/0; ST60
+regression signal RESOLVED by it). STANDING RULE: `/home/dustin/cadrev`
+is ALWAYS on `main` — development branches use sibling worktrees only**)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -118,7 +126,38 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
     any change, and keep the AST-extraction test convention (never import
     the tkinter GUI module directly in tests).
 
-## 2. Verified state at handoff (origin/main `beb19e1` = Grok Stage F section-slab seams + docs; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `79ce593`, `test/spring-winder-e2e-pins` @ `9fbbc06`, `angle_tests` @ `b59230e` — re-verify, don't trust)
+## 2. Verified state at handoff (origin/main `07a48e4` = Grok fidelity-concave UV fix over Stage F + docs; suite 364/2/0; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `79ce593`, `test/spring-winder-e2e-pins` @ `9fbbc06` (dev pins STALE — re-pin first), `angle_tests` @ `480dca5` (re-baselined onto `07a48e4`; suite 359/10/0) — re-verify, don't trust)
+
+> **Latest (2027-01-01 day — Grok fidelity-concave pulled to main;
+> ST60 retraction; pins-branch staleness; angle_tests re-baseline):**
+> Dustin's ask — pull/merge Grok's update to local main, test it fully,
+> explain the two pending items, document new findings, re-baseline the
+> angle_tests analysis on Grok's new code — is DONE.
+> **Inbox re-run on `07a48e4`: 8 rc=0 / 4 rc=2 / 34 rc=4; 45/46 rc
+> identical vs `beb19e1` baseline (single change: ST60 Cover No Opening
+> rc=4 → rc=0, the retraction); 46/46 vs fixed `0addf51`; all other 45
+> output volumes byte-identical → fidelity fix is measurement-only.**
+> **Merged `07a48e4`** (Grok's general fidelity fix: phantom
+> concave-bridge triangles dropped via UV face classification;
+> measurement-only). **Full suite on `07a48e4`: 364 passed / 2 skipped /
+> 0 failed.** ⚠ **ST60 regression signal RETRACTED — resolved by
+> `07a48e4`:** the rc=0→rc=4 "Stage F regression" was a fidelity
+> MEASUREMENT artifact; the cavity-rescue solid now measures dev
+> **0.8114 mm** < 0.8420 limit → rc=0 restored (margin still ~0.03 mm —
+> knife-edge pass). **Spring Winder Top verified 2× deterministic:**
+> rc=4 reason=deviation, headline **1.5670 mm** (limit 0.7497), retained
+> vol 84,044.0680 mm³ (0.025% below the test's nominal pin — inside the
+> 0.5% rel tolerance). **⚠ NEW: `test/spring-winder-e2e-pins` dev pins
+> are STALE** — Bottom 0.0221→now 0.0201 (−9.5%), Top 1.6770→now 1.5670
+> (−6.6%); both exceed the branch's rel-5% pin tolerance → re-pin before
+> any merge. **angle_tests re-baselined:** merged `07a48e4` (→ `bf0e74f`,
+> clean), 9 fixtures re-run **unchanged (8/9 rc=0 @ 0.0000 mm; Level 3
+> rc=4 routing case, vol err 99.372%)** — the fidelity fix moves no
+> angle outcome; suite on branch **359/10/0**; doc re-baseline section
+> pushed (`angle_tests` @ `480dca5`). Pending-items explanations
+> delivered to Dustin (gui_smoke `log_mode`: environment-dependent smoke
+> check, one-line fix awaiting OK; Top engraved-text gate: DECIDED
+> 2026-12-31 — stays exit 4 until text modeled).
 
 > **Latest (2027-01-01 night — angle_tests root cause + parametric fix;
 > Dustin asleep, autonomous; details: `work/STATE.md` top entry +
@@ -155,14 +194,21 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > `5-10_arc_with_flats_extruded.step`, `Stock_A3_Very_Simple.step`,
 > `Stock_Extremely_Simple.stl`, `Vacuum Port Nut.stl`.
 > ⚠ **ST60 Dustin Cover No Opening = Stage F regression signal
-> (rc=0 → rc=4, NOT the planar fix):** pre-Stage-F, `cavities.recover`
+> (rc=0 → rc=4, NOT the planar fix) — RESOLVED 2027-01-01 by Grok's
+> fidelity-concave fix (`main@07a48e4`):** on `07a48e4` the same cavity
+> rescue measures dev **0.8114 mm** < 0.8420 limit (vol err 0.026%) →
+> **rc=0 restored.** The old 4.8086 mm was phantom out-of-face
+> triangles — exactly what `fidelity._tessellate`'s new UV face
+> classification removes — not a geometry change. Margin vs limit stays
+> ~0.03 mm (knife-edge pass). Full retraction detail: STATE.md ST60
+> bullet. Original analysis kept for the record:
+> pre-Stage-F, `cavities.recover`
 > rescued ST60 at dev 0.8118 mm < 0.8420 limit (0.03 mm margin);
-> `beb19e1` degrades that rescue to dev 4.8086 mm / vol err 6.179%.
+> `beb19e1` measured that rescue at dev 4.8086 mm / vol err 6.179%.
 > Only production delta `901e9b9→beb19e1` is `section_slabs.py` (Grok
 > Stage F); ST60 never reaches the planar fallback (main.py:773 gates on
 > DECLINED; `_run` returns FIDELITY). Suite-invisible (inbox out of
-> suite). Evidence: STATE.md top entry + baseline log. For Dustin/Grok —
-> Stage F changed this part's cavity sub-reconstruction.
+> suite). Evidence: STATE.md + baseline log.
 > **Open for Dustin:** non-.md review list for merges now ALSO includes
 > the angle_tests set (`planar_polyhedra.py`,
 > `tests/test_planar_polyhedra.py`, 9 fixtures, root-cause doc).
