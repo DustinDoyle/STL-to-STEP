@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2027-01-01 → next agent (docs on `diagnose/spring-winder-quality`; **all dev branches PUSHED** — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `f69d159`, `test/spring-winder-e2e-pins` `9fbbc06` (NEW: deviation pins), `diagnose/spring-winder-quality`; no-push rule LIFTED for dev branches, **main merges still gated on Dustin's non-.md review**; **NEW STANDING RULE (Dustin 2027-01-01): `/home/dustin/cadrev` is ALWAYS on `main` — development branches use sibling worktrees only**)
+# CURRENT_HANDOFF — 2027-01-01 → next agent (**DOCS NOW LIVE ON `main` — Dustin's ruling 2027-01-01: main is the single source for all non-dev-specific documentation; commit docs directly to main, the `diagnose/spring-winder-quality` branch is retired (merged into main @ `6634a62`). NO `.py` file on main without Dustin's prior approval. All dev branches PUSHED — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `f69d159`, `test/spring-winder-e2e-pins` `9fbbc06` (deviation pins); dev-branch → main merges still gated on Dustin's non-.md review. STANDING RULE: `/home/dustin/cadrev` is ALWAYS on `main` — development branches use sibling worktrees only**)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -62,9 +62,10 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > above):** **`/home/dustin/cadrev` is ALWAYS checked out on `main`.**
 > Development branches must NEVER be checked out in the main repo dir —
 > they live in sibling `/home/dustin/cadrev-<branch>` worktrees only.
-> As of this handoff the main repo is on `main` @ `569613f`, and the
-> `diagnose/spring-winder-quality` docs branch has its own worktree at
-> `/home/dustin/cadrev-diagnose-spring-winder-quality`. If you ever find
+> As of this handoff the main repo is on `main` @ `6634a62` (docs merge
+> of the retired `diagnose/spring-winder-quality` branch — main is now
+> the single source for all non-dev-specific documentation per Dustin's
+> 2027-01-01 ruling; commit docs directly to main). If you ever find
 > `/home/dustin/cadrev` on a non-`main` branch, that is a bug: `git
 > checkout main` it (after confirming the tree is clean). Rationale: a
 > prior session left the main repo on `diagnose`, which made freshly
@@ -99,6 +100,11 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
    (no truncation, expected keys, non-zero counts).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
+11. **Docs live on `main`** (Dustin, 2027-01-01): main is the single
+    source for all non-dev-specific documentation — commit `work/*.md`
+    updates directly to main. **NO `.py` file on main without Dustin's
+    prior approval** (dev branches are the place for code changes;
+    dev-branch → main merges need his non-.md review).
 
 ## 2. Verified state at handoff (origin/main `569613f` = Grok parametric merged + Stage D, E2E re-verified; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `f69d159`, `test/spring-winder-e2e-pins` @ `9fbbc06`, `diagnose/spring-winder-quality` @ this commit — re-verify, don't trust)
 
