@@ -5,6 +5,13 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2027-01-01 (Grok branch `grok/fidelity-concave` — LOCAL, unpushed):_
+- **General concave-face triangulation fix in `fidelity._tessellate` (`fidelity.py`, `tests/test_fidelity_reasons.py`):**
+  - Root cause: OCCT's `BRepMesh_IncrementalMesh` can emit phantom triangles bridging across concave cutouts or inner wires on valid B-Rep faces (e.g. Spring Winder Top's `y=3.0` flange plane: 13–16 out-of-face triangles totaling `111 mm²`, mesh area `372.74 mm²` vs B-Rep `254.90 mm²`, causing a false `3.0000 mm` `out->in` hotspot).
+  - Fix: validate each face's triangle UV centroids with `BRepTopAdaptor_FClass2d` (tolerance `max(face_tol, 2 * linear, 1e-5)` mapped via `UResolution`/`VResolution`); when any triangle classifies `TopAbs_OUT`, refine that face on a local deflection ladder `(2x, 5x, 10x)` and drop any residual `TopAbs_OUT` triangles. No thresholds loosened; real deviations remain caught.
+  - Spring Winder Top: stays `rc=4` (`reason=deviation`, vol `-0.286%`, Euler `-66 -> -66`), `out->in` max drops `3.0000 -> 1.1719 mm`, headline max `3.0000 -> 1.5670 mm` (`in->out 1.5670`, limit `0.7497`).
+  - Regressions & timing: Spring Winder Bottom `rc=0` (`max 0.0201`, `out->in 0.0194 -> 0.0184`), Chair Tray `rc=0` (`1.2209`), Part_Holder `rc=0` (`0.9556`, fidelity check `1.537 -> 2.113 s`, `+0.58 s` on 1,873 faces), 4_Squares `rc=0` (all 4 bodies identical). Targeted tests: `test_fidelity_reasons.py` (10/10 incl. 2 new concave-U tests) + `test_spring_winder_fixes.py` (5/5) + `test_mesh_hygiene.py` (10/10) = **25/25 pass**. `golden_all.py`: **62/62 identical** to `/workspace/gr33-logs/golden_baseline.log`.
+
 _2027-01-01 (Grok branch `grok/spring-winder-seams` — LOCAL, unpushed):_
 - **Bottom `Y = -77.15` seam + Top `plane(1)` underside grooves (`section_slabs.py`, `tests/test_spring_winder_fixes.py`):**
   - Bottom's `2.92 mm` contour step at `X = +37.5, Y = -77.15` is real mesh geometry (31st 1 mm dimple breaking out through the side wall) and is preserved, while threading `seg_registry` through `_build_drafted_band` / `_build_along_axis_drafted` eliminated the spurious seam ring across the opposite `R = 52.0` arch and its 45° chamfer cone (**110 → 106 analytic faces**, 0 B-splines, `rc=0`, vol `64,109.77 mm³`, `fidelity.check` max `0.0201 mm`, Euler `-10→-10`).

@@ -128,3 +128,84 @@ def test_cli_fidelity_failure_includes_reason(tmp_path):
     results = [line for line in proc.stdout.splitlines() if line.startswith("RESULT:")]
     assert results and re.search(
         r"\(output retained for inspection\) reason=[a-z]+(,[a-z]+)*$", results[-1])
+
+
+def _make_u_shaped_solid(shift=(0.0, 0.0, 0.0)):
+    """Concave U-shaped planar extrusion: outer 40x30x10 with 20x20 notch."""
+    import cadquery as cq
+    pts = [
+        (0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (30.0, 30.0),
+        (30.0, 10.0), (10.0, 10.0), (10.0, 30.0), (0.0, 30.0),
+    ]
+    solid = cq.Workplane("XY").polyline(pts).close().extrude(10.0).val()
+    if any(shift):
+        solid = solid.moved(cq.Location(cq.Vector(*shift)))
+    return solid
+
+
+def test_concave_u_face_out_of_face_mask_rejects_bridge():
+    """Phantom triangle bridging across a concave U-notch must be flagged OUT."""
+    import numpy as np
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane
+    import fidelity
+
+    solid = _make_u_shaped_solid()
+    # Find the top (z=10) concave U-shaped planar face.
+    top_face = None
+    for f in solid.Faces():
+        surf = BRepAdaptor_Surface(f.wrapped, False)
+        if surf.GetType() == GeomAbs_Plane:
+            bb = f.BoundingBox()
+            if abs(bb.zmin - 10.0) < 1e-6 and abs(bb.zmax - 10.0) < 1e-6:
+                top_face = f
+                break
+    assert top_face is not None
+
+    # On a XY plane at z=10, UV coordinates map directly to (x, y) (up to sign/offset).
+    # Project 3D probe points onto the plane's UV using GeomAPI_ProjectPointOnSurf.
+    from OCP.BRep import BRep_Tool
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.gp import gp_Pnt
+
+    gsurf = BRep_Tool.Surface_s(top_face.wrapped)
+    def to_uv(x, y, z=10.0):
+        proj = GeomAPI_ProjectPointOnSurf(gp_Pnt(x, y, z), gsurf)
+        return proj.LowerDistanceParameters()
+
+    # Probe points: 3 inside the U-shape legs/base, 2 inside the concave empty notch.
+    uvs = np.array([
+        to_uv(5.0, 20.0),   # left leg (IN)
+        to_uv(20.0, 5.0),   # bottom bar (IN)
+        to_uv(35.0, 20.0),  # right leg (IN)
+        to_uv(20.0, 20.0),  # middle of concave U-notch (OUT - bridge centroid)
+        to_uv(20.0, 28.0),  # near notch mouth (OUT - bridge centroid)
+    ])
+    mask = fidelity._out_of_face_uv_mask(top_face, uvs, tol_3d=0.05)
+    assert mask.tolist() == [False, False, False, True, True]
+
+
+def test_concave_u_solid_fidelity_zero_and_offset_flagged(tmp_path):
+    """Concave U-solid passes with ~0 out->in; shifted solid is still caught."""
+    import cadquery as cq
+    import fidelity
+
+    solid = _make_u_shaped_solid()
+    stl_path = str(tmp_path / "u_shape.stl")
+    cq.exporters.export(solid, stl_path, tolerance=1e-3, angularTolerance=0.1)
+
+    # Identical solid must pass with near-zero out->in deviation.
+    collector_ok = {}
+    assert fidelity.check(stl_path, [solid], collector=collector_ok) is True
+    assert collector_ok["reasons"] == []
+    inp = fidelity._load_input(stl_path)[0]
+    out = fidelity._solid_body(solid)
+    d_out = float(fidelity._distances(fidelity._sample(out), inp).max())
+    assert d_out < 1e-2, f"expected ~0 out->in on concave U-solid, got {d_out}"
+
+    # Deliberately offset solid (2.0 mm shift) must still be caught as FAIL.
+    shifted = _make_u_shaped_solid(shift=(2.0, 0.0, 0.0))
+    collector_fail = {}
+    assert fidelity.check(stl_path, [shifted], collector=collector_fail) is False
+    assert "deviation" in collector_fail["reasons"]
+    assert collector_fail["worst"]["deviation"] >= 1.9
