@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-31 → next agent (NEW branch `diagnose/spring-winder-quality`: Spring Winder root cause + tessellation-heal fix, VERIFIED locally; PUSHED 2026-12-31 per Dustin's go-ahead @ `d59d25f`; main untouched at `bdeba26`)
+# CURRENT_HANDOFF — 2027-01-01 → next agent (docs on `diagnose/spring-winder-quality`; **all dev branches PUSHED** — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `f69d159`, `test/spring-winder-e2e-pins` `9fbbc06` (NEW: deviation pins), `diagnose/spring-winder-quality`; no-push rule LIFTED for dev branches, **main merges still gated on Dustin's non-.md review**; **NEW STANDING RULE (Dustin 2027-01-01): `/home/dustin/cadrev` is ALWAYS on `main` — development branches use sibling worktrees only**)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -35,6 +35,41 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > any GUI on-screen smoke test (G6). The venv (`.venv/`) and the repo
 > itself persist on disk. Re-run the §0 ritual to confirm.
 
+> **Reboot context (2026-12-31, pre-reboot rescue — Dustin: "move anything
+> of value out of /tmp... update any handoff documents"):** `/tmp/opencode`
+> was rescued and is now EMPTY: (1) the `fix/spring-winder-exit0` worktree
+> moved via `git worktree move` to
+> `/home/dustin/cadrev-fix-spring-winder-exit0` (`3a7e9bb`, pushed; includes
+> its `out/` + `output_step/` tier outputs); (2) ~1.5 GB of probe scripts /
+> logs / STEP outputs → `/home/dustin/cadrev-artifacts/tmp-rescue-20261231/`
+> (README inside maps the cited evidence: `diag_face5.py`,
+> `sw_top/bottom.log`, `fullsuite_final.log`, `top_cleaned.stl`, exit-0
+> `e2e_*.step`); (3) four regeneratable scratch worktrees (`probe-rim` —
+> its uncommitted edits are byte-identical to the committed
+> `work/regression_bf4f4da_20261230/probe_edits.patch`; `tri-pre/mid/
+> b0d116e` — clean, commits on origin/main) and the derived `fresh_clone/`
+> were REMOVED after verification (recreation commands: rescue README +
+> dossier lines 455-456). **NEW STANDING CONVENTION (AGENTS.md):**
+> `/tmp/opencode` = ephemeral session temp ONLY; permanent scratch pad =
+> `/home/dustin/cadrev-scratch/`; preserved evidence =
+> `/home/dustin/cadrev-artifacts/`; worktrees =
+> `/home/dustin/cadrev-<branch>` siblings; committed docs/tools = `work/`.
+> Post-reboot: re-run the §0 ritual; the three worktrees are
+> `/home/dustin/cadrev` (diagnose), `/home/dustin/cadrev-planar-decimation`,
+> and `/home/dustin/cadrev-fix-spring-winder-exit0` (fix branch).
+
+> **STANDING WORKSPACE RULE (Dustin, 2027-01-01 — SUPERSEDES the layout
+> above):** **`/home/dustin/cadrev` is ALWAYS checked out on `main`.**
+> Development branches must NEVER be checked out in the main repo dir —
+> they live in sibling `/home/dustin/cadrev-<branch>` worktrees only.
+> As of this handoff the main repo is on `main` @ `569613f`, and the
+> `diagnose/spring-winder-quality` docs branch has its own worktree at
+> `/home/dustin/cadrev-diagnose-spring-winder-quality`. If you ever find
+> `/home/dustin/cadrev` on a non-`main` branch, that is a bug: `git
+> checkout main` it (after confirming the tree is clean). Rationale: a
+> prior session left the main repo on `diagnose`, which made freshly
+> merged `main` files look "missing" to Dustin.
+
 ## 1. Hard rules (invariants — do not reinterpret, do not optimize around)
 
 1. **Never edit:** `hinge.py`, `cone_fit.py`, `primitives.py`,
@@ -65,8 +100,92 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (NEW branch `diagnose/spring-winder-quality` = root-cause doc `611a117` + local tessellation-heal fix; PUSHED 2026-12-31 per Dustin's go-ahead @ `d59d25f`; main untouched at `bdeba26` — re-verify, don't trust)
+## 2. Verified state at handoff (origin/main `569613f` = Grok parametric merged + Stage D, E2E re-verified; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `f69d159`, `test/spring-winder-e2e-pins` @ `9fbbc06`, `diagnose/spring-winder-quality` @ this commit — re-verify, don't trust)
 
+> **Latest (2027-01-01 — fetch + deviation pins + dev-branch pushes +
+> main-checkout rule):** `git fetch` found **no upstream movement**
+> (all origins unchanged: main/grok `569613f`, diagnose `6c77f25`→now
+> pushed further, planar-decimation `2423e35`). **Spring Winder Top/Bottom
+> now pinned through the deviation gate:** new branch
+> `test/spring-winder-e2e-pins` @ `9fbbc06` (off `569613f`) extends
+> `tests/test_spring_winder_fixes.py::test_spring_winder_pipeline_fidelity_pinned`
+> with a `pinned_dev` column (Bottom 0.0221 mm / Top 1.6770 mm, rel 5%),
+> parsed from the pipeline's OWN fidelity-gate stdout — a test-side
+> reconstruction via fidelity internals measured 1.8336 mm on Top vs the
+> gate's 1.6770 mm, so the gate output is the source of truth. 3/3 tests
+> pass (88 s). **Pushes (Dustin lifted the no-push rule for dev
+> branches):** `feature/3mf-painted-supports`, `feature/gui-3mf-to-stl`,
+> `diagnose/spring-winder-quality` (FF `6c77f25 → f2740f5`),
+> `test/spring-winder-e2e-pins` — all on origin now; **nothing merged to
+> main.** Non-.md files wanted on main were enumerated for Dustin's
+> review (painted: `convert_3mf.py` + `tests/test_3mf.py`; GUI:
+> `stl_to_step_gui.py` + `tests/test_gui_conversion_modes.py` +
+> `work/gui_smoke.py`; pins: `tests/test_spring_winder_fixes.py`).
+> **Local `main` synced `bdeba26 → 569613f`** (clean FF, zero local
+> commits) and — per Dustin's new standing rule — **`/home/dustin/cadrev`
+> is now checked out on `main`** (it had been left on `diagnose`, which
+> is why freshly merged main files looked missing); diagnose docs moved
+> to their own worktree `/home/dustin/cadrev-diagnose-spring-winder-quality`.
+> Suite sanity: main checkout collects 362 tests (the +4 over the grok
+> worktree's 358 = `test_cli_scripts_run_cleanly_on_stock_files`
+> parametrizing over local `inbox/Stock_with_A3*.step` files — expected,
+> not a regression).
+>
+
+> **Latest (2026-12-31 evening — GitHub-update verification +
+> painted-supports fix + GUI .3mf→.stl mode; NO-PUSH RULE: Dustin back
+> before any push):** `origin/main` moved `bdeba26 → 569613f` —
+> `grok/spring-winder-parametric` fully merged plus a Stage D follow-on
+> (`b799426`, section_slabs 2D convex-hull prism oblique-cut bounding).
+> **Grok branch verified** at `047961b` with the real suite (NO `-k`
+> exclusion): **347 passed / 10 skipped / 0 failed, exit=0** (29:36; his
+> doc's "346 + 1 deselected" was the excluded view). **New-main E2E
+> re-verified independently, both exact:** Top exit 4 `reason=deviation`
+> max dev **1.6770 mm** / vol 84,108.9976 mm³ / Euler −66→−66; Bottom
+> exit 0 max dev **0.0221 mm** / vol 64,112.5528 mm³; both watertight
+> (logs in `/home/dustin/cadrev-scratch/pytest_logs/`). New-main full
+> suite: **348 passed / 10 skipped / 0 failed** (29:22; 358 = grok-tip
+> 357 + Stage D's 1 new test; upstream's "347 + 1 deselected" is the same
+> run minus the excluded GUI test). **Painted-supports fix
+> `edfa333`** (`feature/3mf-painted-supports`, local): meshless group
+> roots with mixed part subtypes no longer export 0 parts ("last part
+> wins" role fixed; exclusion gate now geometry-bearing-only;
+> `PAINTED_SUPPORT_ROLES` warning); suite 339/10/0, fixture pin 708,317.6127
+> mm³ holds; per-triangle painted encoding still unverifiable without a
+> real file. **GUI .3mf→.stl mode `f69d159`** (`feature/gui-3mf-to-stl`,
+> local; Dustin-authorized branch): conversion-mode radio, pure
+> `build_command`/`collect_converted_outputs`, startup applies the mode
+> without persisting (gui_smoke invariant), 17/17 new tests + 168/168
+> smoke + live converter E2E (4 watertight STLs, ledger pin exact) +
+> suite 354/10/0. **All three feature branches merge CLEANLY into
+> `569613f`** (merge-tree); conflicts only docs-vs-docs and the
+> superseded `fix/spring-winder-exit0`.
+>
+> **Latest (2026-12-31 — planar-decimation BATCH GUI built on
+> `feature/planar-decimation`, committed `2423e35` + pushed):**
+> `decimate_gui.py` (1769 lines) — Tkinter batch front-end for
+> `decimate.py`, mirroring `stl_to_step_gui.py`'s design decisions
+> (command template + placeholders, queue table, dedicated git-ignored
+> `decimate_gui_settings.json` so the two GUIs never fight over shared
+> keys once the branch merges, collision policies, WSL2 path pasting,
+> monitor-aware `main()`). Decimate-specific exit-code mapping (the
+> STL-to-STEP harness maps every nonzero exit to ERROR): 0 OK / 1 ERROR
+> / 2 DECLINED / 3 USAGE / 4 FIDELITY, each its own row status +
+> plain-English note; the DECLINED note refines into the two real cases
+> (invariant violation vs STEP sew failure on open/non-manifold input);
+> FIDELITY = STEP written but round-trip unverified. Planar-tolerance
+> field pre-validated before any spawn (empty = CLI default 1e-6; flag
+> appended only when it differs); `--strict` checkbox. CSV report gains
+> `decimate_summary` + `decimate_lines` columns (best-effort parsers,
+> cross-checked against live `run_cli` output). Verified: 24 headless
+> AST-extraction tests (`tests/test_decimate_gui.py`), 101 on-screen
+> smoke checks (`work/decimate_gui_smoke.py`, DISPLAY=:0), full
+> worktree pytest **404 passed / 10 skipped** (baseline 380/10 at
+> `42e2ed7`; 21-min serial run — the 900 s cap is too short for this
+> suite). Docs: `decimate_gui.md`. Branch tip now `2423e35` (pushed,
+> origin verified unmoved pre-push); merge into main still pending
+> (Grok/Dustin; additive footprint unchanged — no main.py/README edits).
+>
 > **Latest (2026-12-31 night — Spring Winder Top/Bottom quality session:
 > root cause diagnosed + general-purpose tessellation fix implemented and
 > verified LOCALLY on branch `diagnose/spring-winder-quality`; PUSHED
@@ -1033,8 +1152,11 @@ commit, push.
   diffs ~1e-4 rel are normal (Dustin's b044f5f passes raw STL
   triangles through for exact volume).
 - **G6. `DISPLAY=:0` available** for real GUI testing; no xvfb.
-- **G7. Fresh clone for self-containment checks:**
-  `/tmp/opencode/fresh_clone` (clone origin/main; run pytest there).
+- **G7. Fresh clone for self-containment checks:** recreate on demand
+  (`git clone` origin/main into /tmp/opencode — EPHEMERAL — or
+  /home/dustin/cadrev-scratch/; run pytest there). The old
+  `/tmp/opencode/fresh_clone` was removed in the 2026-12-31 reboot rescue
+  (HEAD `675edf6` was an ancestor of origin/main — zero unique content).
 - **G8. STEP bytes are NOT a reliable pin — geometry is.** OCCT STEP
   serialisation emits epsilon-level noise (e.g. `CARTESIAN_POINT`
   `-1.23e-16` vs `0.`) that varies run-to-run AND under parallel load

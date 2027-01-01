@@ -13,7 +13,7 @@ Companion documents (read in this order):
    diagnosis (commits `611a117` + `b920dd3`, branch
    `diagnose/spring-winder-quality`).
 2. `work/CURRENT_HANDOFF.md` §2 "Latest (2026-12-31 night II)" on branch
-   `fix/spring-winder-exit0` (worktree `/tmp/opencode/cadrev-sw`) — the
+   `fix/spring-winder-exit0` (worktree `/home/dustin/cadrev-fix-spring-winder-exit0`) — the
    exit-0 mesh-fallback work + dead ends + decision memo.
 3. `work/OCCT_TOLERANCE_TRACE_20261231.md` + `work/OCCT_TOLERANCE_QUIRK.md`
    — the OCCT tolerance/pcurve context (Top's mesher refusal is the same
@@ -420,9 +420,9 @@ everything the exit-0 session learned:
 ```bash
 cd /home/dustin/cadrev                      # or a worktree of a branch below
 OMP_NUM_THREADS=1 /home/dustin/cadrev/.venv/bin/python main.py \
-    "fixtures/stl/Spring Winder Top.stl" /tmp/opencode/top.step
+    "fixtures/stl/Spring Winder Top.stl" /home/dustin/cadrev-scratch/top.step
 OMP_NUM_THREADS=1 /home/dustin/cadrev/.venv/bin/python main.py \
-    "fixtures/stl/Spring Winder Bottom.stl" /tmp/opencode/bottom.step
+    "fixtures/stl/Spring Winder Bottom.stl" /home/dustin/cadrev-scratch/bottom.step
 # inspect output geometry via OCP (NEVER read raw STEP by hand):
 #   solids, faces, face surface types, volume, euler, validity, watertight
 ```
@@ -434,21 +434,28 @@ unchanged at `bdeba26` == origin/main):
 | Branch | Tip | Where | State |
 |---|---|---|---|
 | `main` | `bdeba26` | `/home/dustin/cadrev` checkout is on `diagnose/...` (see below) | == origin/main; suite green (349/2 at `d5190e1`) |
-| `diagnose/spring-winder-quality` | `d59d25f` | `/home/dustin/cadrev` (current checkout) | pushed 2026-12-31; Fix A/B; both fixtures rc=4 (pinned 83,986.4507/−68, 64,460.0368/−8) |
+| `diagnose/spring-winder-quality` | `f637d4d` | `/home/dustin/cadrev` (current checkout) | pushed 2026-12-31; Fix A/B; both fixtures rc=4 (pinned 83,986.4507/−68, 64,460.0368/−8) |
 | `feature/planar-decimation` | `42e2ed7` | `/home/dustin/cadrev-planar-decimation` | PUSHED; planar-facet route; worktree suite 380/10/0 |
-| `fix/spring-winder-exit0` | `fa9475b` | `/tmp/opencode/cadrev-sw` | pushed 2026-12-31; exit-0 via decimation fallback + hygiene; full suite 414/10/0; tier smoke 353/2; golden opt-in mismatches 2 entries (pending Dustin) |
+| `fix/spring-winder-exit0` | `3a7e9bb` | `/home/dustin/cadrev-fix-spring-winder-exit0` (worktree) | pushed 2026-12-31; exit-0 via decimation fallback + hygiene; full suite 414/10/0; tier smoke 353/2; golden opt-in mismatches 2 entries (pending Dustin) |
 
-Scratch worktrees (detached HEAD probes, do not treat as branches):
-`/tmp/opencode/probe-rim` (has UNCOMMITTED probe edits to `assemble.py` +
-`tilted_features.py` — leave alone per hard rule), `tri-b0d116e`,
-`tri-mid`, `tri-pre` (clean).
+> 2026-12-31 reboot rescue: the four detached scratch worktrees
+> (`probe-rim` — its uncommitted `assemble.py`/`tilted_features.py` probe
+> edits are byte-identical to the committed
+> `work/regression_bf4f4da_20261230/probe_edits.patch`; `tri-b0d116e`,
+> `tri-mid`, `tri-pre` — clean, commits on origin/main) and the derived
+> `fresh_clone/` were REMOVED from `/tmp/opencode` after verification
+> (zero unique content); recreation commands: rescue README
+> (`/home/dustin/cadrev-artifacts/tmp-rescue-20261231/README.md`) +
+> dossier lines 455-456. The fix-branch worktree moved to
+> `/home/dustin/cadrev-fix-spring-winder-exit0`.
 
 Key evidence:
 - `work/SPRING_WINDER_ROOT_CAUSE_20261231.md` — full failure chains,
   fix status, still-open list (lines 171-175).
 - `tests/test_spring_winder_fixes.py:65-66` — Dustin's CAD specs + the
   current pins; the docstring allows re-pinning with new evidence.
-- Probe scripts (scratch, `/tmp/opencode/`, ephemeral — regeneratable):
+- Probe scripts (rescued 2026-12-31 to
+  `/home/dustin/cadrev-artifacts/tmp-rescue-20261231/`):
   `inspect_spring_winder.py`, `diag_spring_winder.py`, `diag_probes.py`,
   `diag_verify.py`, `diag_final.py`, `diag_face5.py` (root-cause doc
   lines 111-116).
