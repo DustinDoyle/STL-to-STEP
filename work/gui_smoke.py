@@ -23,7 +23,11 @@ import time
 import tkinter as tk
 from pathlib import Path
 
-REPO = Path("/home/dustin/cadrev")
+# Resolve the repo root from this script's own location so the smoke
+# always tests the tree it lives in (works from any worktree) — the
+# previous hardcoded /home/dustin/cadrev made branch worktrees test the
+# main checkout's module instead of their own.
+REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 os.environ.setdefault("DISPLAY", ":0")
