@@ -410,7 +410,47 @@ def _arc_within_samples(edge, s, axis, margin=0.35):
     return True
 
 
-def _make_wire(p, axis, level, tol=0.04):
+def _canonicalize_segments(fitted, seg_registry):
+    """Snap newly fitted 2D line/arc segments to an earlier slab's matching
+    parameters so adjacent slabs share wall planes, cylinder axes/radii, and
+    arc-to-line breakpoints, allowing ShapeUpgrade_UnifySameDomain to merge
+    co-domain faces across slab seams."""
+    if seg_registry is None:
+        return
+    for sg in fitted:
+        s = sg["s"]
+        if sg["type"] == "line":
+            c, d = sg["c"], sg["d"]
+            matched = False
+            for c0, d0 in seg_registry["lines"]:
+                dot = float(np.dot(d, d0))
+                if abs(dot) < 0.9998:
+                    continue
+                n0 = np.array([-d0[1], d0[0]])
+                if abs(float(np.dot(c - c0, n0))) > 0.05:
+                    continue
+                if float(np.max(np.abs(np.dot(s - c0, n0)))) <= 0.06:
+                    sg["c"] = c0
+                    sg["d"] = d0 if dot > 0.0 else -d0
+                    matched = True
+                    break
+            if not matched:
+                seg_registry["lines"].append((c, d))
+        else:
+            c, r = sg["c"], sg["r"]
+            matched = False
+            for c0, r0 in seg_registry["arcs"]:
+                if float(np.linalg.norm(c - c0)) <= 0.25 and abs(r - r0) <= 0.25:
+                    if float(np.max(np.abs(np.linalg.norm(s - c0, axis=1) - r0))) <= 0.10:
+                        sg["c"] = c0
+                        sg["r"] = r0
+                        matched = True
+                        break
+            if not matched:
+                seg_registry["arcs"].append((c, r))
+
+
+def _make_wire(p, axis, level, tol=0.04, seg_registry=None):
     import cadquery as cq
 
     dims = [d for d in range(3) if d != axis]
@@ -456,6 +496,7 @@ def _make_wire(p, axis, level, tol=0.04):
             else:
                 fitted.append({"type": "arc", "c": fit[0], "r": fit[1], "s": s})
 
+    _canonicalize_segments(fitted, seg_registry)
     m = len(fitted)
     joints = []
     for k in range(m):
@@ -549,7 +590,7 @@ def _make_poly_wire(p, axis, level):
     return cq.Wire.assembleEdges(edges)
 
 
-def _build_validated_face(p_outer, p_inners, axis, low, tol):
+def _build_validated_face(p_outer, p_inners, axis, low, tol, seg_registry=None):
     import cadquery as cq
 
     expected_area = abs(_poly_area_2d(p_outer)) - sum(
@@ -561,8 +602,8 @@ def _build_validated_face(p_outer, p_inners, axis, low, tol):
                 outer = _make_poly_wire(p_outer, axis, low)
                 inner = [_make_poly_wire(q, axis, low) for q in p_inners]
             else:
-                outer = _make_wire(p_outer, axis, low, try_tol)
-                inner = [_make_wire(q, axis, low, try_tol) for q in p_inners]
+                outer = _make_wire(p_outer, axis, low, try_tol, seg_registry=seg_registry)
+                inner = [_make_wire(q, axis, low, try_tol, seg_registry=seg_registry) for q in p_inners]
             if outer is None or any(w is None for w in inner):
                 continue
             face = cq.Face.makeFromWires(outer, inner)
@@ -572,6 +613,27 @@ def _build_validated_face(p_outer, p_inners, axis, low, tol):
         except Exception:
             continue
     return None
+
+
+def _poly_hausdorff_2d(p, q):
+    """Exact symmetric Hausdorff distance between two closed 2D polylines.
+
+    Measuring point-to-segment distance rather than vertex-to-vertex distance
+    avoids false mismatches when two slices of the same straight wall hit
+    triangle diagonals at different positions along the edge.
+    """
+    def _one_way(pts, poly):
+        a = poly
+        b = np.roll(poly, -1, axis=0)
+        ab = b - a
+        ab2 = (ab * ab).sum(axis=1)
+        ab2_safe = np.where(ab2 > 1e-12, ab2, 1.0)
+        ap = pts[:, None, :] - a[None, :, :]
+        t = np.clip((ap * ab[None, :, :]).sum(axis=2) / ab2_safe[None, :], 0.0, 1.0)
+        proj = a[None, :, :] + t[:, :, None] * ab[None, :, :]
+        d2 = ((pts[:, None, :] - proj) ** 2).sum(axis=2)
+        return float(np.sqrt(d2.min(axis=1).max()))
+    return max(_one_way(p, q), _one_way(q, p))
 
 
 def _canonicalize_loop(poly, registry):
@@ -595,15 +657,13 @@ def _canonicalize_loop(poly, registry):
             continue
         if np.max(np.abs(lo - clo)) >= 0.08 or np.max(np.abs(hi - chi)) >= 0.08:
             continue
-        d1 = np.sqrt(((p[:, None, :] - cp[None, :, :]) ** 2).sum(-1)).min(axis=1).max()
-        d2 = np.sqrt(((cp[:, None, :] - p[None, :, :]) ** 2).sum(-1)).min(axis=1).max()
-        if max(d1, d2) < 0.25:
+        if _poly_hausdorff_2d(p, cp) < 0.25:
             return cp
     registry.append((p, a, lo, hi))
     return p
 
 
-def _extrude_section(body, axis, level, low, high, tol=0.04, registry=None):
+def _extrude_section(body, axis, level, low, high, tol=0.04, registry=None, seg_registry=None):
     import cadquery as cq
 
     loops = _slice_sections(body, axis, level)
@@ -632,7 +692,8 @@ def _extrude_section(body, axis, level, low, high, tol=0.04, registry=None):
             from contour_cleanup import clean_loop
             inner_loops.append(_canonicalize_loop(clean_loop(q), registry))
         face = _build_validated_face(
-            _canonicalize_loop(p, registry), inner_loops, axis, low, tol)
+            _canonicalize_loop(p, registry), inner_loops, axis, low, tol,
+            seg_registry=seg_registry)
         if face is None:
             return None
         ext = np.zeros(3)
@@ -723,6 +784,221 @@ def _fuse_shapes(shapes):
     except Exception:
         pass
     return sol
+
+def _unify_same_domain(solid, ltol=1e-3, atol=1e-3):
+    """Gated ShapeUpgrade_UnifySameDomain (faces + edges) to merge coplanar and
+    co-cylindrical split walls across slab seams.  Returns the original solid
+    if validity, manifoldness, Euler characteristic, 0-BSpline invariant, or
+    volume (within 0.2%) is not preserved."""
+    import cadquery as cq
+    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+    from reconstruct import check_manifold
+
+    try:
+        up = ShapeUpgrade_UnifySameDomain(solid.wrapped, True, True, False)
+        up.SetLinearTolerance(ltol)
+        up.SetAngularTolerance(atol)
+        up.Build()
+        sols = cq.Shape(up.Shape()).Solids()
+        if len(sols) != 1:
+            return solid
+        cand = sols[0]
+        if not cand.isValid() or check_manifold(cand) != 0:
+            return solid
+        if any(f.geomType() in ("BSPLINE", "BEZIER", "OTHER") for f in cand.Faces()):
+            return solid
+        if abs(cand.Volume() - solid.Volume()) > 0.002 * max(solid.Volume(), 1.0):
+            return solid
+        if _solid_euler(cand) != _solid_euler(solid):
+            return solid
+        return cand
+    except Exception:
+        return solid
+
+
+def _apply_cap_chamfers(solid, body, axis):
+    """General mesh-verified per-loop cap-face chamfer recovery.
+
+    For each planar cap face perpendicular to axis, inspects every boundary
+    wire (outer and inner) for sharp perpendicular-wall edges backed by ~45 deg
+    chamfer triangles in body.  When a consistent chamfer width d_med is
+    supported along a wire, applies BRepFilletAPI_MakeChamfer to the loop (or
+    its supported edge chains) and accepts only if valid, manifold, 0 BSplines,
+    and Euler unchanged.
+    """
+    import cadquery as cq
+    from scipy.spatial import cKDTree
+    from OCP.BRepAdaptor import BRepAdaptor_Surface, BRepAdaptor_Curve
+    from OCP.GeomAbs import GeomAbs_Plane, GeomAbs_Cylinder
+    from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer
+    from OCP.TopExp import TopExp
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED
+    from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
+    from OCP.TopoDS import TopoDS
+    from reconstruct import check_manifold
+
+    tri, N, A = _face_normals_areas(body)
+    cents = tri.mean(axis=1)
+    na = N[:, axis]
+    sloped = (np.abs(na) > 0.50) & (np.abs(na) < 0.88) & (A > 1e-5)
+    if not np.any(sloped):
+        return solid
+    s_tri = tri[sloped]
+    s_cents = cents[sloped]
+    s_na = na[sloped]
+    s_y_lo = s_tri[:, :, axis].min(axis=1)
+    s_y_hi = s_tri[:, :, axis].max(axis=1)
+    tree = cKDTree(s_cents)
+
+    cur = solid
+    base_euler = _solid_euler(cur)
+
+    cap_levels = []
+    for f in cur.Faces():
+        surf = BRepAdaptor_Surface(f.wrapped)
+        if surf.GetType() == GeomAbs_Plane:
+            d = surf.Plane().Axis().Direction()
+            n_f = np.array([d.X(), d.Y(), d.Z()])
+            if abs(n_f[axis]) > 0.99 and f.Area() >= 100.0:
+                bb = f.BoundingBox()
+                y_cap = 0.5 * (
+                    (bb.xmin, bb.ymin, bb.zmin)[axis]
+                    + (bb.xmax, bb.ymax, bb.zmax)[axis]
+                )
+                s_cap = 1.0 if n_f[axis] > 0.0 else -1.0
+                if f.wrapped.Orientation() == TopAbs_REVERSED:
+                    s_cap = -s_cap
+                cap_levels.append((f.Area(), y_cap, s_cap))
+    cap_levels.sort(key=lambda x: -x[0])
+
+    uniq_caps = []
+    for area, y_cap, s_cap in cap_levels:
+        if all(abs(y_cap - yc) > 0.05 or s_cap != sc for _, yc, sc in uniq_caps):
+            uniq_caps.append((area, y_cap, s_cap))
+
+    for _, y_cap, s_cap in uniq_caps:
+        cap = None
+        for f in cur.Faces():
+            surf = BRepAdaptor_Surface(f.wrapped)
+            if surf.GetType() == GeomAbs_Plane:
+                d = surf.Plane().Axis().Direction()
+                n_f = np.array([d.X(), d.Y(), d.Z()])
+                if abs(n_f[axis]) > 0.99 and f.Area() >= 100.0:
+                    bb = f.BoundingBox()
+                    yc = 0.5 * (
+                        (bb.xmin, bb.ymin, bb.zmin)[axis]
+                        + (bb.xmax, bb.ymax, bb.zmax)[axis]
+                    )
+                    if abs(yc - y_cap) < 0.05 and (cap is None or f.Area() > cap.Area()):
+                        cap = f
+        if cap is None:
+            continue
+
+        ef_map = TopTools_IndexedDataMapOfShapeListOfShape()
+        TopExp.MapShapesAndAncestors_s(cur.wrapped, TopAbs_EDGE, TopAbs_FACE, ef_map)
+
+        wires = [cap.outerWire()] + list(cap.innerWires())
+        for w in wires:
+            edges = list(w.Edges())
+            perim = sum(e.Length() for e in edges)
+            if perim < 30.0:
+                continue
+
+            edge_info = []
+            for e in edges:
+                elen = e.Length()
+                if elen < 0.2:
+                    continue
+                flist = ef_map.FindFromKey(e.wrapped)
+                adj_perp = False
+                if flist.Extent() == 2:
+                    f1 = TopoDS.Face_s(flist.First())
+                    f2 = TopoDS.Face_s(flist.Last())
+                    other = f2 if f1.IsSame(cap.wrapped) else f1
+                    osurf = BRepAdaptor_Surface(other)
+                    ot = osurf.GetType()
+                    if ot == GeomAbs_Plane:
+                        od = osurf.Plane().Axis().Direction()
+                        on = np.array([od.X(), od.Y(), od.Z()])
+                        adj_perp = abs(on[axis]) < 0.15
+                    elif ot == GeomAbs_Cylinder:
+                        od = osurf.Cylinder().Axis().Direction()
+                        on = np.array([od.X(), od.Y(), od.Z()])
+                        adj_perp = abs(on[axis]) > 0.98
+                if not adj_perp:
+                    edge_info.append((e, elen, False, None))
+                    continue
+
+                c_ad = BRepAdaptor_Curve(e.wrapped)
+                u0, u1 = c_ad.FirstParameter(), c_ad.LastParameter()
+                us = np.linspace(u0 + 0.15 * (u1 - u0), u1 - 0.15 * (u1 - u0), 5)
+                pts = np.array([
+                    [c_ad.Value(float(u)).X(), c_ad.Value(float(u)).Y(), c_ad.Value(float(u)).Z()]
+                    for u in us
+                ])
+                d_vals = []
+                for pt in pts:
+                    idxs = tree.query_ball_point(pt, 2.5)
+                    if not idxs:
+                        continue
+                    ii = np.array(idxs)
+                    ok = (s_na[ii] * s_cap > 0.55) & (s_na[ii] * s_cap < 0.85)
+                    if s_cap > 0.0:
+                        ok &= (s_y_hi[ii] >= y_cap - 0.35) & (s_y_lo[ii] < y_cap - 0.25)
+                        heights = y_cap - s_y_lo[ii][ok]
+                    else:
+                        ok &= (s_y_lo[ii] <= y_cap + 0.35) & (s_y_hi[ii] > y_cap + 0.25)
+                        heights = s_y_hi[ii][ok] - y_cap
+                    if len(heights):
+                        heights = heights[(heights >= 0.3) & (heights <= 3.0)]
+                        if len(heights):
+                            d_vals.append(float(np.median(heights)))
+                if len(d_vals) >= 3:
+                    d_e = round(float(np.median(d_vals)) * 20.0) / 20.0
+                    edge_info.append((e, elen, True, d_e))
+                else:
+                    edge_info.append((e, elen, True, None))
+
+            perp_len = sum(el for _, el, perp, _ in edge_info if perp)
+            supp = [(e, el, de) for e, el, perp, de in edge_info if perp and de is not None]
+            supp_len = sum(el for _, el, _ in supp)
+            if not supp or supp_len < 15.0:
+                continue
+            d_med = round(float(np.median([de for _, _, de in supp])) * 20.0) / 20.0
+            cons = [(e, el, de) for e, el, de in supp if abs(de - d_med) <= 0.30 * d_med]
+            cons_len = sum(el for _, el, _ in cons)
+
+            cand_edge_sets = []
+            all_perp = [e for e, _, perp, _ in edge_info if perp]
+            if perp_len > 0.0 and cons_len >= 0.65 * perp_len and len(all_perp) == len(edge_info):
+                cand_edge_sets.append([(e, d_med) for e in all_perp])
+            if cons:
+                cand_edge_sets.append([(e, d_med) for e, _, _ in cons])
+
+            for pairs in cand_edge_sets:
+                try:
+                    mk = BRepFilletAPI_MakeChamfer(cur.wrapped)
+                    for e, dv in pairs:
+                        mk.Add(float(dv), e.wrapped)
+                    mk.Build()
+                    if not mk.IsDone():
+                        continue
+                    sols = cq.Shape(mk.Shape()).Solids()
+                    if len(sols) != 1:
+                        continue
+                    cand = sols[0]
+                    if not cand.isValid() or check_manifold(cand) != 0:
+                        continue
+                    if any(f.geomType() in ("BSPLINE", "BEZIER", "OTHER") for f in cand.Faces()):
+                        continue
+                    if _solid_euler(cand) != base_euler:
+                        continue
+                    cur = cand
+                    break
+                except Exception:
+                    continue
+    return cur
+
 
 
 def _cut_local_cones(sol, body, cones):
@@ -1052,9 +1328,14 @@ def _build_along_axis_drafted(body, axis, bands, cones=None):
             extend_hi[idx - 1] = hi
 
     registry = [] if _CANONICALIZE_LOOPS else None
+    intervals = list(enumerate(zip(ls[:-1], ls[1:])))
+    order = sorted(
+        intervals,
+        key=lambda item: (1 if item[0] in band_map else 0, -(item[1][1] - item[1][0])),
+    )
     parts = []
     any_drafted = False
-    for idx, (lo, hi) in enumerate(zip(ls[:-1], ls[1:])):
+    for idx, (lo, hi) in order:
         if idx in band_map:
             ang, wide_lo = band_map[idx]
             eps = min(0.05, 0.1 * (hi - lo))
@@ -1091,6 +1372,7 @@ def _build_along_axis_drafted(body, axis, bands, cones=None):
     sol = ss[0]
     if cones:
         sol = _cut_local_cones(sol, body, cones)
+    sol = _unify_same_domain(sol)
     if any(f.Area() < 1e-6 for f in sol.Faces()):
         return None, ls
     return sol, ls
@@ -1379,7 +1661,12 @@ def _build_along_axis_oblique(body, axis, planes, cones=None):
     """Build slabs with multi-height sampling and cluster-bounded oblique cuts."""
     from reconstruct import check_manifold
 
-    tools = _build_oblique_cut_tools(planes, axis, body)
+    major_planes = [
+        p for p in planes
+        if (float(p["pmax"][axis] - p["pmin"][axis]) > 2.5 or p["area"] > 150.0)
+    ]
+    use_planes = major_planes if major_planes else planes
+    tools = _build_oblique_cut_tools(use_planes, axis, body)
     if not tools:
         return None, []
     # Tight planar-level threshold (0.999) avoids spurious cylinder-tangent
@@ -1411,6 +1698,7 @@ def _build_along_axis_oblique(body, axis, planes, cones=None):
         return None, ls
 
     registry = [] if _CANONICALIZE_LOOPS else None
+    seg_registry = {"lines": [], "arcs": []} if _CANONICALIZE_LOOPS else None
     parts = []
     for lo, hi in zip(ls[:-1], ls[1:]):
         h = hi - lo
@@ -1423,7 +1711,7 @@ def _build_along_axis_oblique(body, axis, planes, cones=None):
             sample = max(scored, key=lambda x: x[0])[1]
         else:
             sample = 0.5 * (lo + hi)
-        s = _extrude_section(body, axis, sample, lo, hi, registry=registry)
+        s = _extrude_section(body, axis, sample, lo, hi, registry=registry, seg_registry=seg_registry)
         if s is None:
             return None, ls
         parts.append(s)
@@ -1455,6 +1743,10 @@ def _build_along_axis_oblique(body, axis, planes, cones=None):
         return None, ls
     if cones:
         cur = _cut_local_cones(cur, body, cones)
+    cur = _unify_same_domain(cur)
+    cur_ch = _apply_cap_chamfers(cur, body, axis)
+    if cur_ch is not cur:
+        cur = _unify_same_domain(cur_ch)
     if any(f.Area() < 1e-6 for f in cur.Faces()):
         return None, ls
     return cur, ls
