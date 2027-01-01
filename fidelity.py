@@ -156,6 +156,7 @@ def _face_triangulation(face):
 # Refinement ladder for _retessellate_face: successive deflection divisors
 # (base deflection divided by each), plus an absolute floor.
 _TESS_REFINE_STEPS = (10.0, 100.0, 1000.0, 10000.0)
+_BRIDGE_REFINE_STEPS = (2.0, 5.0, 10.0)
 _TESS_MIN_DEFLECTION = 1e-7
 
 
@@ -186,14 +187,76 @@ def _retessellate_face(face, linear):
     return None, None, None
 
 
+def _extract_face_triangles(tri, loc):
+    """Extract (tris[N,3,3], tidx[N,3] 1-based) from an OCCT Poly_Triangulation."""
+    tr = loc.Transformation()
+    nb_nodes = tri.NbNodes()
+    nodes = np.empty((nb_nodes, 3), dtype=np.float64)
+    for i in range(1, nb_nodes + 1):
+        p = tri.Node(i).Transformed(tr)
+        nodes[i - 1] = (p.X(), p.Y(), p.Z())
+    nb_tris = tri.NbTriangles()
+    faces = np.empty((nb_tris, 3), dtype=np.int64)
+    for i in range(1, nb_tris + 1):
+        faces[i - 1] = tri.Triangle(i).Get()
+    return nodes[faces - 1], faces
+
+
+def _out_of_face_uv_mask(face, uv_points, tol_3d):
+    """Return boolean mask of UV points classifying strictly outside *face*."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepTopAdaptor import BRepTopAdaptor_FClass2d
+    from OCP.TopAbs import TopAbs_OUT
+    from OCP.gp import gp_Pnt2d
+
+    uv_points = np.asarray(uv_points, dtype=np.float64).reshape(-1, 2)
+    if not len(uv_points):
+        return np.zeros(0, dtype=bool)
+    try:
+        surf = BRepAdaptor_Surface(face.wrapped, False)
+        uv_tol = max(surf.UResolution(tol_3d), surf.VResolution(tol_3d), 1e-7)
+        fclass = BRepTopAdaptor_FClass2d(face.wrapped, uv_tol)
+    except Exception:
+        return np.zeros(len(uv_points), dtype=bool)
+    out = np.empty(len(uv_points), dtype=bool)
+    for k, (u, v) in enumerate(uv_points.tolist()):
+        out[k] = (fclass.Perform(gp_Pnt2d(u, v)) == TopAbs_OUT)
+    return out
+
+
+def _out_of_face_mask(face, tri, tidx, tol_3d):
+    """Flag triangulation triangles whose UV centroid lies outside *face*.
+
+    OCCT's incremental mesher can emit phantom triangles bridging across
+    concave cutouts or inner wires on valid B-Rep faces.  Using a 2x-linear
+    3D tolerance keeps normal chord approximations along curved arcs while
+    catching genuine bridging triangles in UV space.
+    """
+    if not tri.HasUVNodes() or not len(tidx):
+        return np.zeros(len(tidx), dtype=bool)
+    nb_nodes = tri.NbNodes()
+    uvs = np.empty((nb_nodes, 2), dtype=np.float64)
+    for i in range(1, nb_nodes + 1):
+        uv = tri.UVNode(i)
+        uvs[i - 1, 0] = uv.X()
+        uvs[i - 1, 1] = uv.Y()
+    c_uv = uvs[tidx - 1].mean(axis=1)
+    return _out_of_face_uv_mask(face, c_uv, tol_3d)
+
+
 def _tessellate(solid):
+    from OCP.BRep import BRep_Tool
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
 
     bb = solid.BoundingBox()
     diag = float(np.linalg.norm([bb.xlen, bb.ylen, bb.zlen]))
     linear = max(diag * 2e-4, 1e-7)
     BRepMesh_IncrementalMesh(solid.wrapped, linear, False, 0.2, False)
     chunks = []
+    fixed_faces = 0
+    refined_faces = 0
+    dropped_tris = 0
     for face in solid.Faces():
         tri, loc = _face_triangulation(face)
         if tri is None:
@@ -202,15 +265,37 @@ def _tessellate(solid):
                 raise ValueError("could not tessellate a B-Rep face")
             print(f"fidelity: re-tessellated a face at {lin:.3e} mm "
                   f"deflection (base {linear:.3e})")
-        tr = loc.Transformation()
-        nodes = np.empty((tri.NbNodes(), 3), dtype=np.float64)
-        for i in range(1, tri.NbNodes() + 1):
-            p = tri.Node(i).Transformed(tr)
-            nodes[i - 1] = (p.X(), p.Y(), p.Z())
-        faces = np.empty((tri.NbTriangles(), 3), dtype=np.int64)
-        for i in range(1, tri.NbTriangles() + 1):
-            faces[i - 1] = tri.Triangle(i).Get()
-        chunks.append(nodes[faces - 1])
+        tris, tidx = _extract_face_triangles(tri, loc)
+        tol_3d = max(BRep_Tool.Tolerance_s(face.wrapped), linear * 2.0, 1e-5)
+        out = _out_of_face_mask(face, tri, tidx, tol_3d)
+        if out.any():
+            fixed_faces += 1
+            best_tris, best_out = tris, out
+            for div in _BRIDGE_REFINE_STEPS:
+                lin = max(linear / div, _TESS_MIN_DEFLECTION)
+                BRepTools.Clean_s(face.wrapped)
+                BRepMesh_IncrementalMesh(face.wrapped, lin, False, 0.2, False)
+                tri2, loc2 = _face_triangulation(face)
+                if tri2 is None or tri2.NbTriangles() == 0:
+                    continue
+                tris2, tidx2 = _extract_face_triangles(tri2, loc2)
+                out2 = _out_of_face_mask(face, tri2, tidx2, tol_3d)
+                if out2.sum() < best_out.sum():
+                    best_tris, best_out = tris2, out2
+                    if not best_out.any():
+                        break
+            if best_tris is not tris:
+                refined_faces += 1
+            tris, out = best_tris, best_out
+            if out.any():
+                dropped_tris += int(out.sum())
+                tris = tris[~out]
+        if len(tris):
+            chunks.append(tris)
+    if fixed_faces:
+        print(f"fidelity: cleaned concave-face triangulation on {fixed_faces} "
+              f"face(s) (refined {refined_faces}, dropped {dropped_tris} "
+              f"out-of-face triangle(s))")
     if not chunks:
         raise ValueError("solid contains no faces")
     return np.concatenate(chunks)
