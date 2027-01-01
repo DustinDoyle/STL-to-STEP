@@ -1538,7 +1538,6 @@ class STLToSTEPGui:
 
     def _run_worker(self, dest: Path):
         results = []
-        total = len(self.files)
         cwd = self.cwd_var.get().strip() or None
         collision_mode = self.collision_var.get()
         sticky_action = None  # set once the user opts into "apply to all"
@@ -1546,12 +1545,48 @@ class STLToSTEPGui:
         batch_start = time.perf_counter()
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-        for idx, in_path in enumerate(list(self.files), start=1):
+        # Live-queue contract (Dustin 2027-01-01): re-read self.files on
+        # every pass instead of iterating a start-of-batch snapshot, so a
+        # file ADDED mid-batch is picked up in queue order and a file
+        # REMOVED before its turn is skipped without stopping the batch
+        # early.  _enqueue_paths() appends to the list and
+        # _remove_selected() rebinds it from the Tk thread, so the list
+        # object is never held across passes.  Each queued file is
+        # converted at most once per batch (tracked by resolved path).
+        processed: set[str] = set()
+        while True:
             if self.stop_event.is_set():
                 break
+            files = list(self.files)
+            pending = [p for p in files if str(p.resolve()) not in processed]
+            if not pending:
+                break
+            in_path = pending[0]
+            total = len(files)
 
             iid = str(in_path.resolve())
+            processed.add(iid)
             out_path = dest / f"{in_path.stem}.step"
+
+            if not in_path.exists():
+                # Removed from disk before its turn (Dustin 2027-01-01):
+                # record the skip and continue -- the batch never stops
+                # early over a vanished input.
+                results.append({
+                    "input_file": str(in_path),
+                    "output_file": str(out_path),
+                    "status": "SKIPPED",
+                    "duration_s": 0.0,
+                    "input_bytes": 0,
+                    "output_bytes": 0,
+                    "exit_code": None,
+                    "stderr_snippet": "Skipped: input file no longer exists",
+                    "fidelity_summary": None,
+                    "fidelity_lines": "",
+                })
+                self._update_row(iid, "Skipped", "-", "-", "-", "Input file removed")
+                self._update_progress(len(processed), total)
+                continue
 
             if out_path.exists():
                 action = collision_mode.lower()
@@ -1582,7 +1617,7 @@ class STLToSTEPGui:
                     }
                     results.append(rec)
                     self._update_row(iid, "Skipped", _fmt_min_sec(0.0), "-", "-", "File exists")
-                    self._update_progress(idx, total)
+                    self._update_progress(len(processed), total)
                     continue
                 elif action in ("auto-increment", "increment"):
                     if manual_stem:
@@ -1699,7 +1734,7 @@ class STLToSTEPGui:
                 str(exit_code),
                 note,
             )
-            self._update_progress(idx, total)
+            self._update_progress(len(processed), total)
 
         total_elapsed = round(time.perf_counter() - batch_start, 3)
         report_paths = self._write_reports(dest, stamp, results)
