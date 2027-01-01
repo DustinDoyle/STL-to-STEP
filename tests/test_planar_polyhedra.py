@@ -1,7 +1,7 @@
 import os
 import subprocess
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 
 import cadquery as cq
 import numpy as np
@@ -74,6 +74,64 @@ def test_planar_fallback_rejects_open_and_curved_meshes(tmp_path):
     trimesh.creation.cylinder(radius=5, height=10, sections=32).export(str(cylinder))
     assert planar_polyhedra.recover(str(cylinder), str(output)) is None
     assert not output.exists()
+
+
+@pytest.mark.parametrize("name,volume", [
+    ("Angle_Tent_12deg", 19130.09),
+    ("Angle_Shallow_Truss", 32400.0),
+])
+def test_shallow_ridge_polyhedra_accepted(name, volume, tmp_path):
+    # Exact planes meeting at shallow ridges (< MIN_SHARP_ANGLE) are genuine
+    # polyhedra, not tessellated curves: the band fix (2027-01-01) must accept
+    # them instead of declining. The tent's two roof planes meet at a 24-degree
+    # hinge; the truss has two convex ridges (~26 deg) and a concave valley
+    # (~23 deg). Under the old per-hinge shallow check these were declined.
+    source = os.path.join(ROOT, "fixtures", "stl", "angle_tests", name + ".stl")
+    output = tmp_path / (name + ".step")
+    solids = planar_polyhedra.recover(str(source), str(output))
+    assert solids and len(solids) == 1
+    assert solids[0].isValid() and check_manifold(solids[0]) == 0
+    assert solids[0].Volume() == pytest.approx(volume, rel=1e-4)
+
+
+@pytest.mark.parametrize("name", [
+    "Funny Pyramid Mirrored",
+    "Funny Pyramid with Vertical Bottom",
+    "Funny Pyramid Mirrored - Level 2 Flat Strait",
+    "Short Trapazoid with Vertical Bottom",
+])
+def test_angle_tests_parts_previously_declined_now_accepted(name, tmp_path):
+    # Dustin's angle_tests family (fixtures/stl/angle_tests): these four were
+    # declined by the planar fallback before the 2027-01-01 band fix because
+    # their exact planes meet at shallow (~17.5 deg) ridges. They must now
+    # reconstruct as valid manifold solids.
+    source = os.path.join(ROOT, "fixtures", "stl", "angle_tests", name + ".stl")
+    output = tmp_path / (name + ".step")
+    solids = planar_polyhedra.recover(str(source), str(output))
+    assert solids and len(solids) == 1
+    assert solids[0].isValid() and check_manifold(solids[0]) == 0
+
+
+def test_shallow_band_threshold_boundary():
+    # _shallow_band_too_large declines only when shallow-hinge-connected
+    # regions exceed MAX_SHALLOW_COMPONENT. Build N single-triangle regions in
+    # a chain whose consecutive normals differ by 5 deg (well under the 30 deg
+    # MIN_SHARP_ANGLE), so all N fuse into one band.
+    limit = planar_polyhedra.MAX_SHALLOW_COMPONENT
+    sharp = np.cos(np.deg2rad(planar_polyhedra.MIN_SHARP_ANGLE))
+
+    def chain(n):
+        labels = np.arange(n)
+        adj = defaultdict(list)
+        normals = np.array([[np.sin(np.deg2rad(5.0) * i), 0.0,
+                             np.cos(np.deg2rad(5.0) * i)] for i in range(n)])
+        for i in range(n - 1):
+            adj[i].append(i + 1)
+            adj[i + 1].append(i)
+        return labels, adj, normals
+
+    assert not planar_polyhedra._shallow_band_too_large(*chain(limit), sharp)
+    assert planar_polyhedra._shallow_band_too_large(*chain(limit + 1), sharp)
 
 
 def test_gui_declined_message_distinguishes_empty_3mf():

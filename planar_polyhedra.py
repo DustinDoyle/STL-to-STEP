@@ -8,6 +8,49 @@ import numpy as np
 
 MAX_TRIANGLES = 5000
 MIN_SHARP_ANGLE = 30.0
+# Largest shallow-hinge band (connected regions) that still reads as a
+# genuine polyhedron rather than a tessellated smooth surface. Measured
+# 2027-01-01 (angle_tests branch): fixtures/stl/angle_tests parts <= 3;
+# trimesh 20/32-section cylinders = 20/32; a full smooth ring below
+# MIN_SHARP_ANGLE needs >= 13 facets. Dustin: fix the angle_tests family
+# parametrically instead of declining exact shallow planes.
+MAX_SHALLOW_COMPONENT = 8
+
+
+def _shallow_band_too_large(labels, adj, normals, sharp):
+    """True when shallow inter-region hinges form a tessellation-sized band.
+
+    ``labels`` maps each triangle to its planar region, ``adj`` is triangle
+    adjacency, ``normals`` the per-triangle unit normals and ``sharp`` is
+    ``cos(MIN_SHARP_ANGLE)``. Adjacent triangles on different regions whose
+    normals differ by less than ``MIN_SHARP_ANGLE`` form a shallow hinge.
+    Regions joined by shallow hinges form connected bands; returns True when
+    the largest band exceeds ``MAX_SHALLOW_COMPONENT`` regions -- the
+    signature of a tessellated smooth surface (one facet ring of a fine
+    cylinder/cone/sphere), as opposed to the small shallow bands of a
+    genuine polyhedron such as a shallow-roofed pyramid.
+    """
+    parent = list(range(int(labels.max()) + 1))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for i in range(len(labels)):
+        li = labels[i]
+        for j in adj[i]:
+            lj = labels[j]
+            if li >= lj or np.dot(normals[i], normals[j]) <= sharp:
+                continue
+            ra, rb = find(li), find(lj)
+            if ra != rb:
+                parent[ra] = rb
+    sizes = defaultdict(int)
+    for r in parent:
+        sizes[find(r)] += 1
+    return bool(sizes) and max(sizes.values()) > MAX_SHALLOW_COMPONENT
 
 
 def _build(body):
@@ -107,11 +150,14 @@ def _build(body):
         regions += 1
 
     # Shallow angles between distinct planes usually indicate a tessellated
-    # curve. Leave those inputs declined rather than exporting facets.
-    for i in range(len(f)):
-        for j in adj[i]:
-            if labels[i] != labels[j] and np.dot(normals[i], normals[j]) > sharp:
-                return None
+    # curve, so those inputs stay declined rather than exported as facets.
+    # A genuine low-complexity polyhedron can also meet at shallow ridges
+    # (fixtures/stl/angle_tests: exact planes joined by ~17.5-degree hinges),
+    # and there the shallow hinges stay in small bands, while a tessellated
+    # smooth surface chains them into one large connected band -- decline
+    # only in that case (Dustin, 2027-01-01).
+    if _shallow_band_too_large(labels, adj, normals, sharp):
+        return None
 
     # Build one polygonal face per connected planar region. This avoids
     # leaving separate triangles when rotated STL coordinates carry float32
