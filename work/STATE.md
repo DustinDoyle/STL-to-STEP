@@ -5,6 +5,66 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2027-01-01 (night — angle_tests root cause + parametric fix; Dustin
+asleep, autonomous; dev branches pushed, nothing merged):_
+- **angle_tests family root-caused + fixed (branch `angle_tests` @
+  `b59230e`, pushed):** Dustin's `fixtures/stl/angle_tests` parts mostly
+  "failed" because `planar_polyhedra._build` declined ANY input whose
+  planar regions met at a <30° hinge (guard against exporting tessellated
+  curves as facet soup) — but his pyramids/trapezoids join EXACT planes
+  at ~17.5° ridges → 4/7 parts rc=2. Diagnostic (gate disabled) proved
+  all 4 then reconstruct at 0.000% vol err / 0.0000 mm dev.
+  **Fix:** tessellation-signature rule — union-find over shallow-hinge-
+  connected regions; decline only when the largest band exceeds
+  `MAX_SHALLOW_COMPONENT = 8` (genuine parts ≤3; 20/32-seg cylinders ≥20;
+  a full smooth ring <30° needs ≥13 facets; 12-seg cylinder at exactly 30°
+  unaffected → no regression). **8/9 fixtures now rc=0 @ 0.0000 mm dev /
+  0.000% vol err — pure parametric B-Rep, no mesh output.**
+  `Funny Pyramid Mirrored - Level 3 Fillets Chamfers` stays rc=4 — NOT
+  the gate (its 159-region band is correctly declined: real fillet
+  facets); its exit-4 is upstream routing (1 mis-fit cylinder patch →
+  33,981 mm³ sector solid; 203 plane patches, 190 non-axis-aligned →
+  "boxes in 0 solid(s)"; output 0.63% of input volume → fidelity FAIL
+  99.4%). Documented + left open (fix direction: oblique planar-patch
+  reconstruction). Full details: `work/ANGLE_TESTS_ROOT_CAUSE_20270101.md`
+  (on the branch).
+  Added: 2 synthetic fixtures (Angle_Tent_12deg 24° ridge;
+  Angle_Shallow_Truss concave+convex shallow hinges; both watertight,
+  exact-planar, analytic volumes) + 3 regression tests (old code verified
+  to reject them → valid regressions). **Full suite on branch: 357
+  passed / 10 skipped / 0 failed (30:10, exit=0); post-merge re-run of
+  planar + spring-winder + units: 46 passed.** Branch merged with
+  origin/main `beb19e1` (Grok Stage F) — clean.
+- **Grok Stage F verified on main (`beb19e1`, merged by Dustin overnight):**
+  `section_slabs.py` shared `seg_registry` + underside oblique-cut wedge
+  fill; spring-winder Top pin now 84,065.0362 (the doc's 84,044.07 was an
+  intermediate figure). Verified locally: `test_spring_winder_fixes.py` +
+  `test_mesh_hygiene.py` **15/15 pass**. Local main fast-forwarded
+  `901e9b9 → beb19e1`. Full suite on `beb19e1` running at session end
+  (log: `cadrev-scratch/pytest_logs/main_beb19e1_full.log`). The STATE
+  entry below (Grok's seams branch) is now MERGED into main — its
+  "LOCAL, unpushed" label is historical.
+- **GUI live-queue port finished on `feature/gui-3mf-to-stl` @ `79ce593`
+  (pushed):** merged origin/main (live-queue loop) + kept 3mf output-path
+  logic; gui_smoke REPO path resolved from script location. **Full suite:
+  367 passed / 10 skipped / 0 failed (36:37).** 17/17 AST GUI tests,
+  gui_smoke ALL PASS, live-queue probe green on branch.
+- **Inbox triage (all 46 `/inbox` parts through the FIXED pipeline,
+  angle_tests branch):** 8 × rc=0, 4 × rc=2 (2 are `.step` inputs;
+  `Stock_Extremely_Simple.stl`, `Vacuum Port Nut.stl`), 34 × rc=4.
+  Results: `cadrev-scratch/inbox_triage_angle_tests_0addf51_20270101.txt`.
+  GOTCHA: the `deviation max=` column greps the FIRST match (early-
+  candidate artifact — e.g. Ez-Up rc=0 shows 33.15); the `rc` column is
+  the signal. Baseline comparison (unfixed main `beb19e1`, full per-part
+  logs) running at session end to quantify the fix's inbox impact.
+- **Open (unchanged):** Dustin's non-.md review for dev-branch merges
+  (painted: `convert_3mf.py`+`tests/test_3mf.py`; GUI:
+  `stl_to_step_gui.py`+`tests/test_gui_conversion_modes.py`+
+  `work/gui_smoke.py`; pins: `tests/test_spring_winder_fixes.py`;
+  planar-decimation set; NEW: angle_tests set = `planar_polyhedra.py` +
+  `tests/test_planar_polyhedra.py` + 9 fixtures + root-cause doc);
+  gui_smoke one-line `log_mode` fix; Top engraved-text gate ruling.
+
 _2027-01-01 (Grok branch `grok/spring-winder-seams` — LOCAL, unpushed):_
 - **Bottom `Y = -77.15` seam + Top `plane(1)` underside grooves (`section_slabs.py`, `tests/test_spring_winder_fixes.py`):**
   - Bottom's `2.92 mm` contour step at `X = +37.5, Y = -77.15` is real mesh geometry (31st 1 mm dimple breaking out through the side wall) and is preserved, while threading `seg_registry` through `_build_drafted_band` / `_build_along_axis_drafted` eliminated the spurious seam ring across the opposite `R = 52.0` arch and its 45° chamfer cone (**110 → 106 analytic faces**, 0 B-splines, `rc=0`, vol `64,109.77 mm³`, `fidelity.check` max `0.0201 mm`, Euler `-10→-10`).

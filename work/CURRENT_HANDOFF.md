@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2027-01-01 → next agent (**DOCS NOW LIVE ON `main` — Dustin's ruling 2027-01-01: main is the single source for all non-dev-specific documentation; commit docs directly to main, the `diagnose/spring-winder-quality` branch is retired (merged into main @ `6634a62`). NO `.py` file on main without Dustin's prior approval (local agents only — Grok / Grok Bots are exempt and keep their previous rule). All dev branches PUSHED — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `f69d159`, `test/spring-winder-e2e-pins` `9fbbc06` (deviation pins); dev-branch → main merges still gated on Dustin's non-.md review. STANDING RULE: `/home/dustin/cadrev` is ALWAYS on `main` — development branches use sibling worktrees only**)
+# CURRENT_HANDOFF — 2027-01-01 → next agent (**DOCS NOW LIVE ON `main` — Dustin's ruling 2027-01-01: main is the single source for all non-dev-specific documentation; commit docs directly to main, the `diagnose/spring-winder-quality` branch is retired (merged into main @ `6634a62`). NO `.py` file on main without Dustin's prior approval (local agents only — Grok / Grok Bots are exempt and keep their previous rule). All dev branches PUSHED — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `79ce593` (live-queue port + 3mf mode; suite 367/10/0), `test/spring-winder-e2e-pins` `9fbbc06` (deviation pins), **`angle_tests` `b59230e` (shallow-ridge planar fallback fix + fixtures + tests + root-cause doc, synced with Grok Stage F; suite 357/10/0)** — dev-branch → main merges still gated on Dustin's non-.md review. Local `main` = origin/main = `beb19e1` (Grok Stage F section-slab seams, verified 15/15). STANDING RULE: `/home/dustin/cadrev` is ALWAYS on `main` — development branches use sibling worktrees only**)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -118,7 +118,43 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
     any change, and keep the AST-extraction test convention (never import
     the tkinter GUI module directly in tests).
 
-## 2. Verified state at handoff (origin/main `aa33533` = Grok parametric + diagnose-docs merge + GUI-file exception + live-queue batch; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `f69d159`, `test/spring-winder-e2e-pins` @ `9fbbc06` — re-verify, don't trust)
+## 2. Verified state at handoff (origin/main `beb19e1` = Grok Stage F section-slab seams + docs; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `79ce593`, `test/spring-winder-e2e-pins` @ `9fbbc06`, `angle_tests` @ `b59230e` — re-verify, don't trust)
+
+> **Latest (2027-01-01 night — angle_tests root cause + parametric fix;
+> Dustin asleep, autonomous; details: `work/STATE.md` top entry +
+> `work/ANGLE_TESTS_ROOT_CAUSE_20270101.md` on branch `angle_tests`):**
+> Dustin's overnight ask — "investigate/fix why most parts in
+> `fixtures/stl/angle_tests` fail reconstruction — parametrically, not via
+> triangle meshes" — is DONE for 8 of 9 parts. **Root cause:**
+> `planar_polyhedra._build` declined ANY input whose planar regions met at
+> a <30° hinge (guard against facet-soup exports of tessellated curves),
+> but Dustin's pyramids/trapezoids join exact planes at ~17.5° ridges →
+> 4/7 parts rc=2. **Fix (branch `angle_tests` @ `b59230e`, pushed):**
+> band-size rule — union-find over shallow-hinge-connected regions,
+> decline only when the largest band > `MAX_SHALLOW_COMPONENT = 8`
+> (genuine parts ≤3; 20/32-seg cylinders ≥20; 12-seg cylinder at exactly
+> 30° unaffected). **8/9 fixtures rc=0 @ 0.0000 mm dev / 0.000% vol err —
+> pure B-Rep.** Level 3 Fillets Chamfers stays rc=4 = separate upstream
+> routing issue (mis-fit cylinder patch + 203 non-axis-aligned planes →
+> "boxes in 0 solid(s)"); documented + open, NOT the gate. Added 2
+> synthetic fixtures (old code verified to reject them) + 3 regression
+> tests. **Full suite on branch: 357 passed / 10 skipped / 0 failed.**
+> Branch merged with Grok Stage F (`beb19e1`) — clean. **Grok Stage F
+> verified on main:** 15/15 (`test_spring_winder_fixes` +
+> `test_mesh_hygiene`); Top pin 84,065.0362 (doc's 84,044.07 was an
+> intermediate figure). Local main = origin/main = `beb19e1`.
+> **GUI live-queue port finished** on `feature/gui-3mf-to-stl` @ `79ce593`
+> (pushed): suite **367 passed / 10 skipped / 0 failed**; gui_smoke REPO
+> resolved from script location. **Inbox triage:** all 46 `/inbox` parts
+> run through the fixed pipeline → 8 rc=0 / 4 rc=2 / 34 rc=4 (results:
+> `cadrev-scratch/inbox_triage_angle_tests_0addf51_20270101.txt`; the
+> `deviation max=` column greps the FIRST match — rc column is the
+> signal). Baseline comparison (unfixed main, full logs) + full suite on
+> `beb19e1` were still running at session end (logs in
+> `cadrev-scratch/pytest_logs/` + `/tmp/opencode/inbox_out/`).
+> **Open for Dustin:** non-.md review list for merges now ALSO includes
+> the angle_tests set (`planar_polyhedra.py`,
+> `tests/test_planar_polyhedra.py`, 9 fixtures, root-cause doc).
 
 > **Latest (2027-01-01, late — GUI-file exception + live-queue
 > batch):** Dustin granted a **permanent exception**:
