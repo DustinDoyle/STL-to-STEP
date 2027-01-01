@@ -66,8 +66,8 @@ FIXTURE_DIR = os.path.join(REPO, "fixtures", "stl")
 
 # (fixture, dustin_spec_volume, expected_rc, pinned_output_volume, output_euler)
 CASES = [
-    ("Spring Winder Bottom.stl", 64113.026, main_mod.EXIT_OK, 64109.0600, -10),
-    ("Spring Winder Top.stl", 84254.939, main_mod.EXIT_FIDELITY, 83935.7499, -66),
+    ("Spring Winder Bottom.stl", 64113.026, main_mod.EXIT_OK, 64109.7701, -10),
+    ("Spring Winder Top.stl", 84254.939, main_mod.EXIT_FIDELITY, 84065.0362, -66),
 ]
 
 

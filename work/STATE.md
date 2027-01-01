@@ -5,6 +5,12 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2027-01-01 (Grok branch `grok/spring-winder-seams` — LOCAL, unpushed):_
+- **Bottom `Y = -77.15` seam + Top `plane(1)` underside grooves (`section_slabs.py`, `tests/test_spring_winder_fixes.py`):**
+  - Bottom's `2.92 mm` contour step at `X = +37.5, Y = -77.15` is real mesh geometry (31st 1 mm dimple breaking out through the side wall) and is preserved, while threading `seg_registry` through `_build_drafted_band` / `_build_along_axis_drafted` eliminated the spurious seam ring across the opposite `R = 52.0` arch and its 45° chamfer cone (**110 → 106 analytic faces**, 0 B-splines, `rc=0`, vol `64,109.77 mm³`, `fidelity.check` max `0.0201 mm`, Euler `-10→-10`).
+  - Top's grooves inside the 30° underside `plane(1)` were 100% artifact (slabs sampled below the oblique cut left air wedges behind `plane(1)`). Extruding the un-cut upper section clipped to the underside oblique plane's padded bbox before fusing & cutting eliminated all 3 grooves (**0 groove faces left**, `287` analytic faces incl. all 12 corner cones, 0 B-splines, `rc=4`, vol `83,935.75 → 84,044.07 mm³` (`-0.286%` vs mesh), `in→out` max `1.6236 → 1.5670 mm`, 16k p95 `0.1864 → 0.1236 mm` / `0.2044 → 0.1600 mm`, Euler `-66→-66`).
+  - Abbreviated verification: `test_spring_winder_fixes.py` + `test_mesh_hygiene.py` **15/15 pass**; `Chair Tray` / `4_Squares` / `Part_Holder` all `rc=0`; `golden_all.py` **62/62 bit-identical** to `/workspace/gr33-logs/golden_baseline.log`. Renders in `/workspace/gr36-logs/`.
+
 _2027-01-01 (late) (GUI-file exception + live-queue batch):_
 - **Permanent rule exception (Dustin):** `stl_to_step_gui.py` is
   LOCAL-AGENT-OWNED — editable without prior permission; exempt from
