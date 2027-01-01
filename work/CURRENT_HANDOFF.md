@@ -105,6 +105,13 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
     updates directly to main. **NO `.py` file on main without Dustin's
     prior approval** (dev branches are the place for code changes;
     dev-branch → main merges need his non-.md review).
+    **EXCEPTION (permanent, Dustin 2027-01-01): `stl_to_step_gui.py` is
+    LOCAL-AGENT-OWNED** — it belongs to the local agents and may be
+    edited when appropriate WITHOUT prior permission (it is exempt from
+    the no-`.py`-on-main rule and from the never-edit list in rule 1).
+    Keep edits focused, run `work/gui_smoke.py` + the GUI test file after
+    any change, and keep the AST-extraction test convention (never import
+    the tkinter GUI module directly in tests).
 
 ## 2. Verified state at handoff (origin/main `569613f` = Grok parametric merged + Stage D, E2E re-verified; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `f69d159`, `test/spring-winder-e2e-pins` @ `9fbbc06`, `diagnose/spring-winder-quality` @ this commit — re-verify, don't trust)
 
