@@ -66,8 +66,8 @@ FIXTURE_DIR = os.path.join(REPO, "fixtures", "stl")
 
 # (fixture, dustin_spec_volume, expected_rc, pinned_output_volume, output_euler)
 CASES = [
-    ("Spring Winder Bottom.stl", 64113.026, main_mod.EXIT_OK, 64112.5528, -10),
-    ("Spring Winder Top.stl", 84254.939, main_mod.EXIT_FIDELITY, 84108.9975, -66),
+    ("Spring Winder Bottom.stl", 64113.026, main_mod.EXIT_OK, 64109.0600, -10),
+    ("Spring Winder Top.stl", 84254.939, main_mod.EXIT_FIDELITY, 83935.7499, -66),
 ]
 
 
@@ -137,3 +137,32 @@ def test_oblique_cut_prism_uses_hull_for_nonrectangular_footprint():
     assert prism.isValid()
     assert all(f.geomType() == "PLANE" for f in prism.Faces())
     assert prism.Volume() < 0.75 * box.Volume()
+
+
+def test_poly_hausdorff_2d_handles_different_vertex_sampling_on_same_rectangle():
+    """Two slices of the same straight wall with different vertex positions along
+    edges must have ~0 boundary Hausdorff distance so _canonicalize_loop matches."""
+    import numpy as np
+    import section_slabs
+
+    p = np.array([[0.0, 0.0], [10.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]])
+    q = np.array([[0.0, 0.0], [4.0, 0.0], [16.0, 0.0], [20.0, 0.0], [20.0, 5.0], [20.0, 10.0], [0.0, 10.0]])
+    assert section_slabs._poly_hausdorff_2d(p, q) < 1e-9
+    reg = []
+    out1 = section_slabs._canonicalize_loop(p, reg)
+    out2 = section_slabs._canonicalize_loop(q, reg)
+    assert out1 is out2
+
+
+def test_unify_same_domain_collapses_stacked_boxes():
+    """Two coplanar stacked boxes unify from 10 faces down to 6 with volume & Euler intact."""
+    import cadquery as cq
+    import section_slabs
+
+    b1 = cq.Solid.makeBox(10.0, 5.0, 10.0, cq.Vector(0, 0, 0))
+    b2 = cq.Solid.makeBox(10.0, 5.0, 10.0, cq.Vector(0, 5.0, 0))
+    fused = b1.fuse(b2).Solids()[0]
+    unified = section_slabs._unify_same_domain(fused)
+    assert unified.isValid()
+    assert len(unified.Faces()) == 6
+    assert unified.Volume() == pytest.approx(1000.0, rel=1e-6)

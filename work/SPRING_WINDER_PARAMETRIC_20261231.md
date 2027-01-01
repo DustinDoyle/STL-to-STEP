@@ -103,3 +103,39 @@ region exclusion for it.
   - **Engraving only:** `in->out` p95 `0.9963`, max `1.0005 mm` (`22.97%` > 0.75 mm); `out->in` p95 `0.7545`, max `0.9852 mm`.
 - **`[-4, -2, -51]` hotspot status:** **Partially closed — dropped 40% (`2.54 mm -> 1.53 mm`)** and is no longer the #1 `in->out` hotspot. The remaining `1.53 mm` at `[-3.0, 0.0, -51.8]` is the genuine small curved blend (`~89 mm²`), and the #1 `in->out` hotspot is now `1.81 mm` at `[-8.3, 0.2, -4.2]` along the 30° transition roof `plane(2)`. No fragile or B-spline blend was forced.
 - **Regressions & Goldens:** Bottom (`rc=0`, 122 faces, `0.0221 mm`), Chair Tray (`rc=0`), Part_Holder (`rc=0`), 4_Squares (`rc=0`), and all 62 goldens match `golden_baseline.log` with **0 diffs**. Full 28-file pytest suite: **347 passed, 0 failed, 10 skipped, 1 deselected**.
+
+
+## 7. Follow-on Stage E (2027-01-01): Plate-Seam Unification & Per-Loop Cap-Face Chamfer Recovery
+
+Branch: `grok/spring-winder-visual` (branched from `origin/main` @ `569613f`).
+
+### Root causes of the two user-observed visual defects
+1. **Stacked multi-layer plate seams on both Bottom and Top:**
+   - `_canonicalize_loop` previously used **vertex-to-vertex** Hausdorff distance on raw triangle-slice polygons. Two slices of the exact same straight wall hit triangle diagonals at different positions along the edge (e.g. Bottom slabs `[-77.15, -75.15]` and `[-75.15, -70.15]` had `da = 0.0001%` and `db = 0.0013 mm`, yet vertex Hausdorff `10.77 mm`), so adjacent slabs were fitted independently with `~0.01–0.05 mm` steps and different arc-to-line breakpoints. That left tiny horizontal sliver faces (`14` on Bottom, `52` on Top) that also blocked `ShapeUpgrade_UnifySameDomain`.
+   - On Top, adjacent slabs `[-7.30, -4.30]` and `[-4.30, 0.20]` have different whole-loop areas (open top slots on `[-7.30, -4.30]`), so whole-loop canonicalization could not match their shared handle side walls (`X = ±37.5`, `Z = 69.0`, `R = 15.0` rounded corners).
+2. **Stepped / notched face-chamfer boundaries on Top:**
+   - Top's front (`Y = 0.20`) and back (`Y = -7.30`) handle faces have continuous `1.0 mm × 45°` chamfers (`~959 mm²` of 45° triangles across straight edges + rounded corner cones).
+   - Previously, `_build_oblique_cut_tools` cut only the straight planar 45° segments (`plane(4..7, 9)`) as isolated half-spaces and skipped the 45° conical corner arcs, leaving sharp notches where straight chamfers met unchamfered corner cylinders (`0 CONE` faces).
+
+### What landed (`section_slabs.py` + `tests/test_spring_winder_fixes.py`)
+1. **`_poly_hausdorff_2d` in `_canonicalize_loop`:** exact symmetric point-to-segment boundary Hausdorff distance so slices of the same wall match regardless of triangle-diagonal vertex placement.
+2. **`_canonicalize_segments` inside `_make_wire`:** optional cross-slab `seg_registry` snapping newly fitted 2D lines (`|d·d0| > 0.9998`, offset `≤ 0.05 mm`) and arcs (`||c-c0|| ≤ 0.25`, `|r-r0| ≤ 0.25`, radial max `≤ 0.10 mm`) to earlier slabs' parameters so shared walls and breakpoints align even when whole loops differ.
+3. **Thickest-first slab registration in `_build_along_axis_drafted` + gated `_unify_same_domain`:** registers the thickest non-band plate slab first so stacked plate layers and the drafted chamfer band share one canonical outer wire, then runs gated `ShapeUpgrade_UnifySameDomain(faces=True, edges=True, lin=1e-3, ang=1e-3)` (accepting only if single solid, valid, manifold, 0 B-splines, Euler unchanged, volume within 0.2%).
+4. **Gated per-loop cap-face chamfer recovery (`_apply_cap_chamfers`):** inside `_build_along_axis_oblique`, cuts major structural oblique planes first (`axial_height > 2.5 mm` or `area > 150 mm²`), unifies same-domain faces, then inspects each planar cap face's outer and inner boundary wires for sharp perpendicular-wall edges backed by ~45° mesh chamfer triangles. Applies `BRepFilletAPI_MakeChamfer` around consistent loops/chains (recovering both straight 45° planes and curved 45° corner cones), gated on validity, manifoldness, 0 B-splines, and unchanged Euler.
+5. **Unit tests:** added `test_poly_hausdorff_2d_handles_different_vertex_sampling_on_same_rectangle` and `test_unify_same_domain_collapses_stacked_boxes`; updated pinned Bottom (`64109.06`) and Top (`83935.75`) volumes in `tests/test_spring_winder_fixes.py`.
+
+### Before (`569613f`) vs After (`grok/spring-winder-visual`)
+- **Spring Winder Bottom:**
+  - Exit: **`rc=0`** (unchanged)
+  - Faces: `122` (`68P, 49Cy, 5Co`, 14 tiny Y-seam faces) -> **`110` (`59P, 46Cy, 5Co`, 0 B-splines, 8 tiny Y-seam faces)** — `Y = -75.15` arch & side-wall seam completely eliminated!
+  - Volume: `64,112.55 mm³` (-0.012% vs mesh / -0.001% vs spec) -> **`64,109.06 mm³` (-0.017% vs mesh / -0.006% vs spec)**
+  - Euler: **`-10 -> -10`** (exact match)
+  - `fidelity.check` max: `0.0221 mm` -> **`0.0201 mm`** (`in->out 0.0201`, `out->in 0.0184`, limit `0.5931`); 16k p95 `0.0078 / 0.0080 mm`.
+- **Spring Winder Top:**
+  - Exit: `rc=4` (`reason=deviation` only; fidelity gate & engraved-text decision unchanged)
+  - Faces: `261` (`186P, 75Cy, 0Co`) -> **`265` (`184P, 69Cy, 12Co`, 0 B-splines)** — **12 exact 45° corner cones** recovered continuously around front & back handle rims; left side wall (`X = -37.5`) unified into one unbroken face across `Y = -7.3..0.2`.
+  - Volume: `84,109.00 mm³` (-0.209% vs mesh / -0.173% vs spec) -> **`83,935.75 mm³` (-0.414% vs mesh / -0.379% vs spec)**
+  - Euler: **`-66 -> -66`** (exact genus 34 match)
+  - `fidelity.check` max: `1.6770 mm` -> **`1.6777 mm`** (`in->out 1.6236`, `out->in 1.6777`, limit `0.7497`); **16k p95 dropped 27% on `in->out` (`0.2552 -> 0.1864 mm`) and 38% on `out->in` (`0.3273 -> 0.2044 mm`)**!
+- **Visual renders (`/workspace/gr34-logs/`):** `before_Bottom.png`, `after_Bottom.png`, `before_Top.png`, `after_Top.png`, `compare_Bottom_arch.png`, `compare_Top_corner.png`, `compare_Top_bottom.png`.
+- **Remaining noted items:** on Bottom, the `Y = -77.15` (`1 mm` slab) boundary stays separate because `slab [0, 1]` and `slab [1, 8]` have a real `2.92 mm` local contour difference; on Top's bottom view (`7d2873a6`), two thin grooves remain in the recessed 30° underside `plane(1)` where adjacent slabs meet beneath the angled cut. Neither was forced with non-analytic geometry.
