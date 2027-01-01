@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-31 → next agent (NEW branch `diagnose/spring-winder-quality`: Spring Winder root cause + tessellation-heal fix, VERIFIED locally; PUSHED 2026-12-31 per Dustin's go-ahead @ `d59d25f`; main untouched at `bdeba26`)
+# CURRENT_HANDOFF — 2026-12-31 (evening) → next agent (docs on `diagnose/spring-winder-quality` @ local commit; **`origin/main` MOVED `bdeba26 → 569613f`** — Grok parametric Spring Winder merged + Stage D hull-prism cut, E2E re-verified exact; painted-supports fix `edfa333` + GUI .3mf→.stl mode `f69d159` on LOCAL feature branches — **NOT PUSHED, Dustin's no-push rule in effect**)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -88,8 +88,37 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (NEW branch `diagnose/spring-winder-quality` = root-cause doc `611a117` + local tessellation-heal fix; PUSHED 2026-12-31 per Dustin's go-ahead @ `d59d25f`; main untouched at `bdeba26` — re-verify, don't trust)
+## 2. Verified state at handoff (origin/main `569613f` = Grok parametric merged + Stage D, E2E re-verified; local feature branches `feature/3mf-painted-supports` @ `edfa333` + `feature/gui-3mf-to-stl` @ `f69d159`, NOT pushed — re-verify, don't trust)
 
+> **Latest (2026-12-31 evening — GitHub-update verification +
+> painted-supports fix + GUI .3mf→.stl mode; NO-PUSH RULE: Dustin back
+> before any push):** `origin/main` moved `bdeba26 → 569613f` —
+> `grok/spring-winder-parametric` fully merged plus a Stage D follow-on
+> (`b799426`, section_slabs 2D convex-hull prism oblique-cut bounding).
+> **Grok branch verified** at `047961b` with the real suite (NO `-k`
+> exclusion): **347 passed / 10 skipped / 0 failed, exit=0** (29:36; his
+> doc's "346 + 1 deselected" was the excluded view). **New-main E2E
+> re-verified independently, both exact:** Top exit 4 `reason=deviation`
+> max dev **1.6770 mm** / vol 84,108.9976 mm³ / Euler −66→−66; Bottom
+> exit 0 max dev **0.0221 mm** / vol 64,112.5528 mm³; both watertight
+> (logs in `/home/dustin/cadrev-scratch/pytest_logs/`). New-main full
+> suite: **348 passed / 10 skipped / 0 failed** (29:22; 358 = grok-tip
+> 357 + Stage D's 1 new test; upstream's "347 + 1 deselected" is the same
+> run minus the excluded GUI test). **Painted-supports fix
+> `edfa333`** (`feature/3mf-painted-supports`, local): meshless group
+> roots with mixed part subtypes no longer export 0 parts ("last part
+> wins" role fixed; exclusion gate now geometry-bearing-only;
+> `PAINTED_SUPPORT_ROLES` warning); suite 339/10/0, fixture pin 708,317.6127
+> mm³ holds; per-triangle painted encoding still unverifiable without a
+> real file. **GUI .3mf→.stl mode `f69d159`** (`feature/gui-3mf-to-stl`,
+> local; Dustin-authorized branch): conversion-mode radio, pure
+> `build_command`/`collect_converted_outputs`, startup applies the mode
+> without persisting (gui_smoke invariant), 17/17 new tests + 168/168
+> smoke + live converter E2E (4 watertight STLs, ledger pin exact) +
+> suite 354/10/0. **All three feature branches merge CLEANLY into
+> `569613f`** (merge-tree); conflicts only docs-vs-docs and the
+> superseded `fix/spring-winder-exit0`.
+>
 > **Latest (2026-12-31 — planar-decimation BATCH GUI built on
 > `feature/planar-decimation`, committed `2423e35` + pushed):**
 > `decimate_gui.py` (1769 lines) — Tkinter batch front-end for

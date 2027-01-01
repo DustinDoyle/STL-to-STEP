@@ -5,6 +5,75 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2026-12-31 (evening session — GitHub-update verification + painted-
+supports fix + GUI .3mf→.stl mode; **NO-PUSH RULE: everything local,
+Dustin back before any push**):_
+- **Upstream movement:** `origin/main` moved `bdeba26 → 569613f` —
+  `grok/spring-winder-parametric` fully merged (his parametric Spring
+  Winder work) PLUS a Stage D follow-on `b799426` (section_slabs 2D
+  convex-hull prism oblique-cut bounding, `_make_oblique_cut_prism`,
+  Top max dev 2.4920 → 1.6770 mm) + docs. Local grok worktree
+  fast-forwarded `047961b → 569613f`.
+- **Grok branch verified (my mandate: real suite, no `-k` exclusion):**
+  at `047961b` full suite **347 passed / 10 skipped / 0 failed, exit=0**
+  (29:36; log promoted to
+  `/home/dustin/cadrev-scratch/pytest_logs/grok_047961b_full_20261231.log`).
+  His doc claimed "346 passed … 1 deselected" with his `-k` exclusion —
+  the unexcluded run confirms 347/10/0.
+- **New-main `569613f` E2E re-verified independently (both exact):**
+  Spring Winder **Top** exit 4 `reason=deviation`, max dev **1.6770 mm**
+  (in→out 1.6236 / out→in 1.6770), vol **84,108.9976 mm³** (−0.209%),
+  Euler −66→−66 genus 34, WATERTIGHT/MANIFOLD; **Bottom** exit 0, max dev
+  **0.0221 mm**, vol **64,112.5528 mm³** (−0.012%), Euler −10→−10,
+  WATERTIGHT/MANIFOLD. Logs: `sw_top/bottom_stageD_e2e_569613f_*.log` in
+  the same scratch dir. Full suite at `569613f`: **348 passed / 10
+  skipped / 0 failed** (29:22; 358 = grok-tip 357 + Stage D's 1 new test;
+  the upstream docs' "347 passed + 1 deselected" is the same run minus
+  `test_gui_unit_choices_cover_known_units` — verified consistent).
+- **Painted-supports fix committed `edfa333` on
+  `feature/3mf-painted-supports` (LOCAL, unpushed):** Bambu-style meshless
+  group roots with mixed part subtypes exported 0 parts ("last part wins"
+  object role). Fix: object-level role set only when ALL parts share one
+  subtype; `_traverse` exclusion gate now geometry-bearing-only (meshless
+  group roots can't kill their subtree); `PAINTED_SUPPORT_ROLES` + warning
+  naming painted support regions; `--include-modifiers` remains the opt-in.
+  Verified: full suite **339 passed / 10 skipped / 0 failed** (32:28;
+  349 collected = 347 bdeba26 baseline + 2 new regression tests); fixture
+  E2E pin holds (4_Squares volume sum **708,317.6127 mm³**). REMAINING GAP:
+  per-triangle painted-support encoding (Orca in-object paint data) is
+  unverifiable without a real painted file — object/part-level roles only.
+- **GUI .3mf→.stl conversion mode committed `f69d159` on
+  `feature/gui-3mf-to-stl` (LOCAL, unpushed; branch authorized by Dustin,
+  superseding the "reserved" note):** "Conversion Mode" radio
+  (`CONVERSION_MODES = ("step", "3mf")`); 3mf template
+  `python convert_3mf.py "{input}" -o "{output}"` where `{output}` =
+  destination DIRECTORY (converter names its own .stl outputs); main.py-only
+  controls greyed in 3mf mode (readonly comboboxes restored as "readonly",
+  not "normal"); pure module-level `build_command()` /
+  `collect_converted_outputs()` (decimate_gui pattern, stem glob + mtime
+  window, `glob.escape`); `_apply_mode_ui(persist=…)` — startup applies
+  the mode WITHOUT saving (preserves gui_smoke's "real settings untouched"
+  invariant); mode persists in `gui_settings.json`. Verified: 17/17 new
+  `tests/test_gui_conversion_modes.py` (AST-extraction convention — the
+  GUI module is never imported in tests); `work/gui_smoke.py` **168/168**
+  on-screen (+16 mode checks); LIVE E2E: real converter's 4 watertight
+  STLs collected via the worker's collection path, ledger volume pin exact;
+  full worktree pytest **354 passed / 10 skipped / 0 failed** (27:54;
+  364 collected = 347 baseline + 17 new).
+- **Merge compatibility vs new main (`git merge-tree`):**
+  `feature/planar-decimation`, `feature/3mf-painted-supports`,
+  `feature/gui-3mf-to-stl` ALL merge CLEANLY into `569613f` (disjoint
+  footprints). Conflicts only in `work/STATE.md` (docs-vs-docs; this
+  entry) and the superseded `fix/spring-winder-exit0` branch.
+- **Housekeeping:** scratch probes promoted to
+  `/home/dustin/cadrev-scratch/` (`gui_3mf_live_e2e.py`,
+  `gui_mode_tk_smoke.py`, 4 pytest/E2E logs); disposable bdeba26
+  collect-worktree removed. Nothing pushed this session.
+- **Next:** Dustin reviews/merges the three feature branches (all clean
+  vs `569613f`); painted-supports needs a REAL Orca/Bambu painted file to
+  close the per-triangle-encoding gap; GUI 3mf mode wants a live on-screen
+  pass by Dustin (smoke covered it headlessly).
+
 _2026-12-31 (late session — planar-decimation batch GUI on
 `feature/planar-decimation` @ `2423e35`, pushed; merge into main still
 pending):_
