@@ -12,6 +12,7 @@ Covers:
 7. Build-plate filtering (--plate N) and CLI export + manifest generation
 8. CLI error contract: expected open failures -> clean [ERROR] lines, rc=1
 9. Output naming: no double ".stl.stl" extension for STL-named objects
+10. Orca/Bambu painted supports (support enforcer/blocker) in grouped assemblies
 """
 
 from __future__ import annotations
@@ -240,6 +241,122 @@ def test_bambu_slicer_metadata_filtering_and_plates(tmp_path: Path) -> None:
     plate1_parts = convert_3mf.load_3mf_meshes(archive, plate=1)
     assert [p["name"] for p in plate1_parts] == ["Bracket_Body"]
     assert plate1_parts[0]["plate_id"] == 1
+
+
+def test_painted_supports_grouped_assembly_excluded(tmp_path: Path) -> None:
+    """Orca/Bambu support painting: a group root whose parts mix a normal
+    body with a painted support (support_enforcer) part.  The body must be
+    exported and the painted support excluded -- the group root must not
+    inherit a "last part wins" object-level role that discards the subtree.
+    """
+    body = trimesh.creation.box(extents=[20.0, 20.0, 10.0])
+    support = trimesh.creation.box(extents=[5.0, 5.0, 5.0])
+
+    objects_xml = "\n".join([
+        _trimesh_to_object_xml(body, obj_id=1, name="mesh_1"),
+        _trimesh_to_object_xml(support, obj_id=2, name="mesh_2"),
+        (
+            '    <object id="10" type="model">\n'
+            "      <components>\n"
+            '        <component objectid="1" />\n'
+            '        <component objectid="2" />\n'
+            "      </components>\n"
+            "    </object>"
+        ),
+    ])
+    build_xml = '    <item objectid="10" />'
+    model_xml = _mesh_to_3mf_xml("millimeter", objects_xml, build_xml)
+
+    model_settings = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<config>\n"
+        '  <object id="10">\n'
+        '    <metadata key="name" value="Painted_Project" />\n'
+        '    <part id="1" subtype="normal_part"><metadata key="name" value="Body" /></part>\n'
+        '    <part id="2" subtype="support_enforcer"><metadata key="name" value="Painted_Support" /></part>\n'
+        "  </object>\n"
+        "  <plate>\n"
+        '    <metadata key="plater_id" value="1" />\n'
+        '    <model_instance><metadata key="object_id" value="10" /></model_instance>\n'
+        "  </plate>\n"
+        "</config>\n"
+    )
+
+    archive = _write_3mf_archive(
+        tmp_path / "painted_supports.3mf",
+        model_xml,
+        extra_files={"Metadata/model_settings.config": model_settings},
+    )
+
+    parts = convert_3mf.load_3mf_meshes(archive)
+    assert [p["name"] for p in parts] == ["Body"]
+    assert np.isclose(parts[0]["volume_mm3"], 20.0 * 20.0 * 10.0, rtol=1e-6)
+    assert any("painted support region(s)" in w for w in parts[0]["warnings"])
+
+    # Explicit opt-in re-includes the painted support volume
+    all_parts = convert_3mf.load_3mf_meshes(archive, include_modifiers=True)
+    assert sorted(p["name"] for p in all_parts) == ["Body", "Painted_Support"]
+
+
+def test_painted_supports_group_mesh_not_mislabelled(tmp_path: Path) -> None:
+    """A group root carrying its own mesh plus mixed-subtype child parts
+    (and no self part entry) must keep exporting its mesh: the object-level
+    role is ambiguous and must not default to the last part's subtype.
+    """
+    base_plate = trimesh.creation.box(extents=[30.0, 30.0, 5.0])
+    turret = trimesh.creation.box(extents=[10.0, 10.0, 15.0])
+    support = trimesh.creation.box(extents=[5.0, 5.0, 5.0])
+
+    objects_xml = "\n".join([
+        _trimesh_to_object_xml(turret, obj_id=1, name="mesh_1"),
+        _trimesh_to_object_xml(support, obj_id=2, name="mesh_2"),
+        (
+            '    <object id="10" type="model" name="Base_Plate">\n'
+            "      <mesh>\n"
+            "        <vertices>\n"
+            + "\n".join(
+                f'          <vertex x="{v[0]:.10f}" y="{v[1]:.10f}" z="{v[2]:.10f}" />'
+                for v in base_plate.vertices
+            )
+            + "\n        </vertices>\n"
+            "        <triangles>\n"
+            + "\n".join(
+                f'          <triangle v1="{int(f[0])}" v2="{int(f[1])}" v3="{int(f[2])}" />'
+                for f in base_plate.faces
+            )
+            + "\n        </triangles>\n"
+            "      </mesh>\n"
+            "      <components>\n"
+            '        <component objectid="1" />\n'
+            '        <component objectid="2" />\n'
+            "      </components>\n"
+            "    </object>"
+        ),
+    ])
+    build_xml = '    <item objectid="10" />'
+    model_xml = _mesh_to_3mf_xml("millimeter", objects_xml, build_xml)
+
+    model_settings = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<config>\n"
+        '  <object id="10">\n'
+        '    <part id="1" subtype="normal_part"><metadata key="name" value="Turret" /></part>\n'
+        '    <part id="2" subtype="support_enforcer"><metadata key="name" value="Painted_Support" /></part>\n'
+        "  </object>\n"
+        "</config>\n"
+    )
+
+    archive = _write_3mf_archive(
+        tmp_path / "painted_supports_meshed_group.3mf",
+        model_xml,
+        extra_files={"Metadata/model_settings.config": model_settings},
+    )
+
+    parts = convert_3mf.load_3mf_meshes(archive)
+    assert [p["name"] for p in parts] == ["Base_Plate", "Turret"]
+    volumes = {p["name"]: p["volume_mm3"] for p in parts}
+    assert np.isclose(volumes["Base_Plate"], 30.0 * 30.0 * 5.0, rtol=1e-6)
+    assert np.isclose(volumes["Turret"], 10.0 * 10.0 * 15.0, rtol=1e-6)
 
 
 def test_prusaslicer_metadata_filtering(tmp_path: Path) -> None:

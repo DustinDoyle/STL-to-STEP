@@ -61,6 +61,16 @@ NEGATIVE_SLICER_ROLES = {
     "negative_part",
 }
 
+# OrcaSlicer / Bambu Studio support-painting part subtypes (painted support
+# enforcers/blockers).  Excluded from printable output like other modifier
+# roles, but counted separately so the exclusion warning can name them.
+PAINTED_SUPPORT_ROLES = {
+    "support_enforcer",
+    "supportenforcer",
+    "support_blocker",
+    "supportblocker",
+}
+
 
 @dataclass
 class ObjectDef:
@@ -302,6 +312,7 @@ def _parse_slicer_metadata(zf: zipfile.ZipFile) -> tuple[dict[str, str], dict[st
                     v = meta.attrib.get("value", "")
                     if k == "name" and v:
                         names_by_id[oid] = v
+                part_subtypes: set[str] = set()
                 for part_elem in obj_elem.findall("part"):
                     pid = part_elem.attrib.get("id")
                     subtype = part_elem.attrib.get("subtype", "").strip().lower()
@@ -313,9 +324,16 @@ def _parse_slicer_metadata(zf: zipfile.ZipFile) -> tuple[dict[str, str], dict[st
                         elif k == "name" and v and pid:
                             names_by_id[f"{oid}:{pid}"] = v
                     if subtype:
-                        roles_by_id[oid] = subtype
+                        part_subtypes.add(subtype)
                         if pid:
                             roles_by_id[f"{oid}:{pid}"] = subtype
+                # Object-level role is only meaningful when every part of the
+                # object shares it.  Mixed groups (e.g. a normal body plus a
+                # painted support part) must not inherit a "last part wins"
+                # role that would mislabel the group or its unlisted
+                # components; part-level keys above still resolve each leaf.
+                if len(part_subtypes) == 1:
+                    roles_by_id[oid] = part_subtypes.pop()
 
             for plate_elem in root.findall(".//plate"):
                 plate_idx: int | None = None
@@ -536,6 +554,7 @@ def load_3mf_meshes(
     negative_instances_by_root: dict[str, list[PartInstance]] = {}
     skipped_modifiers = 0
     skipped_negatives = 0
+    painted_supports = 0
 
     def _traverse(
         model_p: str,
@@ -545,7 +564,7 @@ def load_3mf_meshes(
         root_name: str,
         plate_id: int | None,
     ) -> None:
-        nonlocal skipped_modifiers, skipped_negatives
+        nonlocal skipped_modifiers, skipped_negatives, painted_supports
         key = (model_p, oid)
         if key not in objects:
             global_warnings.append(f"Missing object reference ({model_p}, id={oid}); skipping.")
@@ -573,8 +592,20 @@ def load_3mf_meshes(
             skipped_modifiers += 1
             return
 
-        if role in EXCLUDED_SLICER_ROLES and not include_modifiers:
+        # Role-based exclusion applies to geometry-bearing objects only.
+        # Meshless wrapper objects (group roots) are structural: their
+        # object-level role may reflect just one of several grouped parts
+        # (e.g. a painted support part), and excluding them would silently
+        # discard sibling geometry that carries its own role.
+        if (
+            obj.vertices is not None
+            and obj.triangles is not None
+            and role in EXCLUDED_SLICER_ROLES
+            and not include_modifiers
+        ):
             skipped_modifiers += 1
+            if role in PAINTED_SUPPORT_ROLES:
+                painted_supports += 1
             return
 
         if obj.vertices is not None and obj.triangles is not None:
@@ -594,6 +625,8 @@ def load_3mf_meshes(
                 for sub_role, tids in grouped_tris.items():
                     if sub_role in EXCLUDED_SLICER_ROLES and not include_modifiers:
                         skipped_modifiers += 1
+                        if sub_role in PAINTED_SUPPORT_ROLES:
+                            painted_supports += 1
                         continue
                     sub_mesh, m_warns = _condition_mesh(
                         obj.vertices, obj.triangles[tids], acc_tf, unit_scale
@@ -655,9 +688,10 @@ def load_3mf_meshes(
         _traverse(b_item.model_path, b_item.obj_id, start_tf, b_item.obj_id, root_name, item_plate)
 
     if skipped_modifiers > 0:
-        global_warnings.append(
-            f"Excluded {skipped_modifiers} slicer modifier/support/wipe volume(s)."
-        )
+        msg = f"Excluded {skipped_modifiers} slicer modifier/support/wipe volume(s)."
+        if painted_supports:
+            msg += f" {painted_supports} of them painted support region(s) (support enforcer/blocker)."
+        global_warnings.append(msg)
     if skipped_negatives > 0 and not apply_negatives:
         global_warnings.append(
             f"Skipped {skipped_negatives} slicer negative volume(s) (pass --apply-negatives to subtract)."
