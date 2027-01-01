@@ -144,10 +144,50 @@ def _group_cavities(bodies):
     return result
 
 
-def _tessellate(solid):
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+def _face_triangulation(face):
+    """Read the face's current triangulation; (None, loc) when absent."""
     from OCP.BRep import BRep_Tool
     from OCP.TopLoc import TopLoc_Location
+    loc = TopLoc_Location()
+    tri = BRep_Tool.Triangulation_s(face.wrapped, loc)
+    return tri, loc
+
+
+# Refinement ladder for _retessellate_face: successive deflection divisors
+# (base deflection divided by each), plus an absolute floor.
+_TESS_REFINE_STEPS = (10.0, 100.0, 1000.0, 10000.0)
+_TESS_MIN_DEFLECTION = 1e-7
+
+
+def _retessellate_face(face, linear):
+    """Retry a mesher-refused face on a refinement ladder.
+
+    OCCT's incremental mesher can refuse a valid B-Rep face at one linear
+    deflection (its wire/pcurve configuration is inconsistent with that
+    chord height) while succeeding once the deflection is small enough --
+    e.g. Spring Winder Top's section-slab caps.  Cleaning the face and
+    meshing it alone at successively finer deflections recovers those
+    faces; whole-solid re-meshing at finer deflection does not.
+
+    Returns (triangulation, location, deflection) on success, else
+    (None, None, None).
+    """
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
+    for div in _TESS_REFINE_STEPS:
+        lin = max(linear / div, _TESS_MIN_DEFLECTION)
+        BRepTools.Clean_s(face.wrapped)
+        BRepMesh_IncrementalMesh(face.wrapped, lin, False, 0.2, False)
+        tri, loc = _face_triangulation(face)
+        if tri is not None:
+            return tri, loc, lin
+        if lin <= _TESS_MIN_DEFLECTION:
+            break
+    return None, None, None
+
+
+def _tessellate(solid):
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
 
     bb = solid.BoundingBox()
     diag = float(np.linalg.norm([bb.xlen, bb.ylen, bb.zlen]))
@@ -155,10 +195,13 @@ def _tessellate(solid):
     BRepMesh_IncrementalMesh(solid.wrapped, linear, False, 0.2, False)
     chunks = []
     for face in solid.Faces():
-        loc = TopLoc_Location()
-        tri = BRep_Tool.Triangulation_s(face.wrapped, loc)
+        tri, loc = _face_triangulation(face)
         if tri is None:
-            raise ValueError("could not tessellate a B-Rep face")
+            tri, loc, lin = _retessellate_face(face, linear)
+            if tri is None:
+                raise ValueError("could not tessellate a B-Rep face")
+            print(f"fidelity: re-tessellated a face at {lin:.3e} mm "
+                  f"deflection (base {linear:.3e})")
         tr = loc.Transformation()
         nodes = np.empty((tri.NbNodes(), 3), dtype=np.float64)
         for i in range(1, tri.NbNodes() + 1):
