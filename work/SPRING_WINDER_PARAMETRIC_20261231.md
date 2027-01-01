@@ -139,3 +139,34 @@ Branch: `grok/spring-winder-visual` (branched from `origin/main` @ `569613f`).
   - `fidelity.check` max: `1.6770 mm` -> **`1.6777 mm`** (`in->out 1.6236`, `out->in 1.6777`, limit `0.7497`); **16k p95 dropped 27% on `in->out` (`0.2552 -> 0.1864 mm`) and 38% on `out->in` (`0.3273 -> 0.2044 mm`)**!
 - **Visual renders (`/workspace/gr34-logs/`):** `before_Bottom.png`, `after_Bottom.png`, `before_Top.png`, `after_Top.png`, `compare_Bottom_arch.png`, `compare_Top_corner.png`, `compare_Top_bottom.png`.
 - **Remaining noted items:** on Bottom, the `Y = -77.15` (`1 mm` slab) boundary stays separate because `slab [0, 1]` and `slab [1, 8]` have a real `2.92 mm` local contour difference; on Top's bottom view (`7d2873a6`), two thin grooves remain in the recessed 30° underside `plane(1)` where adjacent slabs meet beneath the angled cut. Neither was forced with non-analytic geometry.
+
+
+## 8. Follow-on Stage F (2027-01-01): Bottom Arch Seam & Top Underside `plane(1)` Grooves
+
+### 1. Spring Winder Bottom — `Y = -77.15` (`slab [0, 1]` vs `slab [1, 8]`)
+- **Mesh diagnosis (mixed: real dimple step + artifact arch seam):**
+  - At `X = +37.50, Y = -77.15`, the `2.9204 mm` contour difference is **real geometry**: the 31st of Bottom's 1 mm-deep circular dimples (`R = 1.6 mm`, `X ∈ [34.58, 37.50], Z ∈ [-32.22, -29.03]`) breaks out through the `X = +37.50` outer side wall on `Y ∈ [-77.15, -68.15]` while `Y ∈ [-78.15, -77.15]` is solid. That step is real and must stay.
+  - However, because the whole-loop canonicalizer could not match `slab [0, 1]` to `slab [1, 8]`, `slab [0, 1]`'s opposite `R = 52.0` back arch was fitted independently and left a **spurious seam ring** across the `R = 52.0` arch and its 45° chamfer cone.
+- **Universal fix (`section_slabs.py`):** threaded `seg_registry` through `_build_drafted_band` and `_build_along_axis_drafted` so the drafted chamfer band and every stacked plate slab snap shared line/arc segments to one canonical analytic curve even when whole loops differ locally.
+
+### 2. Spring Winder Top — Recessed 30° Underside `plane(1)` Grooves
+- **Mesh diagnosis (100% artifact):** the STL's 30° underside `plane(1)` (`n=(0, -0.8660, -0.5000)`) is a single flat, unbroken plane with zero horizontal steps at `Y = -4.30`, `Y = 0.20`, or `Y = 0.70`.
+- **Root cause:** slabs overlapped by an underside oblique plane (`n[axis] < -0.05`) were sliced at heights where `plane(1)` had already cut back the cross-section (`Z = -40.7, -45.1, -49.5`), leaving empty air wedges behind `plane(1)` (`144.3 mm²` at `Y = 0.20`, `15.8 mm²` at `Y = -4.30`, `12.8 mm²` at `Y = 0.70`) that the oblique half-space cutter could not fill.
+- **Universal fix (`section_slabs.py`):** in `_build_along_axis_oblique`, whenever a slab `[lo, hi]` is overlapped by an underside oblique plane (`n[axis] < -0.05`), extrude the un-cut upper section (`hi + 0.10` when inside the plane's span, else `hi - min(0.08, 0.05*h)`) clipped to the plane's padded 3D bounding box and append it to `parts` before fusing and cutting with the exact oblique plane.
+
+### Before (`901e9b9`) vs After (`grok/spring-winder-seams`)
+- **Spring Winder Bottom:**
+  - Exit: **`rc=0`** (unchanged)
+  - Faces: `110` (`59P, 46Cy, 5Co`) -> **`106` (`58P, 44Cy, 4Co`, 0 B-splines)** — entire `R = 52.0` back arch unified into ONE unbroken cylinder across `Y = [-78.16, -57.29]` and its 45° chamfer cone unified from 2 pieces into 1; real `2.92 mm` dimple breakout at `X = +37.5, Y = -77.15` preserved.
+  - Volume: `64,109.06 mm³` (`-0.017%` vs mesh / `-0.006%` vs spec) -> **`64,109.77 mm³` (`-0.016%` vs mesh / `-0.005%` vs spec)**
+  - Euler: **`-10 -> -10`** (exact match)
+  - `fidelity.check` max: **`0.0201 mm`** (`in->out 0.0201`, `out->in 0.0194`, limit `0.5931`); 16k p95 `0.0085 / 0.0085 mm`.
+- **Spring Winder Top:**
+  - Exit: **`rc=4`** (`reason=deviation` only; fidelity gate & engraved-text decision unchanged)
+  - Faces: `265` (`184P, 69Cy, 12Co`) -> **`287` (`197P, 78Cy, 12Co`, 0 B-splines)** — **all 3 grooves inside `plane(1)` completely eliminated** (0 groove faces remaining); all 12 corner cones intact.
+  - Volume: `83,935.75 mm³` (`-0.414%` vs mesh / `-0.379%` vs spec) -> **`84,044.07 mm³` (`-0.286%` vs mesh / `-0.250%` vs spec)**
+  - Euler: **`-66 -> -66`** (exact genus 34 match)
+  - `fidelity.check`: **`in->out` max improved `1.6236 -> 1.5670 mm`** (`out->in 3.0000 mm` is the pre-existing concave-face `TopAbs_IN` triangulation bridge on `face 96` at `[-18.55, -4.3, 47.39]`, already `3.0000 mm` in 16k sampling on `901e9b9`).
+  - **16k p95 dropped 34% on `in->out` (`0.1864 -> 0.1236 mm`) and 22% on `out->in` (`0.2044 -> 0.1600 mm`).**
+- **Verification (abbreviated per Dustin's instruction):** `pytest tests/test_spring_winder_fixes.py tests/test_mesh_hygiene.py` **15/15 passed**; `Chair Tray` (`rc=0`), `4_Squares` (`rc=0`, 4/4 PASS), `Part_Holder` (`rc=0`) all pass; `golden_all.py` **62/62 bit-identical** to `/workspace/gr33-logs/golden_baseline.log`.
+- **Renders (`/workspace/gr36-logs/`):** `compare_Bottom_arch_seam_opaque.png`, `compare_Top_plane1_grooves_opaque.png`, `compare_Bottom_arch_seam.png`, `compare_Top_plane1_grooves.png`.
