@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2027-01-01 → next agent (**DOCS NOW LIVE ON `main` — Dustin's ruling 2027-01-01: main is the single source for all non-dev-specific documentation; commit docs directly to main, the `diagnose/spring-winder-quality` branch is retired (merged into main @ `6634a62`). NO `.py` file on main without Dustin's prior approval. All dev branches PUSHED — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `f69d159`, `test/spring-winder-e2e-pins` `9fbbc06` (deviation pins); dev-branch → main merges still gated on Dustin's non-.md review. STANDING RULE: `/home/dustin/cadrev` is ALWAYS on `main` — development branches use sibling worktrees only**)
+# CURRENT_HANDOFF — 2027-01-01 → next agent (**DOCS NOW LIVE ON `main` — Dustin's ruling 2027-01-01: main is the single source for all non-dev-specific documentation; commit docs directly to main, the `diagnose/spring-winder-quality` branch is retired (merged into main @ `6634a62`). NO `.py` file on main without Dustin's prior approval (local agents only — Grok / Grok Bots are exempt and keep their previous rule). All dev branches PUSHED — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `f69d159`, `test/spring-winder-e2e-pins` `9fbbc06` (deviation pins); dev-branch → main merges still gated on Dustin's non-.md review. STANDING RULE: `/home/dustin/cadrev` is ALWAYS on `main` — development branches use sibling worktrees only**)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -105,6 +105,11 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
     updates directly to main. **NO `.py` file on main without Dustin's
     prior approval** (dev branches are the place for code changes;
     dev-branch → main merges need his non-.md review).
+    **SCOPE (Dustin 2027-01-01): this no-`.py`-on-main rule applies to
+    the local agents only. It does NOT apply to Grok or Grok Bots**, which
+    follow their previous rule: commit and push clean, verified,
+    regression-free improvements (including `.py` changes) to main, with
+    STATE.md updated.
     **EXCEPTION (permanent, Dustin 2027-01-01): `stl_to_step_gui.py` is
     LOCAL-AGENT-OWNED** — it belongs to the local agents and may be
     edited when appropriate WITHOUT prior permission (it is exempt from
