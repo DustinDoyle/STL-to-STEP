@@ -1,4 +1,4 @@
-# CURRENT_HANDOFF — 2026-12-31 (evening) → next agent (docs on `diagnose/spring-winder-quality` @ local commit; **`origin/main` MOVED `bdeba26 → 569613f`** — Grok parametric Spring Winder merged + Stage D hull-prism cut, E2E re-verified exact; painted-supports fix `edfa333` + GUI .3mf→.stl mode `f69d159` on LOCAL feature branches — **NOT PUSHED, Dustin's no-push rule in effect**)
+# CURRENT_HANDOFF — 2027-01-01 → next agent (docs on `diagnose/spring-winder-quality`; **all dev branches PUSHED** — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `f69d159`, `test/spring-winder-e2e-pins` `9fbbc06` (NEW: deviation pins), `diagnose/spring-winder-quality`; no-push rule LIFTED for dev branches, **main merges still gated on Dustin's non-.md review**; **NEW STANDING RULE (Dustin 2027-01-01): `/home/dustin/cadrev` is ALWAYS on `main` — development branches use sibling worktrees only**)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -58,6 +58,18 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > `/home/dustin/cadrev` (diagnose), `/home/dustin/cadrev-planar-decimation`,
 > and `/home/dustin/cadrev-fix-spring-winder-exit0` (fix branch).
 
+> **STANDING WORKSPACE RULE (Dustin, 2027-01-01 — SUPERSEDES the layout
+> above):** **`/home/dustin/cadrev` is ALWAYS checked out on `main`.**
+> Development branches must NEVER be checked out in the main repo dir —
+> they live in sibling `/home/dustin/cadrev-<branch>` worktrees only.
+> As of this handoff the main repo is on `main` @ `569613f`, and the
+> `diagnose/spring-winder-quality` docs branch has its own worktree at
+> `/home/dustin/cadrev-diagnose-spring-winder-quality`. If you ever find
+> `/home/dustin/cadrev` on a non-`main` branch, that is a bug: `git
+> checkout main` it (after confirming the tree is clean). Rationale: a
+> prior session left the main repo on `diagnose`, which made freshly
+> merged `main` files look "missing" to Dustin.
+
 ## 1. Hard rules (invariants — do not reinterpret, do not optimize around)
 
 1. **Never edit:** `hinge.py`, `cone_fit.py`, `primitives.py`,
@@ -88,7 +100,37 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 10. Session end: update `work/STATE.md` (new top dated entry), update
     this handoff if state moved, commit + push (fetch first).
 
-## 2. Verified state at handoff (origin/main `569613f` = Grok parametric merged + Stage D, E2E re-verified; local feature branches `feature/3mf-painted-supports` @ `edfa333` + `feature/gui-3mf-to-stl` @ `f69d159`, NOT pushed — re-verify, don't trust)
+## 2. Verified state at handoff (origin/main `569613f` = Grok parametric merged + Stage D, E2E re-verified; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `f69d159`, `test/spring-winder-e2e-pins` @ `9fbbc06`, `diagnose/spring-winder-quality` @ this commit — re-verify, don't trust)
+
+> **Latest (2027-01-01 — fetch + deviation pins + dev-branch pushes +
+> main-checkout rule):** `git fetch` found **no upstream movement**
+> (all origins unchanged: main/grok `569613f`, diagnose `6c77f25`→now
+> pushed further, planar-decimation `2423e35`). **Spring Winder Top/Bottom
+> now pinned through the deviation gate:** new branch
+> `test/spring-winder-e2e-pins` @ `9fbbc06` (off `569613f`) extends
+> `tests/test_spring_winder_fixes.py::test_spring_winder_pipeline_fidelity_pinned`
+> with a `pinned_dev` column (Bottom 0.0221 mm / Top 1.6770 mm, rel 5%),
+> parsed from the pipeline's OWN fidelity-gate stdout — a test-side
+> reconstruction via fidelity internals measured 1.8336 mm on Top vs the
+> gate's 1.6770 mm, so the gate output is the source of truth. 3/3 tests
+> pass (88 s). **Pushes (Dustin lifted the no-push rule for dev
+> branches):** `feature/3mf-painted-supports`, `feature/gui-3mf-to-stl`,
+> `diagnose/spring-winder-quality` (FF `6c77f25 → f2740f5`),
+> `test/spring-winder-e2e-pins` — all on origin now; **nothing merged to
+> main.** Non-.md files wanted on main were enumerated for Dustin's
+> review (painted: `convert_3mf.py` + `tests/test_3mf.py`; GUI:
+> `stl_to_step_gui.py` + `tests/test_gui_conversion_modes.py` +
+> `work/gui_smoke.py`; pins: `tests/test_spring_winder_fixes.py`).
+> **Local `main` synced `bdeba26 → 569613f`** (clean FF, zero local
+> commits) and — per Dustin's new standing rule — **`/home/dustin/cadrev`
+> is now checked out on `main`** (it had been left on `diagnose`, which
+> is why freshly merged main files looked missing); diagnose docs moved
+> to their own worktree `/home/dustin/cadrev-diagnose-spring-winder-quality`.
+> Suite sanity: main checkout collects 362 tests (the +4 over the grok
+> worktree's 358 = `test_cli_scripts_run_cleanly_on_stock_files`
+> parametrizing over local `inbox/Stock_with_A3*.step` files — expected,
+> not a regression).
+>
 
 > **Latest (2026-12-31 evening — GitHub-update verification +
 > painted-supports fix + GUI .3mf→.stl mode; NO-PUSH RULE: Dustin back
