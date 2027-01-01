@@ -46,8 +46,17 @@ Measured history (cadquery 2.8.0 / OCP, deterministic):
 Dustin's CAD specs (volume 84254.939 / 64113.026 mm^3 at density
 0.00785 g/mm^3) match the STL inputs within tessellation tolerance and
 are pinned here through fidelity's own input loader.
+
+2027-01-01: the max-deviation figures above are no longer history-only
+-- test_spring_winder_pipeline_fidelity_pinned asserts them per case
+(pinned_dev column, rel 5%) by parsing the pipeline's own fidelity gate
+stdout ("deviation max=" line), which is the source of truth for the
+gate decision and for the figures recorded above.
 """
+import contextlib
+import io
 import os
+import re
 import sys
 
 import cadquery as cq
@@ -64,19 +73,24 @@ from reconstruct import check_manifold
 
 FIXTURE_DIR = os.path.join(REPO, "fixtures", "stl")
 
-# (fixture, dustin_spec_volume, expected_rc, pinned_output_volume, output_euler)
+# (fixture, dustin_spec_volume, expected_rc, pinned_output_volume, output_euler,
+#  pinned_max_deviation_mm)
+# Max deviation is the Stage D headline metric (2026-12-31 hull-prism oblique
+# cut: Top 2.4920 -> 1.6770 mm) and is pinned exactly as fidelity.check()
+# computes it -- _sample() is deterministic (linspace stride + extremes, no
+# RNG), so both directions reproduce run-to-run (verified 2026-12-31 E2E).
 CASES = [
-    ("Spring Winder Bottom.stl", 64113.026, main_mod.EXIT_OK, 64112.5528, -10),
-    ("Spring Winder Top.stl", 84254.939, main_mod.EXIT_FIDELITY, 84108.9975, -66),
+    ("Spring Winder Bottom.stl", 64113.026, main_mod.EXIT_OK, 64112.5528, -10, 0.0221),
+    ("Spring Winder Top.stl", 84254.939, main_mod.EXIT_FIDELITY, 84108.9975, -66, 1.6770),
 ]
 
 
 @pytest.mark.parametrize(
-    "name,spec_volume,expected_rc,out_volume,out_euler",
+    "name,spec_volume,expected_rc,out_volume,out_euler,pinned_dev",
     CASES,
 )
 def test_spring_winder_pipeline_fidelity_pinned(
-    name, spec_volume, expected_rc, out_volume, out_euler, tmp_path,
+    name, spec_volume, expected_rc, out_volume, out_euler, pinned_dev, tmp_path,
 ):
     stl = os.path.join(FIXTURE_DIR, name)
     if not os.path.isfile(stl):
@@ -94,7 +108,17 @@ def test_spring_winder_pipeline_fidelity_pinned(
     clean_euler = int(trimesh.Trimesh(vertices=mv, faces=mf, process=False).euler_number)
 
     out = str(tmp_path / name.replace(".stl", ".step"))
-    rc = main_mod.run(stl, out)
+    # Capture the pipeline's own fidelity-check stdout so the deviation
+    # pin reflects the REAL gate computation (its input cleaning, solid
+    # import and tessellation choices included).  A test-side
+    # reconstruction via fidelity._load_input/_group_cavities/_solid_body
+    # is NOT equivalent -- it measured 1.8336 mm on Top where the gate
+    # itself computed 1.6770 mm (2027-01-01); the gate is the source of
+    # truth, and this line is what the E2E logs and the module-history
+    # block above record.
+    with contextlib.redirect_stdout(io.StringIO()) as cap:
+        rc = main_mod.run(stl, out)
+    fidelity_text = cap.getvalue()
 
     assert rc == expected_rc
     assert os.path.isfile(out)
@@ -112,6 +136,17 @@ def test_spring_winder_pipeline_fidelity_pinned(
     assert out_body["volume"] == pytest.approx(out_volume, rel=0.005)
     assert out_body["euler"] == out_euler
     assert out_body["euler"] == clean_euler
+
+    # Max surface deviation, parsed from the pipeline's own fidelity gate
+    # output (the same "deviation max=" line fidelity.check() prints and
+    # the module-history block above records).  Pins the output's geometry
+    # quality, which the volume and Euler pins alone cannot catch (e.g. the
+    # pre-Stage-D rectangular oblique cut passed the old pins at 2.49 mm on
+    # Top).
+    m = re.search(r"deviation max=([\d.]+) mm", fidelity_text)
+    assert m is not None, "fidelity gate did not report a deviation"
+    dev = float(m.group(1))
+    assert dev == pytest.approx(pinned_dev, rel=0.05)
 
 
 def test_oblique_cut_prism_uses_hull_for_nonrectangular_footprint():
