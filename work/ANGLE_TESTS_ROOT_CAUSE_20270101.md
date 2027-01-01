@@ -1,6 +1,7 @@
 # angle_tests family — "most parts don't reconstruct": Root Cause & Fix
 
-Date: 2027-01-01 · Branch: `angle_tests` (from `main@901e9b9`)
+Date: 2027-01-01 · Branch: `angle_tests` (from `main@901e9b9`;
+re-baselined 2027-01-01 onto `main@07a48e4` — see "Re-baseline" below)
 Status: DIAGNOSIS + FIX (band-size rule implemented & verified; Level 3
 Fillets Chamfers remains an open routing case — see "Level 3" below).
 Dustin, overnight: "investigate/fix why most parts in
@@ -169,3 +170,39 @@ larger piece of work than the overnight gate fix; left documented and open.
 - `fixtures/stl/angle_tests/` — Dustin's 7 parts + 2 new synthetic fixtures
   (80 KB total, committed as regression data).
 - `work/ANGLE_TESTS_ROOT_CAUSE_20270101.md` — this document.
+
+## Re-baseline onto Grok's new code (2027-01-01, `main@07a48e4`)
+
+Grok pushed two production changes after `beb19e1`: **Stage F**
+(`section_slabs.py` shared `seg_registry` + underside oblique wedge fill —
+already in this branch via the `beb19e1` merge) and the
+**fidelity-concave fix** (`fidelity.py`: UV face classification via
+`BRepTopAdaptor_FClass2d` that drops/refines phantom triangles OCCT's
+incremental mesher bridges across concave cutouts or inner wires;
+`main@07a48e4`). `origin/main@07a48e4` was merged into `angle_tests`
+(→ `bf0e74f`, clean) and **all 9 fixtures re-run on the merged state**:
+
+| Result | Parts | Detail |
+|---|---|---|
+| ✅ rc=0, dev 0.0000 mm | 8 (all Dustin parts except Level 3 + both synthetics) | unchanged vs pre-Stage-F/pre-fidelity-fix baseline |
+| ❌ rc=4 | Level 3 Fillets Chamfers | fidelity FAIL: vol error **99.372%**, deviation max **265.0891 mm** (limit 3.1349); output 33,981.02 mm³ = **0.63%** of input — same routing failure as documented above |
+
+**The fidelity fix does not change any angle_tests outcome.** The eight
+passing parts reconstruct at exact-analytic geometry (0.0000 mm deviation —
+measurement-side changes cannot move them), and Level 3 fails on *volume*
+error (99.372%), which is independent of the deviation-measurement path the
+fidelity fix touches. The gate/fix analysis above stands unchanged on the
+new baseline.
+
+Side effect worth recording: the same fidelity fix **resolved the ST60
+inbox regression signal** documented in `work/STATE.md` at `beb19e1`
+(there, `cavities.recover`'s rescue solid measured dev 4.8086 mm → rc=4;
+on `07a48e4` the identical rescue measures **0.8114 mm** < 0.8420 limit →
+rc=0, vol err 0.026%). The 4.8086 mm was a phantom-triangle artifact of
+the old fidelity measurement, not a geometry change — see STATE.md for the
+full retraction.
+
+Full suite on `bf0e74f`: **359 passed / 10 skipped / 0 failed**
+(32:47, exit=0; log `cadrev-scratch/pytest_logs/
+angle_tests_bf0e74f_full.log`) — the +2 vs `b59230e` (357/10) are
+Grok's two new concave-U tests in `tests/test_fidelity_reasons.py`.
