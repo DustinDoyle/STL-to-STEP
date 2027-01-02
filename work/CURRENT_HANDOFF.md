@@ -1237,8 +1237,9 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   Roller, M&P 15-22 Bolt Block, Prusa Core One Foot, Prusa Core One Spool
   Holder, Roof Pipe Holder, Trailer Light Bracket - Bent 15 Degree) — the
   9 tracked fixtures are mission parts; only the mission fixture
-  (`Ez-Up Canopy Leg Support.stl`) was committed with the fix. Dustin's
-  call whether to track the rest. (b) Cosmetic ~0.05 mm potential step at
+  (`Ez-Up Canopy Leg Support.stl`) was committed with the fix.
+  **RESOLVED 2027-01-02 — Dustin ruled: track them; all 7 committed.**
+  (b) Cosmetic ~0.05 mm potential step at
   band wide ends (eps wide-end sampling vs `expected` offset) — within
   deviation tolerance; watch at seams if it recurs. (c) `section_slabs.py`
   edits (axis scoring + analytic band build + build-order flip) are
