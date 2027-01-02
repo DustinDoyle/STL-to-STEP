@@ -1,15 +1,14 @@
-# CURRENT_HANDOFF — 2027-01-01 → next agent (**DOCS NOW LIVE ON `main` — Dustin's ruling 2027-01-01: main is the single source for all non-dev-specific documentation; commit docs directly to main, the `diagnose/spring-winder-quality` branch is retired (merged into main @ `6634a62`). NO `.py` file on main without Dustin's prior approval (local agents only — Grok / Grok Bots are exempt and keep their previous rule). All dev branches PUSHED — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `79ce593` (live-queue port + 3mf mode; suite 367/10/0), `test/spring-winder-e2e-pins` `9fbbc06` (deviation pins — **dev pins now
+# CURRENT_HANDOFF — 2027-01-01 → next agent (**ACTIVE MISSION: angle_tests fillet mission — READ §8 FIRST next session.** Dustin's directive: fix the filleted edges at the top/bottom corners of `Ez-Up Canopy Leg Support.stl` + `Canopy Awning Overhang.stl` to produce CORRECT output (not just exit 0), then the other angle_tests fixtures, then `inbox/`; every fix generalized + parametric-only; document every failure + solution idea. DOCS NOW LIVE ON `main` — Dustin's ruling 2027-01-01: main is the single source for all non-dev-specific documentation; commit docs directly to main, the `diagnose/spring-winder-quality` branch is retired (merged into main @ `6634a62`). NO `.py` file on main without Dustin's prior approval (local agents only — Grok / Grok Bots are exempt and keep their previous rule). All dev branches PUSHED — `feature/3mf-painted-supports` `edfa333`, `feature/gui-3mf-to-stl` `79ce593` (live-queue port + 3mf mode; suite 367/10/0), `test/spring-winder-e2e-pins` `9fbbc06` (deviation pins — **dev pins now
 STALE vs `07a48e4`: re-pin before merge**), **`angle_tests` `480dca5`
 (shallow-ridge planar fallback fix + fixtures + tests + root-cause doc,
 re-baselined onto `main@07a48e4` = Grok Stage F + fidelity-concave UV
-fix; suite 359/10/0)** — dev-branch → main merges still gated on
-Dustin's non-.md review. Local `main` = origin/main = `07a48e4` (Grok
-fidelity-concave UV face-classification fix; suite 364/2/0; ST60
-regression signal RESOLVED by it) PLUS additive test/smoke-only commits
-this session under Dustin's direct requests (gui_smoke `log_mode` fix —
+fix; suite 359/10/0; MISSION base branch)** — dev-branch → main merges
+still gated on Dustin's non-.md review. Local `main` = origin/main =
+`ac2a7c6` (docs+tests over `07a48e4`: gui_smoke `log_mode` fix —
 `work/gui_smoke.py` is now exception-owned; NEW
-`tests/test_spring_winder_top_text_carveout.py`) — no production code
-touched. STANDING RULE: `/home/dustin/cadrev` is ALWAYS on `main` —
+`tests/test_spring_winder_top_text_carveout.py`; ledger updates — no
+production code touched; suite 364/2/0 at `07a48e4`, twin test added
+since) — STANDING RULE: `/home/dustin/cadrev` is ALWAYS on `main` —
 development branches use sibling worktrees only**)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
@@ -134,7 +133,24 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
     any change, and keep the AST-extraction test convention (never import
     the tkinter GUI module directly in tests).
 
-## 2. Verified state at handoff (origin/main `07a48e4` = Grok fidelity-concave UV fix over Stage F + docs; suite 364/2/0; PLUS additive test/smoke-only changes this session — gui_smoke `log_mode` fix + Spring Winder text-carveout twin test, no production code touched; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `79ce593`, `test/spring-winder-e2e-pins` @ `9fbbc06` (dev pins STALE — re-pin first), `angle_tests` @ `480dca5` (re-baselined onto `07a48e4`; suite 359/10/0) — re-verify, don't trust)
+## 2. Verified state at handoff (origin/main `ac2a7c6` = docs+tests over `07a48e4` (Grok fidelity-concave UV fix; suite 364/2/0 there) — gui_smoke `log_mode` fix + Spring Winder text-carveout twin test + ledgers, no production code touched; **ACTIVE MISSION = §8 angle_tests fillet mission** (branch triage of all 8 parts verified 2027-01-01); dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `79ce593`, `test/spring-winder-e2e-pins` @ `9fbbc06` (dev pins STALE — re-pin first), `angle_tests` @ `480dca5` (re-baselined onto `07a48e4`; suite 359/10/0) — re-verify, don't trust)
+
+> **Latest (2027-01-01 day 2, second pass — angle_tests fillet MISSION
+> commissioned; branch triage done; Zone.Identifier cleanup):** Dustin's
+> new mission (§8, read it first next session): fix the filleted
+> top/bottom corner edges of `Ez-Up Canopy Leg Support.stl` + `Canopy
+> Awning Overhang.stl` to produce CORRECT output ("not just exit 0, but
+> correct"), then the other angle_tests fixtures, then `inbox/`; every
+> fix generalized + parametric-only; document every failure + solution
+> idea. **Branch triage of all 8 mission parts on `angle_tests` @
+> `480dca5` is DONE (§8.2 table): 7/8 rc=4; the one rc=0 (Ez-Up) is the
+> mission's exact trap** — the fillet fallback rescues the gate at dev
+> 0.7732 < 1.3224 while flattening BOTH corner fillet loops ("round
+> coverage 0.0% < 90%"). Also: all 16 stray `*:Zone.Identifier`
+> sidecars deleted (8 `inbox/` + 8 worktree; none tracked; gitignore
+> already covers them). Docs + triage only this pass; no code touched.
+> Mission evidence in `/tmp/opencode/mission_probe_20270101/` (ephemeral
+> — promote keepers to `cadrev-scratch/`).
 
 > **Latest (2027-01-01 day 2 — GUI exception extended; gui_smoke
 > `log_mode` fix; Spring Winder Top text-carveout twin test):**
@@ -1398,3 +1414,187 @@ the fetch/rebase/verify loop without being asked; record-only where
 ownership is his or Grok's; when in doubt, ask before touching a
 hard-rule file. Good luck — tonight 5 of his fixes landed green and the
 blocked list went 6 → 4.
+
+## 8. ACTIVE MISSION — angle_tests fillet mission (Dustin, 2027-01-01; read FIRST next session)
+
+### 8.1 Mission (Dustin's directive, verbatim constraints)
+
+1. **Fix the filleted edges at the top and bottom corners** of
+   `EZ-Up Canopy Leg Support.stl` (on disk: `Ez-Up Canopy Leg Support.stl`)
+   and `Canopy Awning Overhang.stl` → produce **CORRECT** output —
+   Dustin: "not just exit 0, but correct". Gate PASS alone does NOT count
+   (see §8.3: Ez-Up passes the gate with flattened corners).
+2. Then the **other `fixtures/stl/angle_tests` files** (the 9 committed
+   fixtures — incl. the open Level 3 routing case — see §8.2 note).
+3. Then **`inbox/`** (46 parts; starting triage numbers below).
+4. Every correction must be **GENERALIZED** (advance the project for as
+   many input parts as possible) and **PARAMETRIC (B-Rep) ONLY** — no
+   mesh fixes, ever.
+5. **Study / test / document every reconstruction failure** with a good
+   solution idea — a running failure catalog is a mission deliverable
+   (suggest `work/ANGLE_TESTS_FILLET_MISSION_20270101.md` on the branch).
+6. Dustin: "feel free to move the files to your test branch first if you
+   want" — **done**: the 8 mission STLs are already in the worktree
+   (untracked; md5-verified identical to the `inbox/` copies). Commit
+   them as fixtures on the branch when convenient.
+
+**Where:** `/home/dustin/cadrev-angle_tests` (branch `angle_tests` @
+`480dca5`, pushed). The worktree has **NO `.venv`** — run
+`/home/dustin/cadrev/.venv/bin/python main.py ...` from the worktree dir
+(verified working). `/home/dustin/cadrev` stays on `main` (§1 standing
+rule). `main.py`, `section_slabs.py` etc. are NEVER-EDIT-unasked (§1
+rule 1) — if a fix needs them, ask Dustin first; prefer fixes inside the
+`tilted_features.py` / `planar_polyhedra.py` / `reconstruct.py` chains.
+
+### 8.2 Verified starting state (branch triage, 2027-01-01, `480dca5`, 8 parts run in parallel; all outputs WATERTIGHT/MANIFOLD)
+
+| Part | rc | dev max | limit | in vol mm³ | out vol mm³ | route / key facts |
+|---|---|---|---|---|---|---|
+| Canopy Awning Overhang | 4 | 7.0375 | 0.5145 | 40206.4473 | 39725.9158 (−1.195%) | subtractive assemble; 4 hole cylinders (R=21.0 span 357.6° NOT full, R=16.8 full, R=10.0 ×2 span 64.3°, R=3.25 ×2 full); 577 planes; topology match (Euler −2, genus 2) |
+| Ez-Up Canopy Leg Support | **0** | 0.7732 | 1.3224 | 95034.8832 | 95284.7783 (+0.263%) | additive FAILS (98.28% unfilled → 14 arc prisms) → **fillet fallback passes gate but flattens BOTH corner fillet loops** (§8.3) |
+| Filament Bearing Roller | 4 | 6.0844 | 0.8653 | 99804.5649 | 100013.1655 (+0.209%) | subtractive; 9 hole cylinders; tori=2 |
+| M&P 15-22 Bolt Block | 4 | 1.2101 | 0.4706 | 58226.0364 | 58068.0800 (−0.271%) | subtractive; 1 hole cylinder |
+| Prusa Core One Foot | 4 | 3.6482 | 0.5140 | 48309.7654 | 48708.8159 (+0.826%) | subtractive; 6 hole cylinders; tori=1 cones=1 |
+| Prusa Core One Spool Holder | 4 | 4.0100 | 0.5290 | 87951.6527 | 87502.0833 (−0.511%) | subtractive; 5 hole cylinders; tori=1 cones=2 |
+| Roof Pipe Holder | 4 | 96.2616 | 1.5011 | 1986855.7755 | 1202541.2740 (−39.5%) | additive → 6 solids; topology MISMATCH (Euler −4→2, genus 3→0); **"unfilled volume" warning; main triage said dev 6.1839 — same out vol; DISCREPANCY, re-verify** |
+| Trailer Light Bracket - Bent 15 Degree | 4 | 3.7212 | 0.8399 | 30442.4184 | 30861.3216 (+1.376%) | subtractive; 1 hole cylinder; 26660 plane patches; genus 15 |
+
+- **vs main-branch inbox triage (`07a48e4`,
+  `cadrev-scratch/inbox_triage_07a48e4_20270101.txt`): identical rc/dev/vol
+  for 7/8** — the branch's planar-fallback fix moves none of these 8.
+  Only Roof Pipe Holder differs (dev 6.1839 main vs 96.2616 branch; same
+  output volume — fidelity-pairing or input-prep difference; re-verify
+  before trusting either number).
+- **Other angle fixtures (committed, 9):** 8 rc=0 @ dev 0.0000;
+  `Funny Pyramid Mirrored - Level 3 Fillets Chamfers` rc=4 — the open
+  routing class "boxes in 0 solid(s)" (`reconstruct.py:627`), shared with
+  the 4 inbox rc=2 parts; fix direction = oblique planar-patch
+  reconstruction (see `work/ANGLE_TESTS_ROOT_CAUSE_20270101.md` on the
+  branch).
+- **Inbox starting point:** 8 rc=0 / 4 rc=2 / 34 rc=4 across 46 parts
+  (same triage file). 46 files on disk match the triage exactly — no new
+  arrivals as of this handoff.
+
+### 8.3 Ez-Up anatomy — the "exit 0 but WRONG" case (first target)
+
+Verified failure chain from the branch log
+(`/tmp/opencode/mission_probe_20270101/Ez-Up Canopy Leg Support.log`,
+ephemeral):
+
+1. Input: 16680 faces; patches cylinders=14 planes=377 spheres=0 tori=0
+   cones=0. Route: `reconstruct (no hole features -> additive
+   reconstruct)`.
+2. **Pass 1 fails the gate correctly:** 14 sector/arc prisms, unfilled
+   volume 93400.5673 mm³ = **98.28% of input** (output 1634.3 vs input
+   95034.9 mm³); `WARNING: unfilled volume ... possible missing
+   flat-block/concave-fill region`; fidelity body-count mismatch 1→14;
+   dev 33.15 >> 1.32 → FAIL.
+3. **Pass 2 rescues the gate but flattens the corners:** `main: additive
+   result failed fidelity; trying subtractive assembly for filleted
+   features` (`main.py:1073`) → section slabs (axis=1, slabs=9) → 1
+   solid, vol 95284.7783. But the fillet fitter reports:
+   - `face-fillets: z=260.00 area=679 loop0 len=181.6 at (0.3, -0.8,
+     260.0) fallback (round coverage 0.0% < 90%; round 0.0%)` ← **TOP
+     corner**
+   - `face-fillets: z=0.00 area=678 loop0 len=179.9 at (0.4, -0.8, 0.0)
+     fallback (round coverage 0.0% < 90%; round 0.0%)` ← **BOTTOM corner**
+4. Gate then PASSES at dev 0.7732 < limit 1.3224 → **rc=0 with the top
+   and bottom corner fillets flattened.** Two vertical outer corners ARE
+   recovered (`rounded outer corner recovered (axis 2, corner 10/11):
+   ruled`) — so corner machinery exists; the z=0/z=260 loops specifically
+   get 0% round coverage.
+
+**Why the gate misses it:** the flattened corners cost only 0.77 mm,
+inside the 1.32 mm limit (limit = max(0.02, 0.005·diag)). Mission "correct"
+= the z=0/z=260 fillet loops recovered as true round fillets (coverage
+≥ `min_round`, see §8.5 config) — NOT merely gate PASS.
+
+**First diagnostic question:** what does the round-coverage fitter SEE on
+those two loops? Candidates: the fillet band is tessellated shallow
+(shallow-ridge gate interference), the loop plane/normal is misassigned,
+the cap-face search fails (log variant "cap face not found",
+`tilted_features.py:1706`), or the loop is found but its boundary samples
+don't fit a circle (spread/coverage math at :1418-1421).
+
+### 8.4 Canopy Awning Overhang anatomy (second target)
+
+- 4170 tris, heavily tessellated curves: median dihedral 2.767°, 761
+  hinges ∥ +Z, 208 ∥ +X — classic over-tessellated rounds/fillets.
+- Patch census: cylinders R=21.0 (span 357.6°, NOT full — open/merged
+  band), R=16.8 (full), R=10.0 ×2 (span 64.3° — partial arcs, suspicious
+  split), R=3.25 ×2 (full); 577 planes; 4 hole cylinders → subtractive
+  assemble.
+- Output: vol error only 1.195% (passes the 2% volume check) but dev
+  7.0375 >> 0.5145 → rc=4; topology matches (Euler −2, genus 2).
+- Failure mode: tessellated curved surfaces (fillets/rounds) coarsely
+  approximated — the partial R=10 arcs and the non-full R=21 cylinder are
+  the visible suspects.
+
+### 8.5 Code map (mission extension points — branch `angle_tests`)
+
+| Location | What |
+|---|---|
+| `tilted_features.py:1273-1278` | fillet acceptance config: `conservative {min_round: 0.90, spread_abs/rel: 0.15}`, `aggressive {min_round: 0.75, spread: 0.25}` |
+| `tilted_features.py:1418-1421` | round-coverage gate → `"round coverage %.1f%% < %.0f%%"` |
+| `tilted_features.py:1700` | `face-fillets: ... fallback` log (Ez-Up's failure point) |
+| `tilted_features.py:1706 / 1710 / 1721 / 1818` | outcome variants: cap face not found / loop not found on result / PASS already complete / PASS but sharp edges not closable analytically |
+| `main.py:1073` | `"trying subtractive assembly for filleted features"` — the fallback that rescued Ez-Up (NEVER-EDIT-unasked) |
+| `main.py:959` | conical-feature variant of the same fallback |
+| `planar_polyhedra.py:17 / :20 / :252` | `MAX_SHALLOW_COMPONENT = 8`; `_shallow_band_too_large`; `recover()` — the branch's shallow-ridge fix; likely extension point for fillet-band recognition |
+| `reconstruct.py:486 / :627` | `choose_route`; `"boxes in N solid(s)"` — the Level 3 / inbox rc=2 routing failure |
+| `fidelity.py:423` | `check()`; limit = max(0.02, 0.005·diag); SAMPLES=2000 |
+| `work/ANGLE_TESTS_ROOT_CAUSE_20270101.md` (branch) | prior root-cause + band-size-rule fix; Level 3 still open |
+
+### 8.6 First steps (next-session checklist)
+
+1. §0 ritual; confirm main @ `ac2a7c6` clean (except untracked
+   `fixtures/stl/angle_tests/` copies — removable, never commit from
+   main) and worktree @ `480dca5` + the 8 untracked STLs.
+2. Re-run the two canopy parts to confirm §8.2 numbers (branch may have
+   moved; trust re-runs, not this table).
+3. **Ez-Up:** diagnose why round coverage = 0% on the z=0/z=260 loops
+   (§8.3 diagnostic question). Fix generalized + parametric. Verify:
+   (a) loops recovered — coverage ≥ min_round, no `fallback` log line;
+   (b) gate still PASS; (c) **geometry inspection proves round corners**
+   (input-vs-output comparison via trimesh on the input + re-tessellated
+   STEP — the gate alone is NOT sufficient, Ez-Up proves it);
+   (d) regressions: `tests/test_planar_polyhedra.py` + full suite before
+   any merge.
+4. **Canopy Awning:** same loop; attack the partial-arc / non-full-cylinder
+   patch merges first.
+5. Then the other 6 angle STLs + Level 3 routing; then inbox (triage file
+   = starting numbers). Document EVERY failure + solution idea as you go
+   (mission deliverable).
+6. Commit the 8 STLs as fixtures on the branch at some point (they're
+   mission inputs; md5-verified vs inbox).
+7. Evidence promotion: `/tmp/opencode/mission_probe_20270101/` is
+   ephemeral — promote the two canopy logs + characterization JSON to
+   `cadrev-scratch/` before session end.
+
+### 8.7 Verification loop (mission)
+
+- Per part: `cd /home/dustin/cadrev-angle_tests &&
+  /home/dustin/cadrev/.venv/bin/python main.py "fixtures/stl/angle_tests/<name>.stl"
+  out/<name>.step` → check rc + `fidelity:` lines + `face-fillets:` lines.
+- Correctness beyond the gate is MANDATORY (geometry inspection — see
+  §8.6 step 3c). The mission's definition of done per part: fillets
+  geometrically present AND gate PASS AND regression suite green.
+- Full suite on the branch before any merge; log naming
+  `cadrev-scratch/pytest_logs/angle_tests_<sha>_full.log`. Suite counts
+  are environment-dependent (main checkout 2 skips; worktrees 10);
+  ~30-35 min; 32 cores — parallel per-part runs are safe.
+
+### 8.8 Mission gotchas
+
+- **Ez-Up rc=0 ≠ correct.** Never treat gate PASS as mission done.
+- Roof Pipe Holder dev discrepancy (main 6.18 vs branch 96.26, same out
+  vol) — re-verify before trusting either.
+- Level 3 "boxes in 0 solid(s)" is ONE open routing class shared with the
+  4 inbox rc=2 parts (non-axis-aligned plane patches) — one fix
+  direction, don't treat as 5 separate bugs.
+- Shallow-band evidence (from the prior fix): genuine parts' largest
+  shallow band ≤ 3; tessellated curves ≥ 20; `MAX_SHALLOW_COMPONENT = 8`.
+- `fixtures/3mf/tetris_T__fine.3mf` deleted on purpose — never re-add.
+- The 4 inbox rc=2 parts + Level 3 are DECLINED (rc=2) routing failures,
+  not fidelity failures — the mission's "fix" for them is the routing
+  class fix, and they may legitimately stay declined until then.

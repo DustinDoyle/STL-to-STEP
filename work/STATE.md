@@ -5,6 +5,46 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2027-01-01 (day 2, second pass — angle_tests fillet MISSION commissioned
++ branch triage + Zone.Identifier cleanup; docs only, no code touched):_
+- **Mission (Dustin 2027-01-01):** fix the filleted edges at the top and
+  bottom corners of `Ez-Up Canopy Leg Support.stl` and `Canopy Awning
+  Overhang.stl` to produce CORRECT output ("not just exit 0, but
+  correct"); then the other `fixtures/stl/angle_tests` files; then
+  `inbox/`. Every fix generalized + parametric (B-Rep) only — no mesh
+  fixes; study/test/document every reconstruction failure with a good
+  solution idea. Full brief + verified starting state + code map +
+  checklist: handoff §8 (canonical). Mission runs in
+  `/home/dustin/cadrev-angle_tests` (`angle_tests` @ `480dca5`); the 8
+  mission STLs are already there (untracked, md5-identical to the inbox
+  copies — Dustin copied them over; "feel free to move the files to your
+  test branch first" = done). Worktree has NO `.venv` — run with
+  `/home/dustin/cadrev/.venv/bin/python main.py ...` from the worktree
+  dir (verified working).
+- **Branch triage completed (8/8 parts on `480dca5`, parallel run):**
+  7/8 rc=4; numbers identical to the main-branch inbox triage
+  (`07a48e4`) for every part EXCEPT Roof Pipe Holder (branch dev 96.2616
+  vs main 6.1839; identical output volume 1202541.2740, both rc=4 —
+  discrepancy to re-verify during the mission). **Ez-Up is the mission's
+  exact trap:** rc=0, but the fillet fallback (`main.py:1073`
+  "trying subtractive assembly for filleted features") flattens both
+  corner fillet loops — `face-fillets: z=260.00` (top) and `z=0.00`
+  (bottom) both "fallback (round coverage 0.0% < 90%)" at
+  `tilted_features.py:1700` — and the gate passes at dev 0.7732 <
+  limit 1.3224. Exit 0, geometry WRONG. Canopy Awning: rc=4 dev 7.0375
+  (vol error only 1.195%, topology match — deviation failure from
+  coarsely approximated tessellated curved surfaces).
+- **Zone.Identifier cleanup (Dustin's ask this pass):** all 16 stray
+  `*:Zone.Identifier` sidecars deleted (8 from `inbox/`, 8 from the
+  angle_tests worktree — they came along with Dustin's Windows→server
+  copy); none were tracked in ANY worktree; `.gitignore:27` already
+  covers them.
+- **Housekeeping:** main checkout still carries untracked
+  `fixtures/stl/angle_tests/` byte-identical copies (removable; never
+  commit from main). Mission evidence (branch triage logs/outputs) is in
+  `/tmp/opencode/mission_probe_20270101/` — EPHEMERAL; promote keepers
+  to `cadrev-scratch/` before session end.
+
 _2027-01-01 (day 2 — GUI exception extended + gui_smoke `log_mode` fix +
 Spring Winder Top text-carveout twin test):_
 - **Exception extended (Dustin 2027-01-01):** `work/gui_smoke.py` and any
