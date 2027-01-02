@@ -779,6 +779,7 @@ try:
     saved_files = app.files
     saved_cmd = app.cmd_var.get()
     saved_wr = app.write_reports_var.get()
+    saved_log_mode = app.log_mode_var.get()
     notes = []
     orig_update_row = app._update_row
     orig_popen = gui.subprocess.Popen
@@ -971,6 +972,10 @@ try:
             "fidelity_summary": None, "fidelity_lines": "",
             "surprise_key": "must be ignored",
         }]
+        # This check asserts the PER-RUN report name; pin log_mode so the
+        # check is independent of the ambient settings file (Dustin's real
+        # gui_settings.json uses "daily", which yields date-only names).
+        app.log_mode_var.set("per-run")
         paths = app._write_reports(dest3, "20261229_000000", fake_results)
         check("report: skipped-style record -> one csv, unknown key ignored",
               len(paths) == 1
@@ -992,6 +997,7 @@ try:
         app.files = saved_files
         app.cmd_var.set(saved_cmd)
         app.write_reports_var.set(saved_wr)
+        app.log_mode_var.set(saved_log_mode)
 finally:
     shutil.rmtree(work_dir, ignore_errors=True)
 
