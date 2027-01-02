@@ -5,6 +5,56 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2027-01-01 (day 2 — GUI exception extended + gui_smoke `log_mode` fix +
+Spring Winder Top text-carveout twin test):_
+- **Exception extended (Dustin 2027-01-01):** `work/gui_smoke.py` and any
+  other `stl_to_step_gui.py` tests are now LOCAL-AGENT-OWNED alongside
+  `stl_to_step_gui.py` (handoff §1 rule 11). On main the GUI tests are the
+  AST-extraction sections inside `tests/test_units.py` +
+  `tests/test_planar_polyhedra.py`; `tests/test_gui_conversion_modes.py`
+  lives on `feature/gui-3mf-to-stl`.
+- **gui_smoke `log_mode` fix applied (main):** the report-name check now
+  pins `app.log_mode_var.set("per-run")` around the `_write_reports` call
+  (saved/restored in the harness finally), making it independent of the
+  ambient settings file (Dustin's `gui_settings.json` = `daily` → date-only
+  names was the one environment-dependent failure). Verified: **GUI SMOKE
+  ALL CHECKS PASSED, 0 failures** under the real `daily` settings (the
+  previously failing "report: skipped-style record -> one csv" check now
+  PASSes; runtime check count is deterministic at 153 across runs — the
+  earlier session's "167/168" used a different tally, 0 failures is the
+  invariant). AST GUI tests
+  (`test_units.py` + `test_planar_polyhedra.py`): **34 passed**.
+- **Spring Winder Top engraved-text twin test added (Dustin 2027-01-01:
+  "add another twin test, but with a carve out for the text if the test is
+  both clean and implementation is doable"):** NEW
+  `tests/test_spring_winder_top_text_carveout.py`. Feasibility was probed
+  first (test-side only, no production change): the twin mirrors main.py's
+  input prep (`mesh_hygiene.strip_stray_components` → cleaned STL →
+  `fidelity._load_input` + `_group_cavities`) and uses fidelity's own
+  `_sample`/`_distances`; its UNMASKED re-measurement reproduces the
+  pipeline's own gate numbers EXACTLY (dev 1.5670 / in→out 1.5670 /
+  out→in 1.1719 / limit 0.7497; vols 84284.7879→84044.0680, Euler
+  −66→−66) — so the carve-out numbers are on a faithful path. **Finding:
+  carving out the text does NOT restore the gate** — the documented box
+  (`|X|<12.5, Y∈[7.5,18.5], Z<−49`, Stage D) captures 618/4006 input
+  samples at ~1.0001 mm max (the text depth ✓), but BOTH headline hotspots
+  sit OUTSIDE the box (in→out at [−3.4, −1.1, −50.2] = underside-to-back-
+  wall transition; out→in at [38.2, −7.3, −29.1] = flange region; ~2.1% of
+  in→out samples > limit). The test therefore pins: rc=4 unchanged,
+  unmasked dev reproduces the gate, in-box text max ≈1.00 mm, masked dev
+  pinned at 1.5670 AND still > limit. It is a regression pin isolating the
+  text's contribution — NOT a demonstration that the rest passes (honest
+  caveat documented in the test docstring + handoff). Production gate
+  untouched per Dustin's 2026-12-31 ruling. **Test PASSED on first run
+  (2:21, log `cadrev-scratch/pytest_logs/carveout_twin_first_run.log`)**;
+  `tests/test_spring_winder_fixes.py` regression-checked green after.
+  Placement: committed to main
+  under Dustin's explicit request (his ask = prior approval under §1 rule
+  11); flag for his review if he meant branch-first.
+- **Suite impact:** +1 test file (the twin); gui_smoke not part of pytest.
+  Full-suite re-run not required for these additive test-only changes, but
+  recorded for the next full run.
+
 _2027-01-01 (day — Grok fidelity-concave pulled to main + ST60
 retraction + pins-branch staleness + angle_tests re-baseline):_
 - **Grok's fidelity-concave update pulled to local main (`07a48e4`,

@@ -5,8 +5,12 @@ re-baselined onto `main@07a48e4` = Grok Stage F + fidelity-concave UV
 fix; suite 359/10/0)** — dev-branch → main merges still gated on
 Dustin's non-.md review. Local `main` = origin/main = `07a48e4` (Grok
 fidelity-concave UV face-classification fix; suite 364/2/0; ST60
-regression signal RESOLVED by it). STANDING RULE: `/home/dustin/cadrev`
-is ALWAYS on `main` — development branches use sibling worktrees only**)
+regression signal RESOLVED by it) PLUS additive test/smoke-only commits
+this session under Dustin's direct requests (gui_smoke `log_mode` fix —
+`work/gui_smoke.py` is now exception-owned; NEW
+`tests/test_spring_winder_top_text_carveout.py`) — no production code
+touched. STANDING RULE: `/home/dustin/cadrev` is ALWAYS on `main` —
+development branches use sibling worktrees only**)
 
 > **This is the canonical, always-current handoff.** `AGENTS.md` points
 > here, so every new agent is auto-directed to it. **Update this file
@@ -118,15 +122,48 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
     follow their previous rule: commit and push clean, verified,
     regression-free improvements (including `.py` changes) to main, with
     STATE.md updated.
-    **EXCEPTION (permanent, Dustin 2027-01-01): `stl_to_step_gui.py` is
-    LOCAL-AGENT-OWNED** — it belongs to the local agents and may be
-    edited when appropriate WITHOUT prior permission (it is exempt from
-    the no-`.py`-on-main rule and from the never-edit list in rule 1).
+    **EXCEPTION (permanent, Dustin 2027-01-01; extended same day at
+    Dustin's ask): the GUI files are LOCAL-AGENT-OWNED** —
+    `stl_to_step_gui.py`, `work/gui_smoke.py`, and any other
+    `stl_to_step_gui.py` tests (`tests/test_gui_conversion_modes.py`; on
+    main, the GUI AST-extraction sections inside `tests/test_units.py` and
+    `tests/test_planar_polyhedra.py`) belong to the local agents and may
+    be edited when appropriate WITHOUT prior permission (they are exempt
+    from the no-`.py`-on-main rule and from the never-edit list in rule 1).
     Keep edits focused, run `work/gui_smoke.py` + the GUI test file after
     any change, and keep the AST-extraction test convention (never import
     the tkinter GUI module directly in tests).
 
-## 2. Verified state at handoff (origin/main `07a48e4` = Grok fidelity-concave UV fix over Stage F + docs; suite 364/2/0; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `79ce593`, `test/spring-winder-e2e-pins` @ `9fbbc06` (dev pins STALE — re-pin first), `angle_tests` @ `480dca5` (re-baselined onto `07a48e4`; suite 359/10/0) — re-verify, don't trust)
+## 2. Verified state at handoff (origin/main `07a48e4` = Grok fidelity-concave UV fix over Stage F + docs; suite 364/2/0; PLUS additive test/smoke-only changes this session — gui_smoke `log_mode` fix + Spring Winder text-carveout twin test, no production code touched; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `79ce593`, `test/spring-winder-e2e-pins` @ `9fbbc06` (dev pins STALE — re-pin first), `angle_tests` @ `480dca5` (re-baselined onto `07a48e4`; suite 359/10/0) — re-verify, don't trust)
+
+> **Latest (2027-01-01 day 2 — GUI exception extended; gui_smoke
+> `log_mode` fix; Spring Winder Top text-carveout twin test):**
+> Dustin's ask — extend the local-agent exception to `work/gui_smoke.py`
+> + other `stl_to_step_gui.py` tests, and add a twin fidelity test for
+> Top with an engraved-text carve-out if clean and doable — is DONE.
+> (1) **Exception extended** (§1 rule 11): `stl_to_step_gui.py`,
+> `work/gui_smoke.py`, and any other `stl_to_step_gui.py` tests are
+> local-agent-owned. (2) **gui_smoke one-line fix applied**: the
+> report-name check pins `log_mode_var` to `per-run` (saved/restored), so
+> it no longer depends on ambient settings — **ALL CHECKS PASS (0
+> failures)** under Dustin's real `daily` settings; AST GUI tests 34
+> passed. (3) **Twin test added**: NEW
+> `tests/test_spring_winder_top_text_carveout.py` (test-side only;
+> production gate UNCHANGED per the 2026-12-31 ruling). Feasibility
+> probed first: the twin mirrors main.py's input prep + fidelity's own
+> primitives and its unmasked re-measurement reproduces the pipeline's
+> own gate numbers EXACTLY (dev 1.5670 / limit 0.7497). **Key finding:
+> carving out the text does NOT restore the gate** — the documented box
+> captures the text at ~1.0001 mm (✓) but BOTH headline hotspots are
+> OUTSIDE it (underside-to-back-wall transition; flange region; ~2.1% of
+> in→out samples > limit). So the test is an honest REGRESSION PIN
+> isolating the text's contribution (rc=4 unchanged; unmasked dev
+> reproduces gate; in-box text max ≈1.00 mm; masked dev pinned 1.5670 AND
+> still > limit) — not a demonstration that the rest passes. **Test
+> PASSED on first run (2:21); `test_spring_winder_fixes.py` regression
+> green after.** Placement: committed to main under Dustin's explicit
+> request (= prior approval, §1 rule 11); flag if he meant branch-first.
+> Details: STATE.md day-2 entry + test docstring.
 
 > **Latest (2027-01-01 day — Grok fidelity-concave pulled to main;
 > ST60 retraction; pins-branch staleness; angle_tests re-baseline):**
@@ -228,7 +265,12 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > environment-dependent (report-name check assumes per-run naming;
 > Dustin's real settings use `log_mode: "daily"`; stash-verified on
 > unmodified code). A one-line smoke fix awaits Dustin's OK
-> (`work/gui_smoke.py` is not exempt). **Merge note:** main vs
+> (`work/gui_smoke.py` is not exempt). **RESOLVED 2027-01-01 day 2:
+> Dustin extended the exception to `work/gui_smoke.py` + other
+> `stl_to_step_gui.py` tests and asked for the fix — applied
+> (`log_mode_var` pinned to `per-run` around the check, saved/
+> restored); ALL CHECKS PASS (0 failures) under `daily` settings.**
+> **Merge note:** main vs
 > `feature/gui-3mf-to-stl` now conflict in `_run_worker` (3mf body vs
 > live-queue loop) — small/mechanical at merge time.
 
