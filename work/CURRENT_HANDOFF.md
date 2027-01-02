@@ -159,6 +159,13 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > same counts as the pre-mission baseline, no regressions).
 > Evidence: `/home/dustin/cadrev-scratch/mission_ezup_probe_20270101/`
 > (probe #13 log, `pipeline_ezup.step`, promoted scripts in `scripts/`).
+> **Pre-reboot rescue (2027-01-02):** all of `/tmp/opencode` mirrored to
+> `/home/dustin/cadrev-artifacts/tmp-rescue-20270102/` (README.md maps
+> every entry); mission subset organized in
+> `cadrev-scratch/mission_ezup_probe_20270101/` as `pre_fix_batch/`
+> (pre-fix batch runs of all 8 parts), `scripts_debug/` (42 debug
+> scripts), `probe_outputs/` (angle/carveout/rebase run outputs +
+> triage lists).
 
 > **Latest (2027-01-01 night — angle_tests root cause + parametric fix;
 > Dustin asleep, autonomous; details: `work/STATE.md` top entry +

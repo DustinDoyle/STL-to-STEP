@@ -44,7 +44,13 @@ autonomous; full failure catalog: `work/ANGLE_TESTS_FILLET_MISSION_20270101.md`)
   no regressions).
 - Evidence: `/home/dustin/cadrev-scratch/mission_ezup_probe_20270101/`
   (probe #13 log + STEP outputs; `scripts/` = promoted debug tools;
-  `out/regression_full2.log` = suite run).
+  `out/regression_full2.log` = suite run). **Pre-reboot rescue
+  (2027-01-02):** all of `/tmp/opencode` (82 MB) mirrored to
+  `/home/dustin/cadrev-artifacts/tmp-rescue-20270102/` (README maps
+  every entry; also covers the Dec-31 leftovers the earlier rescue
+  missed); mission subset in `cadrev-scratch/.../` as `pre_fix_batch/`,
+  `scripts_debug/`, `probe_outputs/`. Empty `/tmp/cadrev_*` dirs and
+  `pytest-of-dustin` verified regenerable, skipped.
 
 _2027-01-01 (Grok branch `grok/fidelity-concave` — merged to main):_
 - **General concave-face triangulation fix in `fidelity._tessellate` (`fidelity.py`, `tests/test_fidelity_reasons.py`):**
