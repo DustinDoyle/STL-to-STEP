@@ -120,6 +120,46 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 
 ## 2. Verified state at handoff (origin/main `beb19e1` = Grok Stage F section-slab seams + docs; dev branches PUSHED to origin: `feature/3mf-painted-supports` @ `edfa333`, `feature/gui-3mf-to-stl` @ `79ce593`, `test/spring-winder-e2e-pins` @ `9fbbc06`, `angle_tests` @ `b59230e` — re-verify, don't trust)
 
+> **Latest (2027-01-01 late — Ez-Up fillet mission, the angle_tests
+> "trap" part; details: `work/ANGLE_TESTS_FILLET_MISSION_20270101.md`
+> + `work/STATE.md` top entry on branch `angle_tests`):**
+> `fixtures/stl/angle_tests/Ez-Up Canopy Leg Support.stl` exited
+> **rc=0 with WRONG geometry** (fidelity gate PASSed, but the solid had
+> 8 Y-axis cylinders instead of the true Z-axis rounds/cones). Two root
+> causes, both fixed in `section_slabs.py` (committed with this doc
+> update; branch re-baselined onto `main@07a48e4` @ `480dca5`):
+> **(1) axis ranking** — `_score_axis_fast` was blind to 45° chamfer
+> bands, so Y(1) won; fixed with band-aware scoring (merge
+> `_find_chamfer_bands` edges into the level set) → Z ranks #1, e2e
+> `recover_component` axis=2. **(2) seam slivers** —
+> `_build_along_axis_drafted` built bands LAST (sort key
+> `(1 if band else 0, -height)`), so the waist slab registered its
+> profile first and the band's narrow-end fit never snapped →
+> near-coincident seam faces → ~7e-07 boolean needles tripped the
+> zero-area guard → build returned None. Fixed by flipping the key to
+> `(0 if band else 1, -height)` — **bands build FIRST** and register the
+> seam parameters slabs snap to (matches documented intent). Band
+> rebuild strategy: DraftAngle structurally dead here (0.5 mm collar
+> ledge at z=3; corner centre/radius change along the band R2@(2,2)→
+> R4@(4.5,4.5)); LOFT dead (oblique ruled faces → BSPLINE, 0-BSPLINE
+> contract); oblique-plane path dead (`_find_oblique_planes` min_area).
+> New **analytic boolean band build** `_build_band_analytic` (extrude
+> RAW-mesh wide-end section → cut wall-wedge prisms → PLANE chamfers;
+> cut quadrant-box-minus-cone corner tools → CONE corners), fallback
+> chain DraftAngle → analytic → `_loft_band`. Fuzzy-tolerance fuse tried
+> and REJECTED (1e-5..5e-4: needles persist; 1e-3: 3 solids; 2e-3:
+> catastrophic). **Verified by census, not gate:** rc=0, single valid
+> manifold solid `{PLANE:160, CYLINDER:57, CONE:4}`, all 57 cylinders
+> Z-axis, 0 BSPLINE, vol_err 0.085 %, dev 0.706 mm < 1.322 limit,
+> Euler 2=2; exported-STEP census identical; bbox within 0.11 mm.
+> Additive route still fails this part (14 sector prisms, 1.7 % vol —
+> known; only the slab path matters here). Full suite: **359 passed /
+> 10 skipped / 0 failed** (29:53, log
+> `cadrev-scratch/mission_ezup_probe_20270101/out/regression_full2.log` —
+> same counts as the pre-mission baseline, no regressions).
+> Evidence: `/home/dustin/cadrev-scratch/mission_ezup_probe_20270101/`
+> (probe #13 log, `pipeline_ezup.step`, promoted scripts in `scripts/`).
+
 > **Latest (2027-01-01 night — angle_tests root cause + parametric fix;
 > Dustin asleep, autonomous; details: `work/STATE.md` top entry +
 > `work/ANGLE_TESTS_ROOT_CAUSE_20270101.md` on branch `angle_tests`):**
@@ -1185,6 +1225,18 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
   work branch and document (Q1–Q29 with doc + line refs, incl. the golden
   ledger (A)/(B)/(C) decision, push go-aheads, and the branch integration
   plan). Read that doc first for the morning rulings.
+- **NEW 2027-01-01 (late, Ez-Up fillet mission):** (a) 7 untracked STLs sit
+  in `fixtures/stl/angle_tests/` (Canopy Awning Overhang, Filament Bearing
+  Roller, M&P 15-22 Bolt Block, Prusa Core One Foot, Prusa Core One Spool
+  Holder, Roof Pipe Holder, Trailer Light Bracket - Bent 15 Degree) — the
+  9 tracked fixtures are mission parts; only the mission fixture
+  (`Ez-Up Canopy Leg Support.stl`) was committed with the fix. Dustin's
+  call whether to track the rest. (b) Cosmetic ~0.05 mm potential step at
+  band wide ends (eps wide-end sampling vs `expected` offset) — within
+  deviation tolerance; watch at seams if it recurs. (c) `section_slabs.py`
+  edits (axis scoring + analytic band build + build-order flip) are
+  COMMITTED on branch `angle_tests` with full suite green (359/10/0) —
+  pending Dustin's non-.md review before any main merge (rule §1).
 
 ## 4. Dustin's multi-tier harness (his `8a2fb30`; verified working)
 

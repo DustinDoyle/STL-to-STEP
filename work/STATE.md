@@ -5,6 +5,47 @@ always-current handoff (verified baseline, ground rules, open items,
 gotchas); `AGENTS.md` points here. This file remains the full historical
 ledger._
 
+_2027-01-01 (late — Ez-Up Canopy Leg Support fillet mission, the
+angle_tests "trap" part; branch `angle_tests`; Dustin asleep,
+autonomous; full failure catalog: `work/ANGLE_TESTS_FILLET_MISSION_20270101.md`):_
+- **Trap part exited rc=0 with WRONG geometry (fidelity PASS, 8 Y-axis
+  cylinders instead of true Z-axis rounds/cones) — eliminated. Two root
+  causes, both fixed in `section_slabs.py` (committed with this entry;
+  branch re-baselined onto `main@07a48e4` @ `480dca5`):**
+  1. **Axis ranking:** `_score_axis_fast` blind to 45° chamfer bands →
+     Y(1) won. Fix: band-aware scoring (merge `_find_chamfer_bands` edges
+     into the level set inside the scorer). Z now ranks #1; e2e
+     `recover_component` adopts axis=2, n_slabs=5.
+  2. **Seam slivers (the rc=0/wrong-geometry blocker):**
+     `_build_along_axis_drafted` built bands LAST (sort key
+     `(1 if band else 0, -height)`) → waist slab registered its profile
+     first, band narrow-end fit never snapped → near-coincident seam
+     faces → ~7e-07 boolean needles tripped the zero-area guard
+     (`f.Area() < 1e-6`) → build None. Fix: flip key to
+     `(0 if band else 1, -height)` — bands FIRST, registering the seam
+     params slabs snap to. Min face area 6.99e-07 → 1.4e-4; fuse clean.
+- **Band rebuild strategy:** DraftAngle structurally dead here (0.5 mm
+  collar ledge at z=3; corner centre/radius change along band
+  R2@(2,2)→R4@(4.5,4.5)); LOFT dead (oblique ruled faces → BSPLINE,
+  0-BSPLINE contract); oblique-plane path dead (min_area filter). New
+  **analytic boolean band build** `_build_band_analytic`: extrude RAW-mesh
+  wide-end section → cut wall-wedge prisms (PLANE chamfers) → cut
+  quadrant-box-minus-cone corner tools (CONE corners). Fallback chain
+  DraftAngle → analytic → `_loft_band`. Fuzzy-tolerance fuse tried +
+  REJECTED (needles persist at 1e-5..5e-4; 1e-3 → 3 solids; 2e-3 →
+  catastrophic).
+- **Verified by census, not gate:** rc=0; single valid manifold solid
+  `{PLANE:160, CYLINDER:57, CONE:4}`, all 57 cylinders Z-axis, 0 BSPLINE;
+  vol_err 0.085 %, dev 0.706 mm < 1.322 limit; Euler 2=2; exported-STEP
+  census identical; solid-vs-mesh bbox within 0.11 mm. Additive route
+  still fails this part (14 sector prisms, 1.7 % vol — known; slab path
+  only). Full suite: **359 passed / 10 skipped / 0 failed** (29:53,
+  `out/regression_full2.log` — same counts as the pre-mission baseline,
+  no regressions).
+- Evidence: `/home/dustin/cadrev-scratch/mission_ezup_probe_20270101/`
+  (probe #13 log + STEP outputs; `scripts/` = promoted debug tools;
+  `out/regression_full2.log` = suite run).
+
 _2027-01-01 (Grok branch `grok/fidelity-concave` — merged to main):_
 - **General concave-face triangulation fix in `fidelity._tessellate` (`fidelity.py`, `tests/test_fidelity_reasons.py`):**
   - Root cause: OCCT's `BRepMesh_IncrementalMesh` can emit phantom triangles bridging across concave cutouts or inner wires on valid B-Rep faces (e.g. Spring Winder Top's `y=3.0` flange plane: 13–16 out-of-face triangles totaling `111 mm²`, mesh area `372.74 mm²` vs B-Rep `254.90 mm²`, causing a false `3.0000 mm` `out->in` hotspot).

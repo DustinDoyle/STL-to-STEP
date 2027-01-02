@@ -1062,9 +1062,20 @@ def _solid_euler(solid):
     )
 
 
-def _score_axis_fast(body, axis):
+def _score_axis_fast(body, axis, cones=None):
     """Cheap volume & hole-count estimate for ranking candidate axes."""
     ls = _planar_levels(body, axis, min_area=max(2.0, 0.002 * body["diag"] ** 2))
+    # Chamfer-band edges are bounded by tilted faces that _planar_levels
+    # cannot see, so an axis whose true slab structure needs those edges is
+    # under-scored without them (e.g. a prism chamfered at both ends scores
+    # far better along its extrusion axis than along a plain side). Merge
+    # the band edges into the level set before estimating the volume.
+    ls = list(ls)
+    for y0, y1, _ang in _find_chamfer_bands(body, axis, cones=cones):
+        for y in (y0, y1):
+            if all(abs(y - z) > 0.15 for z in ls):
+                ls.append(y)
+    ls = sorted(ls)
     vol_est = 0.0
     max_holes = 0
     for lo, hi in zip(ls[:-1], ls[1:]):
@@ -1198,12 +1209,390 @@ def _extrude_face_along_axis(face, axis, lo, hi):
     return sol
 
 
+def _loft_band(body, axis, lo, hi, wide_lo, tol=0.04, seg_registry=None):
+    """Ruled loft between a chamfer band's own end sections.
+
+    DraftAngle needs one fixed neutral plane and cannot represent a band
+    whose end contours differ in shape (corner rounds whose centres/radii
+    change across the band, or a horizontal ledge between the adjacent
+    slab's profile and the chamfer start). A ruled loft between the band's
+    wide-end and narrow-end sections reproduces any linear-inset chamfer:
+    planar chamfer faces stay planar, corner rounds become conical ruled
+    patches, matching the source mesh. Sections are sampled eps inside the
+    band ends, so end profiles carry <= eps of inset error.
+    """
+    import cadquery as cq
+
+    eps = min(0.05, 0.1 * (hi - lo))
+    wide_lv = lo + eps if wide_lo else hi - eps
+    narrow_lv = hi - eps if wide_lo else lo + eps
+    w_outers, _w_holes = _split_section_loops(body, axis, wide_lv, registry=None)
+    n_outers, _n_holes = _split_section_loops(body, axis, narrow_lv, registry=None)
+    if len(w_outers) != 1 or len(n_outers) != 1:
+        return None
+    w_wire = _make_wire(w_outers[0], axis, lo, tol, seg_registry=seg_registry)
+    n_wire = _make_wire(n_outers[0], axis, hi, tol, seg_registry=seg_registry)
+    if w_wire is None or n_wire is None:
+        return None
+    try:
+        sol = cq.Solid.makeLoft([w_wire, n_wire], ruled=True)
+    except Exception:
+        return None
+    ss = sol.Solids()
+    if len(ss) != 1 or not ss[0].isValid():
+        return None
+    sol = ss[0]
+    # Volume sanity: a linearly tapered band lies between the narrow and the
+    # wide prism over the same height (slack covers the eps end offset).
+    a_wide, _ = _section_net_area(body, axis, wide_lv)
+    a_narrow, _ = _section_net_area(body, axis, narrow_lv)
+    h = hi - lo
+    vol = sol.Volume()
+    if not (min(a_wide, a_narrow) * h * 0.9 <= vol
+            <= max(a_wide, a_narrow) * h * 1.1):
+        return None
+    return sol
+
+
+def _band_mesh_volume(body, axis, lo, hi, n_slices=None):
+    """Mesh-integrated volume of the slab between lo and hi (midpoint rule).
+
+    Ground-truth reference used to gate analytic band builds.
+    """
+    if n_slices is None:
+        n_slices = int(max(12, min(48, round((hi - lo) * 12.0))))
+    h = (hi - lo) / n_slices
+    tot = 0.0
+    for k in range(n_slices):
+        net, _ = _section_net_area(body, axis, lo + (k + 0.5) * h)
+        tot += abs(net) * h
+    return tot
+
+
+def _fit_band_profile(pts, tol):
+    """Fit a section loop into line/arc entities.
+
+    Returns a list of dicts {"type", "c", "d"|"r", "s"} (same shape the
+    _project_pt/_seg_intersections helpers expect), or None on failure.
+    """
+    res = _segment_contour(np.asarray(pts, dtype=float), tol)
+    if isinstance(res, list):
+        return None
+    q, segs = res
+    fitted = []
+    for typ, i, j in segs:
+        s = np.asarray(q[i:j + 1], dtype=float)
+        if typ == "line":
+            if len(s) == 2:
+                d = s[-1] - s[0]
+                ln = float(np.linalg.norm(d))
+                d = d / max(ln, 1e-12)
+                c = s[0]
+            else:
+                c, d, _ = _fit_line_2d(s)
+            # snap near-axis-aligned directions so wall normals are exact
+            for k in range(2):
+                if abs(d[k]) < np.sin(np.radians(0.3)):
+                    d = np.zeros(2)
+                    d[1 - k] = 1.0 if s[-1, 1 - k] > s[0, 1 - k] else -1.0
+            fitted.append({"type": "line", "c": c, "d": d, "s": s})
+        else:
+            f = _fit_circle_2d(s)
+            if f is None:
+                c, d, _ = _fit_line_2d(s)
+                fitted.append({"type": "line", "c": c, "d": d, "s": s})
+            else:
+                fitted.append({"type": "arc", "c": f[0], "r": f[1], "s": s})
+    return fitted
+
+
+def _band_ray_hit(origin, direction, pts):
+    """Nearest forward ray-hit distance against a closed 2D polyline."""
+    direction = np.asarray(direction, dtype=float)
+    ln = float(np.linalg.norm(direction))
+    if ln < 1e-12:
+        return None
+    direction = direction / ln
+    pts = np.asarray(pts, dtype=float)
+    best = None
+    n = len(pts)
+    for k in range(n):
+        a = pts[k]
+        b = pts[(k + 1) % n]
+        e = b - a
+        denom = direction[0] * e[1] - direction[1] * e[0]
+        if abs(denom) < 1e-12:
+            continue
+        M = np.array([[direction[0], -e[0]], [direction[1], -e[1]]])
+        rhs = a - origin
+        try:
+            t, s = np.linalg.solve(M, rhs)
+        except np.linalg.LinAlgError:
+            continue
+        if t >= -1e-9 and -1e-9 <= s <= 1 + 1e-9:
+            t = max(t, 0.0)
+            if best is None or t < best:
+                best = t
+    return best
+
+
+def _band_offset_profile(fitted, wide_pts, orient, expected):
+    """Per-feature outward offset, snapped to `expected` when a ray-cast
+    against the wide-end section confirms it (else 0)."""
+    lo_ok, hi_ok = 0.3 * expected, 1.8 * expected
+    offs = []
+    for sg in fitted:
+        s = sg["s"]
+        mid = s[len(s) // 2]
+        if sg["type"] == "line":
+            nrm = np.array([sg["d"][1], -sg["d"][0]]) * orient
+        else:
+            v = mid - sg["c"]
+            nrm = v / max(float(np.linalg.norm(v)), 1e-12)
+        off = _band_ray_hit(mid, nrm, wide_pts)
+        offs.append(off if (off is not None and lo_ok <= off <= hi_ok) else 0.0)
+    return offs
+
+
+def _band_joints(fitted):
+    """Joint points between consecutive fitted features (2D)."""
+    m = len(fitted)
+    joints = []
+    for k in range(m):
+        a = fitted[k - 1]
+        b = fitted[k]
+        pt = b["s"][0]
+        cand = [x for x in _seg_intersections(a, b)
+                if float(np.linalg.norm(x - pt)) <= 0.16]
+        if cand:
+            joints.append(min(cand, key=lambda x: float(np.linalg.norm(x - pt))))
+        else:
+            joints.append(0.5 * (_project_pt(pt, a) + _project_pt(pt, b)))
+    return joints
+
+
+def _band_wedge_tool(c, d, nrm, t0, t1, expected, lo, hi, wide_lo, axis):
+    """Prism removing material outward of one chamfered wall.
+
+    Cross-section in (xi, z): xi = outward displacement from the narrow wall
+    line, and the chamfer line xi(z) runs from `expected` at the wide end to
+    0 at the narrow end.  The tool spans xi in [xi(z), expected + BIG] over
+    [lo - ez, hi + ez], extruded along the wall by wall length + margin, so
+    it removes exactly the chamfer wedge and never touches material inside
+    the narrow wall line.
+    """
+    import cadquery as cq
+
+    h = hi - lo
+    BIG = expected + 30.0
+    ez = min(0.05, 0.1 * h)
+    margin = 2.0
+    u, v = [k for k in range(3) if k != axis]
+
+    def xi_line(z):
+        if wide_lo:
+            return expected * (hi - z) / h
+        return expected * (z - lo) / h
+
+    def P(xi, z, t):
+        p = [0.0, 0.0, 0.0]
+        p[axis] = z
+        p[u] = c[0] + nrm[0] * xi + d[0] * t
+        p[v] = c[1] + nrm[1] * xi + d[1] * t
+        return cq.Vector(p[0], p[1], p[2])
+
+    t_start = t0 - margin
+    quad = [P(expected + BIG, lo - ez, t_start),
+            P(xi_line(lo - ez), lo - ez, t_start),
+            P(xi_line(hi + ez), hi + ez, t_start),
+            P(expected + BIG, hi + ez, t_start)]
+    wire = cq.Wire.makePolygon(quad + [quad[0]])
+    face = cq.Face.makeFromWires(wire)
+    dv = [0.0, 0.0, 0.0]
+    ln = t1 - t0 + 2 * margin
+    dv[u] = d[0] * ln
+    dv[v] = d[1] * ln
+    return cq.Solid.extrudeLinear(face, cq.Vector(dv[0], dv[1], dv[2]))
+
+
+def _band_corner_tool(c_k, n1, n2, Rn, expected, lo, hi, wide_lo, axis):
+    """Corner chamfer tool: quadrant box minus cone.
+
+    Near a convex corner the material is {dist from c_k <= R} in the corner
+    quadrant; a chamfer interpolates the arc radius linearly from Rn (narrow
+    end) to Rn + expected (wide end) -- a cone with its apex on the corner-
+    arc axis.  Cutting sector_box - cone_solid from the band leaves the
+    conical corner chamfer.
+    """
+    import cadquery as cq
+
+    h = hi - lo
+    BIG2 = Rn + expected + 10.0
+    ez = min(0.05, 0.1 * h)
+    u, v = [k for k in range(3) if k != axis]
+    z0 = lo - ez
+
+    def P2(a, b):
+        p = [0.0, 0.0, 0.0]
+        p[axis] = z0
+        p[u] = c_k[0] + n1[0] * a + n2[0] * b
+        p[v] = c_k[1] + n1[1] * a + n2[1] * b
+        return p
+
+    sq = [P2(0, 0), P2(BIG2, 0), P2(BIG2, BIG2), P2(0, BIG2)]
+    wpts = [cq.Vector(p[0], p[1], p[2]) for p in sq]
+    wire = cq.Wire.makePolygon(wpts + [wpts[0]])
+    face = cq.Face.makeFromWires(wire)
+    ext = [0.0, 0.0, 0.0]
+    ext[axis] = h + 2 * ez
+    box = cq.Solid.extrudeLinear(face, cq.Vector(ext[0], ext[1], ext[2]))
+
+    slope = expected / h
+    if wide_lo:
+        z_apex = hi + Rn * h / expected
+        sgn = -1.0
+        z_far = lo - ez
+    else:
+        z_apex = lo - Rn * h / expected
+        sgn = 1.0
+        z_far = hi + ez
+    height = abs(z_far - z_apex)
+    r2 = slope * height
+    cpos = [c_k[0], c_k[1], 0.0]
+    cpos[axis] = z_apex
+    dirv = [0.0, 0.0, 0.0]
+    dirv[axis] = sgn
+    cone = cq.Solid.makeCone(0.0, r2, height,
+                             cq.Vector(cpos[0], cpos[1], cpos[2]),
+                             cq.Vector(dirv[0], dirv[1], dirv[2]))
+    return box.cut(cone)
+
+
+def _build_band_analytic(body, axis, lo, hi, ang_deg, wide_lo, narrow_level,
+                         tol=0.04, registry=None, seg_registry=None):
+    """Build a chamfer band solid analytically via booleans (0 BSPLINE faces).
+
+    Used when DraftAngle cannot represent the band (its end contours differ
+    in shape -- corner rounds whose centres/radii change across the band, or
+    a ledge between the adjacent slab's profile and the chamfer start) and
+    the ruled-loft fallback cannot either (a loft of straight oblique edges
+    yields BSPLINE side faces, which the BRep face contract rejects).
+
+    Construction: extrude the mesh's wide-end section into a prism, then cut
+      * one triangular-section wedge prism per chamfered wall (planar
+        chamfer faces), and
+      * one corner tool = quadrant box minus cone per corner whose two
+        adjacent walls are both chamfered (conical corner chamfers).
+    Every face is PLANE/CYLINDER/CONE.  Chamfered walls are identified by
+    ray-casting each narrow-profile feature outward against the wide-end
+    section: features whose outward offset snaps to (hi-lo)*tan(ang) are
+    chamfered.  The result is gated against a mesh-integrated band volume
+    (2 %) and rejected outright if any non-analytic face type appears.
+    """
+    import math
+
+    expected = (hi - lo) * math.tan(math.radians(ang_deg))
+    if expected <= 1e-6:
+        return None
+    eps = min(0.05, 0.1 * (hi - lo))
+    wide_lv = lo + eps if wide_lo else hi - eps
+    w_outers, w_holes = _split_section_loops(body, axis, wide_lv, registry=None)
+    if narrow_level is None:
+        narrow_level = hi - eps if wide_lo else lo + eps
+    n_outers, _ = _split_section_loops(body, axis, narrow_level, registry=None)
+    if len(w_outers) != 1 or len(n_outers) != 1:
+        return None
+    wide_pts = np.asarray(w_outers[0], dtype=float)
+    narrow_pts = np.asarray(n_outers[0], dtype=float)
+    # Share canonical geometry with the adjacent slabs: the band's seam
+    # faces (wedge cut planes, corner cones, wide-prism walls) must use
+    # exactly the same wall planes / cylinder axes as the slabs they fuse
+    # with, otherwise the fuse leaves sliver faces at the seam planes.
+    wide_pts = _canonicalize_loop(wide_pts, registry)
+    narrow_pts = _canonicalize_loop(narrow_pts, registry)
+    orient = 1.0 if _poly_area_2d(narrow_pts) > 0 else -1.0
+    fitted = _fit_band_profile(narrow_pts, tol)
+    if not fitted:
+        return None
+    _canonicalize_segments(fitted, seg_registry)
+    offs = _band_offset_profile(fitted, wide_pts, orient, expected)
+    n = len(fitted)
+    wall_tol = max(0.3, 0.3 * expected)
+    wall_ch = [
+        k for k, sg in enumerate(fitted)
+        if sg["type"] == "line" and abs(offs[k] - expected) < wall_tol
+    ]
+    if not wall_ch:
+        return None
+    joints = _band_joints(fitted)
+    corner_idx = [
+        k for k in range(n)
+        if fitted[k]["type"] == "arc"
+        and (k - 1) % n in wall_ch and (k + 1) % n in wall_ch
+        and abs(offs[k] - expected) < wall_tol
+    ]
+    face = _build_validated_face(wide_pts, w_holes, axis, lo, 0.015,
+                                 seg_registry=seg_registry)
+    if face is None:
+        return None
+    prism = _extrude_face_along_axis(face, axis, lo, hi)
+    tools = []
+    for k in wall_ch:
+        sg = fitted[k]
+        a = joints[k]
+        b = joints[(k + 1) % n]
+        c = sg["c"]
+        d = sg["d"]
+        t0 = float((a - c) @ d)
+        t1 = float((b - c) @ d)
+        if t1 < t0:
+            t0, t1 = t1, t0
+        nrm = np.array([d[1], -d[0]]) * orient
+        tools.append(_band_wedge_tool(c, d, nrm, t0, t1, expected, lo, hi,
+                                      wide_lo, axis))
+    for k in corner_idx:
+        sgc = fitted[k]
+        dprev = fitted[(k - 1) % n]["d"]
+        dnext = fitted[(k + 1) % n]["d"]
+        n1 = np.array([dprev[1], -dprev[0]]) * orient
+        n2 = np.array([dnext[1], -dnext[0]]) * orient
+        tools.append(_band_corner_tool(sgc["c"], n1, n2, sgc["r"], expected,
+                                       lo, hi, wide_lo, axis))
+    try:
+        band = prism.cut(*tools).clean()
+    except Exception:
+        return None
+    solids = band.Solids()
+    if len(solids) != 1 or not solids[0].isValid():
+        return None
+    band = solids[0]
+    n_cone = 0
+    for f in band.Faces():
+        gt = f.geomType()
+        if gt not in ("PLANE", "CYLINDER", "CONE"):
+            return None
+        if gt == "CONE":
+            n_cone += 1
+    if corner_idx and n_cone < 1:
+        # corner tools were built but left no conical face: the boolean
+        # did not take -- reject rather than emit a wrong band
+        return None
+    vol = band.Volume()
+    if vol <= 0:
+        return None
+    ref = _band_mesh_volume(body, axis, lo, hi)
+    if ref <= 0 or abs(vol - ref) > 0.02 * ref:
+        return None
+    return band
+
+
 def _build_drafted_band(body, axis, lo, hi, ang_deg, sample_level, wide_lo,
-                        registry=None, tol=0.04, seg_registry=None):
+                        registry=None, tol=0.04, seg_registry=None,
+                        narrow_level=None):
     """Build a tapered/chamfered slab on [lo, hi] via BRepOffsetAPI_DraftAngle.
 
-    Extrudes the outer contour sampled at sample_level, selects outer wall faces
-    whose neutral-end edge inset to the narrow end matches (hi-lo)*tan(ang),
+    Extrudes the outer contour sampled at sample_level, selects outer wall
+    faces whose neutral-end edge inset to the narrow end matches (hi-lo)*tan(ang),
     drafts those faces inward, then cuts the band's inner hole loops.
     """
     import math
@@ -1272,18 +1661,35 @@ def _build_drafted_band(body, axis, lo, hi, ang_deg, sample_level, wide_lo,
         if cand.isValid() and cand.Volume() < raw.Volume() - 1e-3:
             if best is None or cand.Volume() < best.Volume():
                 best = cand
+    analytic = False
+    if best is None:
+        # DraftAngle found no valid candidate (typically: the band's end
+        # contours differ in shape, so no fixed neutral-plane draft
+        # represents them).  Try the analytic boolean build (planar wall
+        # wedges + conical corner tools, 0 BSPLINE faces); it cuts the
+        # band's own wide-end hole loops into the extruded face itself.
+        best = _build_band_analytic(
+            body, axis, lo, hi, ang_deg, wide_lo, narrow_level, tol=tol,
+            registry=registry, seg_registry=seg_registry
+        )
+        analytic = best is not None
+    if best is None:
+        # Fall back to a ruled loft between the band's own end sections.
+        best = _loft_band(body, axis, lo, hi, wide_lo, tol=tol,
+                          seg_registry=seg_registry)
     if best is None:
         return None
-    cutters = []
-    for h in holes:
-        hf = _build_validated_face(h, [], axis, lo - 0.5, tol)
-        if hf is not None:
-            cutters.append(_extrude_face_along_axis(hf, axis, lo - 0.5, hi + 0.5))
-    if cutters:
-        try:
-            best = best.cut(*cutters).clean()
-        except Exception:
-            return None
+    if not analytic:
+        cutters = []
+        for h in holes:
+            hf = _build_validated_face(h, [], axis, lo - 0.5, tol)
+            if hf is not None:
+                cutters.append(_extrude_face_along_axis(hf, axis, lo - 0.5, hi + 0.5))
+        if cutters:
+            try:
+                best = best.cut(*cutters).clean()
+            except Exception:
+                return None
     ss = best.Solids()
     if len(ss) != 1 or not ss[0].isValid():
         return None
@@ -1332,7 +1738,7 @@ def _build_along_axis_drafted(body, axis, bands, cones=None):
     intervals = list(enumerate(zip(ls[:-1], ls[1:])))
     order = sorted(
         intervals,
-        key=lambda item: (1 if item[0] in band_map else 0, -(item[1][1] - item[1][0])),
+        key=lambda item: (0 if item[0] in band_map else 1, -(item[1][1] - item[1][0])),
     )
     parts = []
     any_drafted = False
@@ -1346,9 +1752,19 @@ def _build_along_axis_drafted(body, axis, bands, cones=None):
                 sample = 0.5 * (hi + ls[idx + 2])
             else:
                 sample = lo + eps if wide_lo else hi - eps
+            # Narrow-side reference for the analytic band build: midpoint of
+            # the nearest non-band slab on the narrow side of the band (a
+            # clean waist; the wide-side neighbour can differ in shape --
+            # e.g. a ledge between an adjacent collar and the chamfer start).
+            j = idx + 1 if wide_lo else idx - 1
+            while 0 <= j < len(ls) - 1 and j in band_map:
+                j += 1 if wide_lo else -1
+            narrow_level = (
+                0.5 * (ls[j] + ls[j + 1]) if 0 <= j < len(ls) - 1 else None
+            )
             s = _build_drafted_band(
                 body, axis, lo, hi, ang, sample, wide_lo, registry=registry,
-                seg_registry=seg_registry
+                seg_registry=seg_registry, narrow_level=narrow_level
             )
             if s is not None:
                 any_drafted = True
@@ -1838,7 +2254,7 @@ def recover_component(T, cones=None):
     if body["volume"] <= 1e-6 or body["diag"] <= 1e-3:
         return None, None
 
-    axes = sorted((0, 1, 2), key=lambda a: _score_axis_fast(body, a))
+    axes = sorted((0, 1, 2), key=lambda a: _score_axis_fast(body, a, cones=cones))
     best = None
     origin = body["origin"]
 
