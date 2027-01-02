@@ -149,8 +149,9 @@ If origin moved: that's a new Dustin push — follow §5.1 (the nightly loop).
 > coverage 0.0% < 90%"). Also: all 16 stray `*:Zone.Identifier`
 > sidecars deleted (8 `inbox/` + 8 worktree; none tracked; gitignore
 > already covers them). Docs + triage only this pass; no code touched.
-> Mission evidence in `/tmp/opencode/mission_probe_20270101/` (ephemeral
-> — promote keepers to `cadrev-scratch/`).
+> Mission evidence promoted to
+> `cadrev-scratch/mission_probe_angle_tests_20270101/` (logs + rc +
+> input characterization JSON).
 
 > **Latest (2027-01-01 day 2 — GUI exception extended; gui_smoke
 > `log_mode` fix; Spring Winder Top text-carveout twin test):**
@@ -1478,12 +1479,17 @@ rule 1) — if a fix needs them, ask Dustin first; prefer fixes inside the
 ### 8.3 Ez-Up anatomy — the "exit 0 but WRONG" case (first target)
 
 Verified failure chain from the branch log
-(`/tmp/opencode/mission_probe_20270101/Ez-Up Canopy Leg Support.log`,
-ephemeral):
+(`cadrev-scratch/mission_probe_angle_tests_20270101/Ez-Up Canopy Leg
+Support.log`):
 
 1. Input: 16680 faces; patches cylinders=14 planes=377 spheres=0 tori=0
    cones=0. Route: `reconstruct (no hole features -> additive
-   reconstruct)`.
+   reconstruct)`. Input characterization: watertight, Euler 2, bbox
+   **34.5 × 34.0 × 260.0 mm** — the Z extent matches the z=0/z=260
+   fillet loops exactly (fillets sit on the part's top/bottom end
+   faces); 16301/25020 adjacent-face pairs have 0-2° dihedral
+   (extremely over-tessellated curves — the shallow-ridge machinery's
+   home turf).
 2. **Pass 1 fails the gate correctly:** 14 sector/arc prisms, unfilled
    volume 93400.5673 mm³ = **98.28% of input** (output 1634.3 vs input
    95034.9 mm³); `WARNING: unfilled volume ... possible missing
@@ -1567,9 +1573,10 @@ don't fit a circle (spread/coverage math at :1418-1421).
    (mission deliverable).
 6. Commit the 8 STLs as fixtures on the branch at some point (they're
    mission inputs; md5-verified vs inbox).
-7. Evidence promotion: `/tmp/opencode/mission_probe_20270101/` is
-   ephemeral — promote the two canopy logs + characterization JSON to
-   `cadrev-scratch/` before session end.
+7. Evidence: branch triage logs/rc/characterization JSON already
+   promoted to `cadrev-scratch/mission_probe_angle_tests_20270101/`
+   (18 files). Any NEW probe outputs: promote keepers out of
+   `/tmp/opencode/` before session end.
 
 ### 8.7 Verification loop (mission)
 

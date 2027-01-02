@@ -39,11 +39,13 @@ _2027-01-01 (day 2, second pass — angle_tests fillet MISSION commissioned
   angle_tests worktree — they came along with Dustin's Windows→server
   copy); none were tracked in ANY worktree; `.gitignore:27` already
   covers them.
+- **Evidence promoted:** branch triage logs/rc/characterization JSON now
+  permanent at
+  `cadrev-scratch/mission_probe_angle_tests_20270101/` (18 files;
+  `/tmp/opencode/mission_probe_20270101/` was the ephemeral origin).
 - **Housekeeping:** main checkout still carries untracked
   `fixtures/stl/angle_tests/` byte-identical copies (removable; never
-  commit from main). Mission evidence (branch triage logs/outputs) is in
-  `/tmp/opencode/mission_probe_20270101/` — EPHEMERAL; promote keepers
-  to `cadrev-scratch/` before session end.
+  commit from main).
 
 _2027-01-01 (day 2 — GUI exception extended + gui_smoke `log_mode` fix +
 Spring Winder Top text-carveout twin test):_
